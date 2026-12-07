@@ -4,7 +4,7 @@ import { useAuthStore } from "@/stores/auth.store";
 import { AppShell } from "./AppShell";
 import { canAccessMenuItem, MENU_ITEMS, MenuItem } from "./menu.config";
 import { LoginPage } from "@/features/auth/LoginPage";
-import { DashboardPage } from "@/features/dashboard/DashboardPage";
+import { DashboardPage } from "@/features/dashboard/pages/DashboardPage";
 import { PosPage } from "@/features/pos/PosPage";
 import { PiutangPage } from "@/features/piutang/pages/PiutangPage";
 import { PiutangDetailPage } from "@/features/piutang/pages/PiutangDetailPage";

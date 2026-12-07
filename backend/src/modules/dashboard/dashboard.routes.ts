@@ -5,7 +5,7 @@ import { authenticate } from "../../middleware/authenticate.js";
 export async function dashboardRoutes(app: FastifyInstance) {
   app.addHook("preHandler", authenticate);
 
-  app.get("/summary", async (_request, reply) => {
+  app.get("/summary", async (request, reply) => {
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
 
@@ -25,10 +25,22 @@ export async function dashboardRoutes(app: FastifyInstance) {
     ]);
 
     const omzetHariIni = trxHariIni.reduce((acc, t) => acc + t.total, 0);
+    const tunai = trxHariIni
+      .filter((t) => t.metodeBayar === "TUNAI")
+      .reduce((acc, t) => acc + t.total, 0);
+    const qris = trxHariIni
+      .filter((t) => t.metodeBayar === "QRIS")
+      .reduce((acc, t) => acc + t.total, 0);
 
     return reply.send({
       ok: true,
       data: {
+        namaPengguna: request.user.nama,
+        totalHariIni: omzetHariIni,
+        tunai,
+        qris,
+        jumlahTransaksi: trxHariIni.length,
+        // Field lama tetap dipertahankan untuk kompatibilitas.
         omzetHariIni,
         jumlahTransaksiHariIni: trxHariIni.length,
         totalPiutangAktif: piutangAktif._sum.sisa ?? 0,
@@ -36,5 +48,11 @@ export async function dashboardRoutes(app: FastifyInstance) {
         produkStokRendah,
       },
     });
+  });
+
+  // Riwayat perubahan harga belum disimpan di database, jadi untuk sementara
+  // endpoint ini mengembalikan daftar kosong agar dashboard tidak error.
+  app.get("/price-changes", async (_request, reply) => {
+    return reply.send({ ok: true, data: [] });
   });
 }

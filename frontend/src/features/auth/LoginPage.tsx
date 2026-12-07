@@ -25,12 +25,6 @@ type AuthResponse = { token: string; user: User; isNew?: boolean };
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
-/* Akun demo hanya muncul saat development (npm run dev), tidak ikut ke production */
-const DEMO_ACCOUNTS = [
-  { label: "Owner", email: "owner@kasirku.id", password: "owner123" },
-  { label: "Kasir", email: "kasir@kasirku.id", password: "kasir123" },
-];
-
 /* ---------- Style bersama ---------- */
 const inputCls =
   "h-10 w-full rounded-none border-0 border-b border-neutral-200 bg-transparent px-0 text-sm text-neutral-900 outline-none transition-colors placeholder:text-neutral-300 focus:border-neutral-900 dark:border-neutral-800 dark:text-white dark:placeholder:text-neutral-700 dark:focus:border-white";
@@ -156,13 +150,6 @@ export function LoginPage() {
     setNotice(null);
     setPassword("");
     setShowPassword(false);
-  };
-
-  const fillDemo = (demoEmail: string, demoPass: string) => {
-    setMode("login");
-    setNotice(null);
-    setEmail(demoEmail);
-    setPassword(demoPass);
   };
 
   const onAuthSuccess = (res: AuthResponse, pesan: string) => {
@@ -423,25 +410,6 @@ export function LoginPage() {
                 {isLogin ? "Daftar" : "Masuk"}
               </button>
             </p>
-
-            {/* Akun demo (development saja) */}
-            {import.meta.env.DEV && isLogin && (
-              <p className="mt-4 text-center text-xs text-neutral-400 dark:text-neutral-500">
-                Demo:{" "}
-                {DEMO_ACCOUNTS.map((d, i) => (
-                  <span key={d.label}>
-                    {i > 0 && " · "}
-                    <button
-                      type="button"
-                      onClick={() => fillDemo(d.email, d.password)}
-                      className={linkCls}
-                    >
-                      {d.label}
-                    </button>
-                  </span>
-                ))}
-              </p>
-            )}
           </div>
         </div>
       </div>

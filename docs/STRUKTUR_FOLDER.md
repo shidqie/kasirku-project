@@ -107,6 +107,7 @@ Dokumentasi susunan folder project **Kasirku** (Vite + React + Tailwind di `fron
 │   │   ├── prompt-BOTTOMNAV.md
 │   │   ├── prompt-FULL.md
 │   │   └── prompt-PIUTANG.md
+│   ├── REUSABLE_COMPONENTS.md
 │   └── STRUKTUR_FOLDER.md
 ├── frontend
 │   ├── public
@@ -268,7 +269,7 @@ Dokumentasi susunan folder project **Kasirku** (Vite + React + Tailwind di `fron
 └── package.json
 ```
 
-Total: **73 folder, 179 file** (tanpa `node_modules`, `dist`, `.git`, dan file rahasia).
+Total: **73 folder, 181 file** (tanpa `node_modules`, `dist`, `.git`, dan file rahasia).
 
 ## Penjelasan Folder Utama
 

@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { formatRupiah, formatTanggal } from "@/lib/format";
+import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
 import { Empty } from "@/components/ui/Empty";
+import { ListRow } from "@/components/ui/ListRow";
 
 interface TransaksiRow {
   id: string;
@@ -10,6 +13,13 @@ interface TransaksiRow {
   total: number;
   createdAt: string;
 }
+
+const METODE_TONE: Record<string, BadgeTone> = {
+  TUNAI: "success",
+  QRIS: "info",
+  KASBON: "warning",
+  TRANSFER: "default",
+};
 
 export function RiwayatPage() {
   const [items, setItems] = useState<TransaksiRow[]>([]);
@@ -23,22 +33,23 @@ export function RiwayatPage() {
   }
 
   return (
-    <div className="divide-y divide-neutral-100 rounded-xl border border-neutral-200 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
-      {items.map((t) => (
-        <div key={t.id} className="flex items-center justify-between px-4 py-3 text-sm">
-          <div>
-            <p className="font-mono-label text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-              {t.kode}
-            </p>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">
-              {formatTanggal(t.createdAt)} · {t.metodeBayar}
-            </p>
-          </div>
-          <p className="font-semibold text-neutral-900 dark:text-white">
-            {formatRupiah(t.total)}
-          </p>
-        </div>
-      ))}
-    </div>
+    <Card>
+      <div className="px-4">
+        {items.map((t) => (
+          <ListRow
+            key={t.id}
+            className="items-center"
+            title={<span className="font-mono-label text-xs">{t.kode}</span>}
+            description={`${formatTanggal(t.createdAt)} · ${t.metodeBayar}`}
+            leading={<Badge tone={METODE_TONE[t.metodeBayar] ?? "default"}>{t.metodeBayar}</Badge>}
+            trailing={
+              <p className="text-sm font-semibold text-app-text">
+                {formatRupiah(t.total)}
+              </p>
+            }
+          />
+        ))}
+      </div>
+    </Card>
   );
 }

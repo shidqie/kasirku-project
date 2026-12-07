@@ -9,6 +9,10 @@ import { useToast } from "@/hooks/useToast";
 import { useOnlineStatus } from "@/offline/useOnlineStatus";
 import { enqueueOfflineOperation } from "@/offline/queue";
 import { BarcodeScanner } from "@/components/shared/BarcodeScanner";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { IconButton } from "@/components/ui/IconButton";
+import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Pelanggan, Produk } from "@/types";
 
@@ -101,12 +105,12 @@ export function PosPage() {
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         <BarcodeScanner onScan={handleScan} />
-        <input
+        <Input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Cari nama produk atau SKU..."
-          className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-neutral-500"
+          aria-label="Cari produk"
         />
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -118,17 +122,17 @@ export function PosPage() {
                 addItem(p);
                 playBeep(soundEnabled);
               }}
-              className="flex flex-col justify-between rounded-xl border border-neutral-200 bg-white p-3.5 text-left transition-colors hover:border-neutral-900 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-500"
+              className="flex flex-col justify-between rounded-xl border border-app-border bg-app-surface p-3.5 text-left transition-colors hover:border-app-text focus-visible:ring-2 focus-visible:ring-app-primary focus-visible:outline-none"
             >
               <div>
-                <p className="text-sm font-medium text-neutral-900 line-clamp-2 dark:text-neutral-100">
+                <p className="text-sm font-medium text-app-text line-clamp-2">
                   {p.nama}
                 </p>
-                <p className="mt-0.5 font-mono-label text-[11px] text-neutral-400 dark:text-neutral-500">
+                <p className="font-mono-label mt-0.5 text-[11px] text-app-muted">
                   {p.sku} · Stok {p.stok}
                 </p>
               </div>
-              <p className="mt-2.5 text-sm font-semibold text-neutral-900 dark:text-white">
+              <p className="mt-2.5 text-sm font-semibold text-app-text">
                 {formatRupiah(p.hargaJual)}
               </p>
             </button>
@@ -136,115 +140,124 @@ export function PosPage() {
         </div>
       </div>
 
-      <div className="h-fit space-y-4 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-        <h2 className="text-base font-medium text-neutral-900 dark:text-white">Keranjang</h2>
+      <Card className="h-fit">
+        <div className="space-y-4 p-4">
+          <h2 className="text-base font-medium text-app-text">Keranjang</h2>
 
-        {items.length === 0 ? (
-          <p className="py-6 text-center text-sm text-neutral-400 dark:text-neutral-500">
-            Belum ada item dipilih
-          </p>
-        ) : (
-          <div className="max-h-64 space-y-3 overflow-y-auto pr-1">
-            {items.map((item) => (
-              <div
-                key={item.produk.id}
-                className="flex items-center justify-between gap-2 border-b border-neutral-100 pb-2 dark:border-neutral-800"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                    {item.produk.nama}
-                  </p>
-                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    {formatRupiah(item.produk.hargaJual)}
-                  </p>
+          {items.length === 0 ? (
+            <p className="py-6 text-center text-sm text-app-muted">
+              Belum ada item dipilih
+            </p>
+          ) : (
+            <div className="max-h-64 space-y-3 overflow-y-auto pr-1">
+              {items.map((item) => (
+                <div
+                  key={item.produk.id}
+                  className="flex items-center justify-between gap-2 border-b border-app-border pb-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-app-text">
+                      {item.produk.nama}
+                    </p>
+                    <p className="text-xs text-app-muted">
+                      {formatRupiah(item.produk.hargaJual)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <IconButton
+                      label={`Kurangi ${item.produk.nama}`}
+                      icon={<Minus className="h-3.5 w-3.5" />}
+                      variant="outline"
+                      size="sm"
+                      className="h-7 w-7"
+                      onClick={() => updateQty(item.produk.id, item.qty - 1)}
+                    />
+                    <span className="w-6 text-center text-sm text-app-text">
+                      {item.qty}
+                    </span>
+                    <IconButton
+                      label={`Tambah ${item.produk.nama}`}
+                      icon={<Plus className="h-3.5 w-3.5" />}
+                      variant="outline"
+                      size="sm"
+                      className="h-7 w-7"
+                      onClick={() => updateQty(item.produk.id, item.qty + 1)}
+                    />
+                    <IconButton
+                      label={`Hapus ${item.produk.nama}`}
+                      icon={<Trash2 className="h-3.5 w-3.5" />}
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 text-app-muted hover:text-danger"
+                      onClick={() => removeItem(item.produk.id)}
+                    />
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => updateQty(item.produk.id, item.qty - 1)}
-                    className="rounded border border-neutral-200 p-1 text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="w-6 text-center text-sm text-neutral-900 dark:text-white">
-                    {item.qty}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => updateQty(item.produk.id, item.qty + 1)}
-                    className="rounded border border-neutral-200 p-1 text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeItem(item.produk.id)}
-                    className="rounded p-1 text-neutral-400 hover:text-red-600 dark:hover:text-red-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="space-y-2.5 border-t border-neutral-200 pt-3 text-sm dark:border-neutral-800">
-          <div className="flex justify-between">
-            <span className="text-neutral-500 dark:text-neutral-400">Total</span>
-            <span className="text-lg font-semibold text-neutral-900 dark:text-white">
-              {formatRupiah(total)}
-            </span>
-          </div>
-
-          <Select
-            value={metode}
-            onChange={(e) => setMetode(e.target.value as "TUNAI" | "QRIS" | "KASBON")}
-            options={[
-              { value: "TUNAI", label: "Tunai" },
-              { value: "QRIS", label: "QRIS" },
-              { value: "KASBON", label: "Kasbon / Piutang" },
-            ]}
-          />
-
-          {metode === "KASBON" && (
-            <Select
-              value={pelangganId}
-              onChange={(e) => setPelangganId(e.target.value)}
-              options={[
-                { value: "", label: "-- Pilih Pelanggan --" },
-                ...pelangganList.map((p) => ({ value: p.id, label: p.nama })),
-              ]}
-            />
-          )}
-
-          {metode === "TUNAI" && (
-            <div>
-              <input
-                type="number"
-                value={bayar}
-                onChange={(e) => setBayar(e.target.value)}
-                placeholder="Nominal uang diterima"
-                className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-900 focus:outline-none dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-100 dark:focus:border-neutral-500"
-              />
-              {nominalBayar >= total && total > 0 && (
-                <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">
-                  Kembalian: {formatRupiah(kembalian)}
-                </p>
-              )}
+              ))}
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={submitting || items.length === 0}
-            onClick={handleCheckout}
-            className="w-full rounded-lg bg-neutral-900 py-2.5 text-sm font-medium text-white transition-colors hover:bg-neutral-800 disabled:opacity-40 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
-          >
-            {submitting ? "Memproses..." : "Bayar & Simpan"}
-          </button>
+          <div className="space-y-2.5 border-t border-app-border pt-3 text-sm">
+            <div className="flex justify-between">
+              <span className="text-app-muted">Total</span>
+              <span className="text-lg font-semibold text-app-text">
+                {formatRupiah(total)}
+              </span>
+            </div>
+
+            <Select
+              aria-label="Metode pembayaran"
+              value={metode}
+              onChange={(e) => setMetode(e.target.value as "TUNAI" | "QRIS" | "KASBON")}
+              options={[
+                { value: "TUNAI", label: "Tunai" },
+                { value: "QRIS", label: "QRIS" },
+                { value: "KASBON", label: "Kasbon / Piutang" },
+              ]}
+            />
+
+            {metode === "KASBON" && (
+              <Select
+                aria-label="Pilih pelanggan"
+                value={pelangganId}
+                onChange={(e) => setPelangganId(e.target.value)}
+                options={[
+                  { value: "", label: "-- Pilih Pelanggan --" },
+                  ...pelangganList.map((p) => ({ value: p.id, label: p.nama })),
+                ]}
+              />
+            )}
+
+            {metode === "TUNAI" && (
+              <div>
+                <Input
+                  type="number"
+                  value={bayar}
+                  onChange={(e) => setBayar(e.target.value)}
+                  placeholder="Nominal uang diterima"
+                  aria-label="Nominal uang diterima"
+                />
+                {nominalBayar >= total && total > 0 && (
+                  <p className="mt-1 text-xs text-success">
+                    Kembalian: {formatRupiah(kembalian)}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <Button
+              type="button"
+              fullWidth
+              loading={submitting}
+              disabled={items.length === 0}
+              onClick={handleCheckout}
+              className="py-2.5"
+            >
+              Bayar &amp; Simpan
+            </Button>
+          </div>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

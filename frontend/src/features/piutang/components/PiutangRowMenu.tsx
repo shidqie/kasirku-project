@@ -1,4 +1,5 @@
 import { MoreVertical } from "lucide-react";
+import { IconButton } from "@/components/ui/IconButton";
 import { Menu } from "@/components/ui/Menu";
 
 interface PiutangRowMenuProps {
@@ -10,26 +11,25 @@ export function PiutangRowMenu({ onViewDetail, onPayAll }: PiutangRowMenuProps) 
   return (
     <Menu
       trigger={
-        <button
-          type="button"
-          className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
-          aria-label="Menu piutang"
-        >
-          <MoreVertical className="h-4 w-4" />
-        </button>
+        <IconButton
+          label="Menu piutang"
+          icon={<MoreVertical className="h-4 w-4" />}
+          variant="ghost"
+          size="sm"
+        />
       }
     >
       <button
         type="button"
         onClick={onViewDetail}
-        className="block w-full px-4 py-2 text-left text-sm text-neutral-900 hover:bg-neutral-50 dark:text-neutral-100 dark:hover:bg-neutral-800"
+        className="block w-full px-4 py-2 text-left text-sm text-app-text hover:bg-app-subtle"
       >
         Lihat Daftar Bon
       </button>
       <button
         type="button"
         onClick={onPayAll}
-        className="block w-full px-4 py-2 text-left text-sm text-emerald-600 hover:bg-neutral-50 dark:text-emerald-400 dark:hover:bg-neutral-800"
+        className="block w-full px-4 py-2 text-left text-sm text-success hover:bg-app-subtle"
       >
         Lunasi Semua
       </button>

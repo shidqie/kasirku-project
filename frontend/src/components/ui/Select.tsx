@@ -1,18 +1,32 @@
-import { SelectHTMLAttributes } from "react";
+import type { ComponentPropsWithRef } from "react";
+import { cn } from "@/lib/cn";
 
 interface SelectOption {
   value: string;
   label: string;
 }
 
-interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+export interface SelectProps extends ComponentPropsWithRef<"select"> {
   options: SelectOption[];
+  invalid?: boolean;
 }
 
-export function Select({ options, className = "", ...props }: SelectProps) {
+export function Select({
+  options,
+  invalid = false,
+  className,
+  ...props
+}: SelectProps) {
   return (
     <select
-      className={`w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 transition-colors focus:border-neutral-900 focus:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-neutral-500 ${className}`}
+      aria-invalid={invalid || undefined}
+      className={cn(
+        "h-10 w-full rounded-lg border border-app-border bg-transparent px-3 text-sm text-app-text transition-colors",
+        "focus:border-app-text focus:outline-none",
+        "disabled:cursor-not-allowed disabled:opacity-60",
+        invalid && "border-danger focus:border-danger",
+        className
+      )}
       {...props}
     >
       {options.map((opt) => (

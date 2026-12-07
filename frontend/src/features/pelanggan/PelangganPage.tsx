@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { formatRupiah } from "@/lib/format";
 import { Pelanggan } from "@/types";
+import { Card } from "@/components/ui/Card";
 import { Empty } from "@/components/ui/Empty";
+import { ListRow } from "@/components/ui/ListRow";
 
 export function PelangganPage() {
   const [items, setItems] = useState<Pelanggan[]>([]);
@@ -16,18 +18,22 @@ export function PelangganPage() {
   }
 
   return (
-    <div className="divide-y divide-neutral-100 rounded-xl border border-neutral-200 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
-      {items.map((p) => (
-        <div key={p.id} className="flex items-center justify-between px-4 py-3 text-sm">
-          <div>
-            <p className="font-medium text-neutral-900 dark:text-neutral-100">{p.nama}</p>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">{p.telepon ?? "-"}</p>
-          </div>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            Limit {formatRupiah(p.limitPiutang)}
-          </p>
-        </div>
-      ))}
-    </div>
+    <Card>
+      <div className="px-4">
+        {items.map((p) => (
+          <ListRow
+            key={p.id}
+            className="items-center"
+            title={p.nama}
+            description={p.telepon ?? "-"}
+            trailing={
+              <p className="text-xs text-app-muted">
+                Limit {formatRupiah(p.limitPiutang)}
+              </p>
+            }
+          />
+        ))}
+      </div>
+    </Card>
   );
 }

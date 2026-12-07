@@ -20,8 +20,9 @@ export function DashboardPage() {
         {loading ? (
           <Skeleton className="h-36 w-full" />
         ) : error || !data ? (
-          <p className="text-sm text-red-600 dark:text-red-400">
-            Ringkasan hari ini gagal dimuat. Muat ulang halaman untuk mencoba lagi.
+          <p className="text-sm text-danger">
+            Ringkasan hari ini gagal dimuat. Muat ulang halaman untuk mencoba
+            lagi.
           </p>
         ) : (
           <RevenueSummary {...data} />

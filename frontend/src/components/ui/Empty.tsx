@@ -1,14 +1,22 @@
+import { cn } from "@/lib/cn";
+
 interface EmptyProps {
   title: string;
   description?: string;
+  className?: string;
 }
 
-export function Empty({ title, description }: EmptyProps) {
+export function Empty({ title, description, className }: EmptyProps) {
   return (
-    <div className="rounded-xl border border-dashed border-neutral-200 bg-white p-8 text-center dark:border-neutral-800 dark:bg-neutral-900">
-      <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">{title}</p>
+    <div
+      className={cn(
+        "rounded-xl border border-dashed border-app-border bg-app-surface p-8 text-center",
+        className
+      )}
+    >
+      <p className="text-sm font-medium text-app-text">{title}</p>
       {description && (
-        <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{description}</p>
+        <p className="mt-1 text-xs text-app-muted">{description}</p>
       )}
     </div>
   );

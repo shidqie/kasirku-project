@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useState } from "react";
 import { formatRupiah } from "@/lib/format";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { Button } from "@/components/ui/Button";
+import { Card, CardContent } from "@/components/ui/Card";
 import { Empty } from "@/components/ui/Empty";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useBonList } from "../hooks/useBonList";
 import { usePayKasbon } from "../hooks/usePayKasbon";
 import { BonPanel } from "../components/BonPanel";
@@ -33,34 +35,36 @@ export function PiutangDetailPage() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={() => navigate("/piutang")}
-          className="inline-flex items-center gap-1.5 text-sm text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+          leftIcon={<ArrowLeft className="h-4 w-4" />}
+          className="px-2"
         >
-          <ArrowLeft className="h-4 w-4" />
           Kembali
-        </button>
+        </Button>
         {data.totalSisa > 0 && pelangganId && (
-          <button
-            type="button"
-            disabled={paying}
+          <Button
+            variant="primary"
+            loading={paying}
             onClick={() => pay(pelangganId, { mode: "SEMUA", metode: "TUNAI" })}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50 dark:bg-emerald-500 dark:hover:bg-emerald-600"
           >
             Lunasi Semua ({formatRupiah(data.totalSisa)})
-          </button>
+          </Button>
         )}
       </div>
 
-      <div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-        <h2 className="text-lg font-medium text-neutral-900 dark:text-white">
-          {data.pelanggan.nama}
-        </h2>
-        <p className="text-xs text-neutral-500 dark:text-neutral-400">
-          {data.pelanggan.telepon ?? "-"} · Limit {formatRupiah(data.pelanggan.limitPiutang)}
-        </p>
-      </div>
+      <Card>
+        <CardContent className="p-4">
+          <h2 className="text-lg font-medium text-app-text">
+            {data.pelanggan.nama}
+          </h2>
+          <p className="text-xs text-app-muted">
+            {data.pelanggan.telepon ?? "-"} · Limit{" "}
+            {formatRupiah(data.pelanggan.limitPiutang)}
+          </p>
+        </CardContent>
+      </Card>
 
       <div className="space-y-3">
         {data.bon.map((bon) => (

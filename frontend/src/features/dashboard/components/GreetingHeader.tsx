@@ -8,12 +8,10 @@ export function GreetingHeader({ nama }: { nama: string }) {
 
   return (
     <header>
-      <h1 className="text-[26px] font-bold leading-tight tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">
+      <h1 className="text-[26px] font-bold leading-tight tracking-tight text-app-text sm:text-3xl">
         Halo, {nama}
       </h1>
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        {hariTanggal}
-      </p>
+      <p className="mt-1 text-sm text-app-muted">{hariTanggal}</p>
     </header>
   );
 }

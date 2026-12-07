@@ -1,8 +1,17 @@
-import type { TransactionItem } from "../types";
+import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { ListRow } from "@/components/ui/ListRow";
+import type { MetodeBayar, TransactionItem } from "../types";
 import { rupiah } from "./RevenueSummary";
 
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+const METODE_TONE: Record<MetodeBayar, BadgeTone> = {
+  TUNAI: "success",
+  QRIS: "info",
+  KASBON: "warning",
+  TRANSFER: "default",
+};
 
 function formatWaktu(iso: string) {
   const d = new Date(iso);
@@ -13,16 +22,16 @@ function formatWaktu(iso: string) {
 
 export function TransactionRow({ trx }: { trx: TransactionItem }) {
   return (
-    <li className="flex items-start justify-between gap-3 border-b border-slate-200 py-3 last:border-b-0 dark:border-slate-800">
-      <div className="min-w-0">
-        <p className="truncate text-base font-bold tracking-tight text-slate-900 dark:text-slate-50">{trx.kode}</p>
-        <p className="mt-1 text-xs text-slate-400">
-          {formatWaktu(trx.createdAt)} · {trx.metodeBayar}
-        </p>
-      </div>
-      <div className="shrink-0 text-right">
-        <p className="text-base font-bold text-slate-900 dark:text-slate-50">{rupiah(trx.total)}</p>
-      </div>
-    </li>
+    <ListRow
+      className="items-center py-3"
+      title={trx.kode}
+      description={<span>{formatWaktu(trx.createdAt)}</span>}
+      leading={
+        <Badge tone={METODE_TONE[trx.metodeBayar]}>{trx.metodeBayar}</Badge>
+      }
+      trailing={
+        <p className="text-base font-bold text-app-text">{rupiah(trx.total)}</p>
+      }
+    />
   );
 }

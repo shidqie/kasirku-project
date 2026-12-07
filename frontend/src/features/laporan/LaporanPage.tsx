@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { formatRupiah } from "@/lib/format";
+import { Card, CardContent } from "@/components/ui/Card";
+import { Stat } from "@/components/ui/Stat";
 
 interface LaporanHarian {
   totalOmzet: number;
@@ -15,16 +17,16 @@ export function LaporanPage() {
   }, []);
 
   return (
-    <div className="space-y-2 rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
-      <p className="font-mono-label text-xs uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-        Ringkasan Penjualan
-      </p>
-      <p className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-white">
-        {formatRupiah(data?.totalOmzet ?? 0)}
-      </p>
-      <p className="text-xs text-neutral-500 dark:text-neutral-400">
-        Dari {data?.count ?? 0} transaksi terakhir
-      </p>
-    </div>
+    <Card>
+      <CardContent className="space-y-2">
+        <p className="font-mono-label text-xs uppercase tracking-wider text-app-muted">
+          Ringkasan Penjualan
+        </p>
+        <p className="text-2xl font-semibold tracking-tight text-app-text">
+          {formatRupiah(data?.totalOmzet ?? 0)}
+        </p>
+        <Stat label="Transaksi" value={`${data?.count ?? 0}`} hint="transaksi terakhir" />
+      </CardContent>
+    </Card>
   );
 }

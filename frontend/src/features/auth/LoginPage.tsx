@@ -1,19 +1,9 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
-import {
-  CircleAlert,
-  CircleCheck,
-  Eye,
-  EyeOff,
-  Info,
-  Moon,
-  Store,
-  Sun,
-  TriangleAlert,
-  X,
-} from "lucide-react";
+import { Eye, EyeOff, Moon, Store, Sun } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
+import { Alert, Button, Field, IconButton, Input } from "@/components/ui";
 import { apiFetch } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth.store";
 import { useToast } from "@/hooks/useToast";
@@ -27,102 +17,20 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undef
 
 /* ---------- Style bersama ---------- */
 const inputCls =
-  "h-10 w-full rounded-none border-0 border-b border-neutral-200 bg-transparent px-0 text-sm text-neutral-900 outline-none transition-colors placeholder:text-neutral-300 focus:border-neutral-900 dark:border-neutral-800 dark:text-white dark:placeholder:text-neutral-700 dark:focus:border-white";
+  "rounded-none border-x-0 border-t-0 border-b border-app-border bg-transparent px-0 focus:border-app-text";
 
-const linkCls =
-  "underline underline-offset-4 transition-colors hover:text-neutral-900 dark:hover:text-white";
+const linkCls = "underline underline-offset-4";
 
-/* ---------- Field ---------- */
-function Field({
-  label,
-  htmlFor,
-  aside,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  aside?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between">
-        <label
-          htmlFor={htmlFor}
-          className="block text-xs text-neutral-500 dark:text-neutral-400"
-        >
-          {label}
-        </label>
-        {aside}
-      </div>
-      <div className="relative">{children}</div>
-    </div>
-  );
-}
-
-/* ---------- Alert (error / warning / success / info) ---------- */
+/* ---------- Notice ---------- */
 type NoticeTone = "error" | "warning" | "success" | "info";
 type Notice = { tone: NoticeTone; title: string; message?: string };
 
-const NOTICE_STYLE: Record<
-  NoticeTone,
-  { box: string; icon: string; Icon: typeof Info }
-> = {
-  error: {
-    box: "border-red-200 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-100",
-    icon: "text-red-600 dark:text-red-400",
-    Icon: CircleAlert,
-  },
-  warning: {
-    box: "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100",
-    icon: "text-amber-600 dark:text-amber-400",
-    Icon: TriangleAlert,
-  },
-  success: {
-    box: "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-100",
-    icon: "text-emerald-600 dark:text-emerald-400",
-    Icon: CircleCheck,
-  },
-  info: {
-    box: "border-neutral-200 bg-neutral-50 text-neutral-900 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100",
-    icon: "text-neutral-500 dark:text-neutral-400",
-    Icon: Info,
-  },
-};
-
-function Alert({
-  notice,
-  onClose,
-}: {
-  notice: Notice;
-  onClose: () => void;
-}) {
-  const { box, icon, Icon } = NOTICE_STYLE[notice.tone];
-  return (
-    <div
-      role={notice.tone === "error" ? "alert" : "status"}
-      className={`mb-4 flex items-start gap-3 rounded-lg border px-3 py-3 text-sm ${box}`}
-    >
-      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${icon}`} strokeWidth={2} />
-      <div className="min-w-0 flex-1">
-        <p className="font-medium leading-snug">{notice.title}</p>
-        {notice.message && (
-          <p className="mt-0.5 text-[13px] leading-snug opacity-80">
-            {notice.message}
-          </p>
-        )}
-      </div>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Tutup pesan"
-        className="-mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded opacity-60 transition hover:opacity-100"
-      >
-        <X className="h-3.5 w-3.5" strokeWidth={2} />
-      </button>
-    </div>
-  );
-}
+const NOTICE_TONE_MAP = {
+  error: "danger",
+  warning: "warning",
+  success: "success",
+  info: "info",
+} as const;
 
 export function LoginPage() {
   const [mode, setMode] = useState<AuthMode>("login");
@@ -257,18 +165,20 @@ export function LoginPage() {
             Kasirku
           </div>
 
-          <button
-            type="button"
+          <IconButton
+            label={dark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
+            icon={
+              dark ? (
+                <Sun className="h-[18px] w-[18px]" strokeWidth={1.75} />
+              ) : (
+                <Moon className="h-[18px] w-[18px]" strokeWidth={1.75} />
+              )
+            }
             onClick={toggle}
-            aria-label={dark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-900 active:scale-95 dark:text-neutral-500 dark:hover:bg-neutral-900 dark:hover:text-white"
-          >
-            {dark ? (
-              <Sun className="h-[18px] w-[18px]" strokeWidth={1.75} />
-            ) : (
-              <Moon className="h-[18px] w-[18px]" strokeWidth={1.75} />
-            )}
-          </button>
+            variant="ghost"
+            size="sm"
+            className="rounded-full"
+          />
         </div>
 
         <div className="flex flex-1 items-center justify-center py-10">
@@ -285,13 +195,22 @@ export function LoginPage() {
               </p>
             </div>
 
-            {notice && <Alert notice={notice} onClose={() => setNotice(null)} />}
+            {notice && (
+              <Alert
+                tone={NOTICE_TONE_MAP[notice.tone]}
+                title={notice.title}
+                onDismiss={() => setNotice(null)}
+                className="mb-4"
+              >
+                {notice.message}
+              </Alert>
+            )}
 
             {/* Form */}
             <form onSubmit={handleSubmit} className="space-y-5">
               {!isLogin && (
                 <Field label="Nama lengkap" htmlFor={`${uid}-nama`}>
-                  <input
+                  <Input
                     id={`${uid}-nama`}
                     type="text"
                     required
@@ -306,7 +225,7 @@ export function LoginPage() {
               )}
 
               <Field label="Email" htmlFor={`${uid}-email`}>
-                <input
+                <Input
                   id={`${uid}-email`}
                   type="email"
                   required
@@ -327,14 +246,14 @@ export function LoginPage() {
                     <Link
                       to="/lupa-password"
                       tabIndex={0}
-                      className="text-xs text-neutral-500 underline-offset-4 transition-colors hover:text-neutral-900 hover:underline dark:text-neutral-400 dark:hover:text-white"
+                      className="text-xs text-app-muted underline-offset-4 transition-colors hover:text-app-text hover:underline"
                     >
                       Lupa password?
                     </Link>
                   )
                 }
               >
-                <input
+                <Input
                   id={`${uid}-password`}
                   type={showPassword ? "text" : "password"}
                   required
@@ -344,37 +263,43 @@ export function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={isLogin ? "Masukkan password" : "Minimal 6 karakter"}
                   className={`${inputCls} pr-10`}
+                  trailingIcon={
+                    <IconButton
+                      label={
+                        showPassword ? "Sembunyikan password" : "Lihat password"
+                      }
+                      icon={
+                        showPassword ? (
+                          <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+                        ) : (
+                          <Eye className="h-4 w-4" strokeWidth={1.75} />
+                        )
+                      }
+                      onClick={() => setShowPassword((v) => !v)}
+                      variant="ghost"
+                      size="sm"
+                    />
+                  }
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "Sembunyikan password" : "Lihat password"}
-                  className="absolute right-0 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-neutral-400 transition-colors hover:text-neutral-900 dark:hover:text-white"
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" strokeWidth={1.75} />
-                  ) : (
-                    <Eye className="h-4 w-4" strokeWidth={1.75} />
-                  )}
-                </button>
               </Field>
 
-              <button
+              <Button
                 type="submit"
-                disabled={loading}
-                className="mt-2 h-10 w-full rounded-md bg-neutral-900 text-sm font-medium text-white transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                loading={loading}
+                fullWidth
+                className="mt-2 h-10 rounded-md"
               >
-                {loading ? "Memproses…" : isLogin ? "Masuk" : "Buat akun"}
-              </button>
+                {isLogin ? "Masuk" : "Buat akun"}
+              </Button>
             </form>
 
             {/* Google */}
             {GOOGLE_CLIENT_ID && (
               <>
-                <div className="my-5 flex items-center gap-3 text-xs text-neutral-500 dark:text-neutral-400">
-                  <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+                <div className="my-5 flex items-center gap-3 text-xs text-app-muted">
+                  <span className="h-px flex-1 bg-app-border" />
                   Atau lanjutkan dengan
-                  <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+                  <span className="h-px flex-1 bg-app-border" />
                 </div>
 
                 <div className={`flex justify-center ${loading ? "pointer-events-none opacity-50" : ""}`}>
@@ -400,15 +325,16 @@ export function LoginPage() {
             )}
 
             {/* Ganti mode */}
-            <p className="mt-6 text-center text-sm text-neutral-500 dark:text-neutral-400">
+            <p className="mt-6 text-center text-sm text-app-muted">
               {isLogin ? "Belum punya akun? " : "Sudah punya akun? "}
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={switchMode}
-                className={`font-medium text-neutral-900 dark:text-white ${linkCls}`}
+                className={`h-auto p-0 text-sm font-medium text-app-text ${linkCls}`}
               >
                 {isLogin ? "Daftar" : "Masuk"}
-              </button>
+              </Button>
             </p>
           </div>
         </div>
@@ -417,14 +343,14 @@ export function LoginPage() {
       {/* ===== Kanan: panel dekoratif (hanya layar besar) ===== */}
       <div
         aria-hidden="true"
-        className="relative hidden items-center justify-center overflow-hidden bg-neutral-100 dark:bg-neutral-900 lg:flex"
+        className="relative hidden items-center justify-center overflow-hidden bg-app-subtle lg:flex"
       >
         {/* Untuk memakai gambar sendiri:
             <img src="/login-bg.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" /> */}
-        <div className="absolute h-[28rem] w-[28rem] rounded-full border border-neutral-200/70 dark:border-neutral-800" />
-        <div className="absolute h-72 w-72 rounded-full border border-neutral-200 dark:border-neutral-800" />
-        <div className="relative flex h-28 w-28 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-neutral-200 dark:bg-neutral-800 dark:ring-neutral-700">
-          <Store className="h-8 w-8 text-neutral-400 dark:text-neutral-500" strokeWidth={1.5} />
+        <div className="absolute h-[28rem] w-[28rem] rounded-full border border-app-border/70" />
+        <div className="absolute h-72 w-72 rounded-full border border-app-border" />
+        <div className="relative flex h-28 w-28 items-center justify-center rounded-full bg-app-surface shadow-sm ring-1 ring-app-border">
+          <Store className="h-8 w-8 text-app-muted" strokeWidth={1.5} />
         </div>
       </div>
     </div>

@@ -1,0 +1,84 @@
+openapi: 3.0.3
+info:
+  title: Kasirku-v1 API
+  version: 1.0.0
+  description: Kontrak API resmi untuk Frontend dan Backend Kasirku-v1.
+servers:
+  - url: http://localhost:3000/api
+    description: Local Development
+paths:
+  /health:
+    get:
+      summary: Health check server
+      responses:
+        "200":
+          description: OK
+  /auth/login:
+    post:
+      summary: Login pengguna dengan email dan password
+      responses:
+        "200":
+          description: Token JWT dan data user
+  /auth/me:
+    get:
+      summary: Profil user yang sedang login
+      responses:
+        "200":
+          description: Data user
+  /dashboard/summary:
+    get:
+      summary: Ringkasan omzet, transaksi, dan piutang hari ini
+      responses:
+        "200":
+          description: Summary dashboard
+  /produk:
+    get:
+      summary: Daftar produk aktif
+      responses:
+        "200":
+          description: List produk
+    post:
+      summary: Tambah produk baru
+      responses:
+        "201":
+          description: Produk dibuat
+  /transaksi:
+    get:
+      summary: Riwayat transaksi
+      responses:
+        "200":
+          description: List transaksi
+    post:
+      summary: Buat transaksi POS (Tunai, QRIS, atau Kasbon)
+      responses:
+        "201":
+          description: Transaksi berhasil
+  /piutang:
+    get:
+      summary: Daftar ringkasan piutang pelanggan
+      responses:
+        "200":
+          description: List piutang & summary
+    post:
+      summary: Tambah kasbon manual
+      responses:
+        "201":
+          description: Kasbon dibuat
+  /piutang/{pelangganId}:
+    get:
+      summary: Detail bon/piutang pelanggan
+      responses:
+        "200":
+          description: Detail piutang dan daftar nota
+  /piutang/{pelangganId}/bayar:
+    post:
+      summary: Bayar piutang (per item, per nota, atau semua)
+      responses:
+        "200":
+          description: Pembayaran tercatat
+  /sync/queue:
+    post:
+      summary: Sinkronisasi antrean transaksi offline
+      responses:
+        "200":
+          description: Hasil sinkronisasi

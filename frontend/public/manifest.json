@@ -1,0 +1,17 @@
+{
+  "name": "Kasirku-v1",
+  "short_name": "Kasirku",
+  "description": "Aplikasi Kasir POS & Manajemen Piutang UMKM",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#3B82F6",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "2048x2048",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

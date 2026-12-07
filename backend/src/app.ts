@@ -1,0 +1,71 @@
+import cors from "@fastify/cors";
+import jwt from "@fastify/jwt";
+import Fastify from "fastify";
+import { env } from "./config/env.js";
+import { errorHandler } from "./middleware/error-handler.js";
+import { registerRateLimit } from "./middleware/rate-limit.js";
+import { auditRoutes } from "./modules/audit/audit.routes.js";
+import { authRoutes } from "./modules/auth/auth.routes.js";
+import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
+import { hargaRoutes } from "./modules/harga/harga.routes.js";
+import { laporanRoutes } from "./modules/laporan/laporan.routes.js";
+import { pelangganRoutes } from "./modules/pelanggan/pelanggan.routes.js";
+import { piutangRoutes } from "./modules/piutang/piutang.routes.js";
+import { produkRoutes } from "./modules/produk/produk.routes.js";
+import { promoRoutes } from "./modules/promo/promo.routes.js";
+import { qrisRoutes } from "./modules/qris/qris.routes.js";
+import { realtimeRoutes } from "./modules/realtime/realtime.routes.js";
+import { stokRoutes } from "./modules/stok/stok.routes.js";
+import { storageRoutes } from "./modules/storage/storage.routes.js";
+import { syncRoutes } from "./modules/sync/sync.routes.js";
+import { transaksiRoutes } from "./modules/transaksi/transaksi.routes.js";
+import { usersRoutes } from "./modules/users/users.routes.js";
+
+export async function buildApp() {
+  const app = Fastify({ logger: env.NODE_ENV === "development" });
+
+  const allowedOrigins = Array.from(
+    new Set([
+      "http://localhost:5173",
+      "https://www.tokogagan.biz.id",
+      ...env.CORS_ORIGIN.split(",").map((s) => s.trim()).filter(Boolean),
+    ])
+  );
+
+  await app.register(cors, {
+    origin: allowedOrigins,
+    credentials: true,
+  });
+
+  await app.register(jwt, {
+    secret: env.JWT_SECRET,
+  });
+
+  await registerRateLimit(app);
+  app.setErrorHandler(errorHandler);
+
+  app.get("/api/health", async () => ({
+    ok: true,
+    service: "kasirku-backend",
+    timestamp: new Date().toISOString(),
+  }));
+
+  await app.register(authRoutes, { prefix: "/api/auth" });
+  await app.register(usersRoutes, { prefix: "/api/users" });
+  await app.register(produkRoutes, { prefix: "/api/produk" });
+  await app.register(hargaRoutes, { prefix: "/api/harga" });
+  await app.register(stokRoutes, { prefix: "/api/stok" });
+  await app.register(pelangganRoutes, { prefix: "/api/pelanggan" });
+  await app.register(piutangRoutes, { prefix: "/api/piutang" });
+  await app.register(transaksiRoutes, { prefix: "/api/transaksi" });
+  await app.register(promoRoutes, { prefix: "/api/promo" });
+  await app.register(qrisRoutes, { prefix: "/api/qris" });
+  await app.register(laporanRoutes, { prefix: "/api/laporan" });
+  await app.register(dashboardRoutes, { prefix: "/api/dashboard" });
+  await app.register(syncRoutes, { prefix: "/api/sync" });
+  await app.register(auditRoutes, { prefix: "/api/audit" });
+  await app.register(storageRoutes, { prefix: "/api/storage" });
+  await app.register(realtimeRoutes, { prefix: "/api/realtime" });
+
+  return app;
+}

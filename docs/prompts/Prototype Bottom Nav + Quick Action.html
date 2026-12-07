@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Toko Gagan · Bottom Nav</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+html{box-sizing:border-box;height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+body{margin:0;height:100%;overflow:hidden;background:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+#root{height:100%}
+html{transition:filter .35s ease}
+html.dark{filter:invert(1) hue-rotate(180deg);color-scheme:dark}
+@keyframes pageIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes toastIn{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+.page-in{animation:pageIn .32s cubic-bezier(.2,.8,.2,1) both}
+.toast-in{animation:toastIn .28s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion:reduce){.page-in,.toast-in{animation:none}*{transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div id="root" class="flex h-full min-h-0 flex-col text-slate-900">
+  <header class="relative z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-white px-4">
+    <p class="truncate text-sm"><span class="text-slate-400">Toko Gagan</span> <span class="text-slate-300">/</span> <span id="title" class="font-semibold text-slate-900">Beranda</span></p>
+    <button id="theme" type="button" aria-pressed="false" aria-label="Mode gelap" title="Mode gelap" class="flex h-9 w-9 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-900"></button>
+  </header>
+  <main id="main" class="flex min-h-0 flex-1 flex-col"></main>
+
+  <div id="backdrop" aria-hidden="true" class="pointer-events-none fixed inset-0 z-30 bg-slate-900/60 opacity-0 transition-opacity duration-300 ease-out"></div>
+  <nav aria-label="Navigasi utama" class="relative z-40 shrink-0"><ul id="navlist" class="mx-auto flex h-[68px] max-w-xl items-stretch"></ul></nav>
+  <div id="toast" role="status"></div>
+</div>
+
+<script>
+const IC={
+beranda:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+riwayat:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+piutang:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+lainnya:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+zap:'<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+qr:'<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
+filep:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/>',
+tag:'<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+cart:'<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'};
+const svg=(p,c)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${c}">${p}</svg>`;
+
+const NAV=[{id:'beranda',label:'Beranda'},{id:'riwayat',label:'Riwayat'},{id:'qa',label:'Quick Action',fab:1},{id:'piutang',label:'Piutang'},{id:'lainnya',label:'Lainnya'}];
+const ACT=[
+ {id:'quick-qris',l:['Quick','QRIS'],x:-118,y:-49,d:70,i:'qr'},
+ {id:'tambah-piutang',l:['Tambah','Piutang'],x:-49,y:-118,d:30,i:'filep'},
+ {id:'cek-harga',l:['Cek','Harga'],x:49,y:-118,d:30,i:'tag'},
+ {id:'pos-kasir',l:['POS','Kasir'],x:118,y:-49,d:70,i:'cart'}];
+const TITLES={beranda:'Beranda',riwayat:'Riwayat',piutang:'Piutang',lainnya:'Lainnya',pos:'POS Kasir',produk:'Produk & Harga'};
+const CHILD=['produk','pos'];
+const TRX=[['TR-20261203-0010','Kam, 3 Des 2026, 16.00','TRANSFER','Rp 61.000'],['TR-20261202-0009','Rab, 2 Des 2026, 23.28','TUNAI','Rp 2.000'],['TR-20261202-0004','Rab, 2 Des 2026, 19.37','TRANSFER','Rp 3.000'],['TR-20261202-0003','Rab, 2 Des 2026, 15.55','TRANSFER','Rp 102.000'],['TR-20261130-0005','Sen, 30 Nov 2026, 19.35','TRANSFER','Rp 5.000'],['TR-20261129-0028','Min, 29 Nov 2026, 12.15','TRANSFER','Rp 3.000'],['TR-20261129-0020','Min, 29 Nov 2026, 11.54','TRANSFER','Rp 28.000'],['TR-20261129-0018','Min, 29 Nov 2026, 11.54','TUNAI','Rp 14.000']];
+
+let page='beranda',open=false,tt;
+const $=s=>document.querySelector(s);
+
+function berandaView(){
+ return `<section class="page-in mx-auto flex h-full min-h-0 w-full max-w-xl flex-col overflow-hidden bg-white px-5 pb-3 pt-5 sm:px-6">
+  <h1 class="text-[26px] font-bold leading-tight tracking-tight sm:text-3xl">Selamat sore, Akhfa</h1>
+  <div class="mt-4 flex items-end justify-between gap-3">
+   <div class="min-w-0"><p class="text-sm text-slate-500">Pendapatan hari ini</p><p class="mt-1 text-[28px] font-extrabold leading-none tracking-tight tabular-nums sm:text-5xl">Rp 937.000</p><p class="mt-2 text-sm text-slate-400">47 transaksi hari ini</p></div>
+   <dl class="shrink-0 space-y-2 text-left"><div><dt class="text-xs text-slate-500">Tunai</dt><dd class="text-sm font-semibold tabular-nums">Rp 437.000</dd></div><div><dt class="text-xs text-slate-500">QRIS</dt><dd class="text-sm font-semibold tabular-nums">Rp 500.000</dd></div></dl>
+  </div>
+  <div class="mt-4 flex min-h-0 flex-1 flex-col border-t border-slate-200 pt-4">
+   <div class="flex shrink-0 items-center justify-between gap-3 pb-1"><h2 class="text-lg font-semibold tracking-tight">Riwayat Transaksi</h2><button type="button" data-go="riwayat" class="rounded-md px-1 py-0.5 text-sm text-slate-500 outline-none transition-colors hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-slate-900">Lihat semua</button></div>
+   <div class="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"><ul class="divide-y divide-slate-100">
+   ${TRX.map(t=>`<li><button type="button" data-go="riwayat" class="flex w-full items-center gap-3 py-3 text-left outline-none transition-colors hover:bg-slate-50 focus-visible:bg-slate-50"><span class="min-w-0 flex-1"><span class="block truncate text-base font-semibold">${t[0]}</span><span class="mt-0.5 block truncate text-xs text-slate-400">${t[1]} · ${t[2]}</span></span><span class="flex shrink-0 flex-col items-end gap-0.5"><span class="text-base font-semibold tabular-nums">${t[3]}</span><span class="text-xs text-slate-400">Selesai</span></span></button></li>`).join('')}
+   </ul></div></div></section>`;
+}
+function stubView(){
+ return `<section class="page-in flex items-center justify-center p-8 text-center"><div><h1 class="text-xl font-semibold">${TITLES[page]}</h1><p class="mt-1 text-sm text-slate-500">Halaman ini belum dibuat di prototipe.</p></div></section>`;
+}
+function render(){
+ $('#title').textContent=TITLES[page];
+ const m=$('#main');m.innerHTML=page==='beranda'?berandaView():stubView();
+ m.firstElementChild.classList.add('min-h-0','flex-1');
+ m.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+ paintNav();
+}
+function go(p){setOpen(false);page=p;render()}
+
+function toast(t){
+ const el=$('#toast');el.className='toast-in fixed inset-x-4 bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] z-[60] mx-auto w-fit max-w-full rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg';
+ el.textContent=t;clearTimeout(tt);tt=setTimeout(()=>{el.className='';el.textContent=''},2500);
+}
+function act(id){
+ setOpen(false);
+ if(id==='pos-kasir')return go('pos');
+ if(id==='cek-harga')return go('produk');
+ toast((id==='quick-qris'?'Quick QRIS':'Tambah Piutang')+' belum terhubung');
+}
+
+function buildNav(){
+ $('#navlist').innerHTML=NAV.map(o=>o.fab?`
+ <li class="relative w-[124px] shrink-0">
+  <svg aria-hidden="true" viewBox="0 0 124 68" preserveAspectRatio="none" class="pointer-events-none absolute inset-0 h-full w-full overflow-visible" fill="#ffffff"><path d="M-1 0H0C26 0 30 44 62 44C94 44 98 0 124 0H125V68H-1Z"/><path d="M-1 0H0C26 0 30 44 62 44C94 44 98 0 124 0H125" fill="none" stroke="#e2e8f0" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>
+  <div class="absolute left-1/2 top-0 h-0 w-0">
+   <div role="menu" aria-label="Quick Action" class="contents">${ACT.map(a=>`<button type="button" role="menuitem" data-act="${a.id}" class="absolute left-0 top-0 -ml-[34px] -mt-[34px] flex h-[68px] w-[68px] flex-col items-center justify-center gap-1 rounded-full border border-slate-200 bg-white px-1 text-xs font-medium leading-[1.15] text-slate-900 shadow-[0_6px_20px_rgba(15,23,42,0.18)] outline-none will-change-transform hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-white pointer-events-none opacity-0" tabindex="-1" aria-hidden="true">${svg(IC[a.i],'h-5 w-5')}<span class="text-center">${a.l[0]}<br>${a.l[1]}</span></button>`).join('')}</div>
+   <button id="fab" type="button" aria-label="Buka Quick Action" aria-haspopup="menu" aria-expanded="false" class="absolute left-0 top-0 -ml-7 -mt-6 flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-900 outline-none transition-[background-color,transform] duration-200 hover:bg-slate-50 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-slate-900" style="box-shadow:0 0 0 6px #ffffff">
+    <span id="ic-zap" class="absolute inset-0 flex items-center justify-center transition-[transform,opacity] duration-300 ease-[cubic-bezier(.4,0,.2,1)] rotate-0 scale-100 opacity-100">${svg(IC.zap,'h-6 w-6')}</span>
+    <span id="ic-x" class="absolute inset-0 flex items-center justify-center transition-[transform,opacity] duration-300 ease-[cubic-bezier(.4,0,.2,1)] -rotate-90 scale-50 opacity-0">${svg(IC.x,'h-7 w-7')}</span>
+   </button>
+  </div>
+  <span id="qa-label" aria-hidden="true" class="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap text-center text-[11px] font-medium leading-none text-slate-400 transition-opacity opacity-100">${o.label}</span>
+ </li>`:`
+ <li class="min-w-0 flex-1 border-t border-slate-200 bg-white"><button type="button" data-nav="${o.id}" aria-label="${o.label}" class="flex h-full w-full min-w-0 flex-col items-center justify-end gap-1 px-1 pb-2 text-[11px] font-medium outline-none transition-[color,transform] duration-200 active:scale-95 focus-visible:text-slate-900">${svg(IC[o.id],'h-6 w-6 shrink-0')}<span class="w-full truncate text-center leading-none">${o.label}</span></button></li>`).join('');
+ document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav));
+ document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act));
+ $('#fab').onclick=()=>setOpen(!open);
+}
+function paintNav(){
+ const cur=CHILD.includes(page)?'lainnya':page;
+ document.querySelectorAll('[data-nav]').forEach(b=>{
+  const on=b.dataset.nav===cur;
+  b.classList.toggle('font-semibold',on);b.classList.toggle('text-slate-900',on);
+  b.classList.toggle('text-slate-400',!on);b.classList.toggle('hover:text-slate-900',!on);
+  on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
+ });
+}
+function setOpen(v){
+ open=v;
+ const bd=$('#backdrop');bd.classList.toggle('opacity-100',v);bd.classList.toggle('opacity-0',!v);bd.classList.toggle('pointer-events-none',!v);
+ document.querySelectorAll('[data-act]').forEach((b,i)=>{
+  const a=ACT[i];
+  b.classList.toggle('opacity-100',v);b.classList.toggle('opacity-0',!v);b.classList.toggle('pointer-events-none',!v);
+  b.tabIndex=v?0:-1;v?b.removeAttribute('aria-hidden'):b.setAttribute('aria-hidden','true');
+  b.style.transform=v?`translate(${a.x}px,${a.y}px) scale(1)`:'translate(0px,0px) scale(.3)';
+  b.style.transition=v?`transform 420ms cubic-bezier(.34,1.45,.64,1) ${a.d}ms, opacity 240ms ease ${a.d}ms`:'transform 220ms cubic-bezier(.4,0,.2,1), opacity 150ms ease';
+ });
+ const z=$('#ic-zap'),x=$('#ic-x'),f=$('#fab');
+ z.className=z.className.replace(/rotate-0 scale-100 opacity-100|rotate-90 scale-50 opacity-0/,v?'rotate-90 scale-50 opacity-0':'rotate-0 scale-100 opacity-100');
+ x.className=x.className.replace(/-rotate-90 scale-50 opacity-0|(?<!-)rotate-0 scale-100 opacity-100/,v?'rotate-0 scale-100 opacity-100':'-rotate-90 scale-50 opacity-0');
+ f.setAttribute('aria-expanded',v);f.setAttribute('aria-label',v?'Tutup Quick Action':'Buka Quick Action');
+ $('#qa-label').classList.toggle('opacity-0',v);$('#qa-label').classList.toggle('opacity-100',!v);
+}
+$('#backdrop').onclick=()=>setOpen(false);
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&open)setOpen(false);
+ if(e.key==='F1'){e.preventDefault();act('quick-qris')}
+ if(e.key==='F2'){e.preventDefault();act('cek-harga')}
+ if(e.key==='F3'){e.preventDefault();act('tambah-piutang')}
+});
+let dark=false;
+function paintTheme(){const b=$('#theme');b.innerHTML=svg(dark?IC.sun:IC.moon,'h-4 w-4');b.setAttribute('aria-pressed',dark);b.title=b.ariaLabel=dark?'Mode terang':'Mode gelap';document.documentElement.classList.toggle('dark',dark)}
+$('#theme').onclick=()=>{dark=!dark;paintTheme()};
+dark=matchMedia('(prefers-color-scheme: dark)').matches;
+buildNav();paintTheme();render();
+</script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  KASIR
+}
+
+enum MetodeBayar {
+  TUNAI
+  QRIS
+  KASBON
+}
+
+enum StatusPiutang {
+  BELUM_LUNAS
+  SEBAGIAN
+  LUNAS
+}
+
+model User {
+  id           String   @id @default(cuid())
+  nama         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(KASIR)
+  pinOwnerHash String?
+  googleSub    String?  @unique @map("google_sub")
+  tokenVersion Int      @default(0) @map("token_version")
+  aktif        Boolean  @default(true)
+  permissions  String[] @default([])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  transaksi           Transaksi[]
+  auditLogs           AuditLog[]
+  passwordResetTokens PasswordResetToken[]
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tokenHash])
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model Produk {
+  id         String   @id @default(cuid())
+  sku        String   @unique
+  barcode    String?  @unique
+  nama       String
+  kategori   String   @default("Umum")
+  satuan     String   @default("pcs")
+  hargaBeli  Int      @default(0)
+  hargaJual  Int
+  stok       Int      @default(0)
+  stokMin    Int      @default(5)
+  aktif      Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  items      TransaksiItem[]
+  piutangItems PiutangItem[]
+}
+
+model Pelanggan {
+  id           String   @id @default(cuid())
+  nama         String
+  telepon      String?
+  alamat       String?
+  limitPiutang Int      @default(500000)
+  catatan      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  transaksi    Transaksi[]
+  piutang      Piutang[]
+}
+
+model Transaksi {
+  id          String      @id @default(cuid())
+  kode        String      @unique
+  userId      String
+  pelangganId String?
+  metodeBayar MetodeBayar
+  subtotal    Int
+  diskon      Int         @default(0)
+  total       Int
+  bayar       Int         @default(0)
+  kembalian   Int         @default(0)
+  catatan     String?
+  clientRef   String?     @unique
+  createdAt   DateTime    @default(now())
+
+  user      User            @relation(fields: [userId], references: [id])
+  pelanggan Pelanggan?      @relation(fields: [pelangganId], references: [id])
+  items     TransaksiItem[]
+  piutang   Piutang?
+}
+
+model TransaksiItem {
+  id          String @id @default(cuid())
+  transaksiId String
+  produkId    String
+  namaProduk  String
+  qty         Int
+  harga       Int
+  subtotal    Int
+
+  transaksi Transaksi @relation(fields: [transaksiId], references: [id], onDelete: Cascade)
+  produk    Produk    @relation(fields: [produkId], references: [id])
+}
+
+model Piutang {
+  id          String        @id @default(cuid())
+  kodeBon     String        @unique
+  pelangganId String
+  transaksiId String?       @unique
+  total       Int
+  terbayar    Int           @default(0)
+  sisa        Int
+  status      StatusPiutang @default(BELUM_LUNAS)
+  jatuhTempo  DateTime?
+  catatan     String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  pelanggan   Pelanggan          @relation(fields: [pelangganId], references: [id])
+  transaksi   Transaksi?         @relation(fields: [transaksiId], references: [id])
+  items       PiutangItem[]
+  pembayaran  PembayaranPiutang[]
+}
+
+model PiutangItem {
+  id         String  @id @default(cuid())
+  piutangId  String
+  produkId   String?
+  namaItem   String
+  qty        Int
+  harga      Int
+  subtotal   Int
+  terbayar   Int     @default(0)
+  lunas      Boolean @default(false)
+
+  piutang Piutang @relation(fields: [piutangId], references: [id], onDelete: Cascade)
+  produk  Produk? @relation(fields: [produkId], references: [id])
+}
+
+model PembayaranPiutang {
+  id        String      @id @default(cuid())
+  piutangId String
+  jumlah    Int
+  metode    MetodeBayar @default(TUNAI)
+  catatan   String?
+  createdAt DateTime    @default(now())
+
+  piutang Piutang @relation(fields: [piutangId], references: [id], onDelete: Cascade)
+}
+
+model Promo {
+  id        String   @id @default(cuid())
+  kode      String   @unique
+  nama      String
+  tipe      String   @default("NOMINAL")
+  nilai     Int
+  aktif     Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model PengaturanToko {
+  id        String   @id @default("default")
+  namaToko  String   @default("Toko Kasirku")
+  alamat    String   @default("Jl. Merdeka No. 1")
+  telepon   String   @default("08123456789")
+  strukFooter String @default("Terima kasih telah berbelanja!")
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  aksi      String
+  entitas   String
+  entitasId String?
+  detail    Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}

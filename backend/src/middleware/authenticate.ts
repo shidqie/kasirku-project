@@ -1,0 +1,37 @@
+import { FastifyReply, FastifyRequest } from "fastify";
+import { prisma } from "../shared/db.js";
+import { UnauthorizedError } from "../shared/errors.js";
+
+export interface JwtUserPayload {
+  id: string;
+  email: string;
+  nama: string;
+  role: "OWNER" | "ADMIN" | "KASIR";
+  permissions: string[];
+  tokenVersion?: number;
+}
+
+declare module "@fastify/jwt" {
+  interface FastifyJWT {
+    payload: JwtUserPayload;
+    user: JwtUserPayload;
+  }
+}
+
+export async function authenticate(request: FastifyRequest, _reply: FastifyReply) {
+  try {
+    await request.jwtVerify();
+  } catch {
+    throw new UnauthorizedError("Sesi tidak valid atau telah berakhir");
+  }
+
+  if (typeof request.user.tokenVersion === "number") {
+    const current = await prisma.user.findUnique({
+      where: { id: request.user.id },
+      select: { aktif: true, tokenVersion: true },
+    });
+    if (!current || !current.aktif || current.tokenVersion !== request.user.tokenVersion) {
+      throw new UnauthorizedError("Sesi telah dicabut, silakan masuk kembali");
+    }
+  }
+}

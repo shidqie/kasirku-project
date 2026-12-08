@@ -4,7 +4,6 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
   CardContent,
   CardDescription,
   CardHeader,
@@ -162,7 +161,7 @@ export function QrisPage() {
             </div>
           </div>
         ) : (
-          <Card>
+          <div className="rounded-xl border border-app-border">
             <CardHeader>
               <CardTitle>Menunggu Bukti Pembayaran</CardTitle>
               <CardDescription>
@@ -190,7 +189,7 @@ export function QrisPage() {
                 />
               ))}
             </CardContent>
-          </Card>
+          </div>
         )}
       </div>
     );
@@ -216,7 +215,7 @@ export function QrisPage() {
         actions={<Badge tone={badge.tone}>{badge.label}</Badge>}
       />
 
-      <Card>
+      <div className="rounded-xl border border-app-border">
         <CardContent className="space-y-5 pt-5">
           <div className="text-center">
             <p className="text-xs text-app-muted">Total Pembayaran</p>
@@ -234,7 +233,7 @@ export function QrisPage() {
               description="Silakan unggah QRIS statis toko melalui Pengaturan Pembayaran."
             />
           ) : (
-            <div className="flex flex-col items-center rounded-xl border border-app-border bg-app-surface p-4 text-center">
+            <div className="flex flex-col items-center rounded-xl border border-app-border p-4 text-center">
               {storeQris.qrisMerchantName && (
                 <p className="mb-2 text-xs font-semibold text-app-text">
                   {storeQris.qrisMerchantName}
@@ -308,7 +307,7 @@ export function QrisPage() {
             </Link>
           </div>
         </CardContent>
-      </Card>
+      </div>
     </div>
   );
 }

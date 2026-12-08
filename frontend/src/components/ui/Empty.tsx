@@ -10,7 +10,7 @@ export function Empty({ title, description, className }: EmptyProps) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-dashed border-app-border bg-app-surface p-8 text-center",
+        "rounded-xl border border-dashed border-app-border p-8 text-center",
         className
       )}
     >

@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { MoreVertical } from "lucide-react";
+import { IconButton } from "@/components/ui/IconButton";
+import { Menu } from "@/components/ui/Menu";
 
 type MenuItem = {
   label: string;
+  icon?: ReactNode;
   onClick: () => void;
 };
 
@@ -10,67 +14,35 @@ type PiutangHeaderMenuProps = {
 };
 
 export function PiutangHeaderMenu({ items = [] }: PiutangHeaderMenuProps) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onClick = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onClick);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onClick);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        aria-label="Menu lainnya"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="flex h-10 w-10 items-center justify-center rounded-lg hover:bg-black/5"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <circle cx="12" cy="5" r="1.8" />
-          <circle cx="12" cy="12" r="1.8" />
-          <circle cx="12" cy="19" r="1.8" />
-        </svg>
-      </button>
-
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 z-20 mt-1 min-w-44 rounded-lg border bg-white py-1 shadow-lg"
-        >
-          {items.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-gray-500">Belum ada aksi</p>
-          ) : (
-            items.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  item.onClick();
-                }}
-                className="block w-full px-3 py-2 text-left text-sm hover:bg-black/5"
-              >
-                {item.label}
-              </button>
-            ))
-          )}
-        </div>
+    <Menu
+      trigger={
+        <IconButton
+          label="Menu lainnya"
+          icon={<MoreVertical className="h-4 w-4" />}
+          variant="ghost"
+        />
+      }
+    >
+      {items.length === 0 ? (
+        <p className="px-4 py-2 text-sm text-app-muted">Belum ada aksi</p>
+      ) : (
+        items.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            onClick={item.onClick}
+            className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-app-text hover:bg-app-subtle"
+          >
+            {item.icon && (
+              <span className="shrink-0 text-app-muted" aria-hidden>
+                {item.icon}
+              </span>
+            )}
+            {item.label}
+          </button>
+        ))
       )}
-    </div>
+    </Menu>
   );
 }

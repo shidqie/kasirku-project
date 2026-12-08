@@ -32,6 +32,17 @@ const EXPIRY_SECONDS = 15 * 60;
 const QUICK_ADD = [5000, 10000, 20000, 50000];
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "000", "del"];
 
+/* Gaya tombol bersama, semuanya memakai token tema (app-primary, app-border, app-muted). */
+const BTN_PRIMARY =
+  "touch-manipulation rounded-xl bg-app-primary text-sm font-medium text-app-surface outline-none transition-colors " +
+  "hover:opacity-90 active:opacity-80 " +
+  "focus-visible:ring-2 focus-visible:ring-app-primary focus-visible:ring-offset-2 focus-visible:ring-offset-app-surface " +
+  "disabled:cursor-not-allowed disabled:bg-app-border/40 disabled:text-app-muted disabled:opacity-100";
+
+const BTN_OUTLINE =
+  "touch-manipulation rounded-xl border border-app-border text-sm font-medium text-app-text outline-none transition-colors " +
+  "hover:bg-app-border/20 active:bg-app-border/40 focus-visible:ring-2 focus-visible:ring-app-primary";
+
 const fmt = (n: number) => new Intl.NumberFormat("id-ID").format(n);
 const formatTime = (s: number) =>
   `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -158,20 +169,37 @@ export function QuickQRIS({
 
   const expired = seconds === 0;
   const urgent = !expired && seconds < 60;
+  // Warna timer sesuai makna: hijau = masih berlaku, kuning = hampir habis, merah = kedaluwarsa
+  const tone = expired
+    ? {
+        badge: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+        dot: "bg-rose-500",
+        text: "text-rose-600 dark:text-rose-400",
+      }
+    : urgent
+      ? {
+          badge: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+          dot: "animate-pulse bg-amber-500 motion-reduce:animate-none",
+          text: "text-amber-700 dark:text-amber-400",
+        }
+      : {
+          badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+          dot: "bg-emerald-500",
+          text: "text-emerald-700 dark:text-emerald-400",
+        };
 
   const qrSvg = (className: string) =>
     qr ? (
       <svg
-        viewBox={`-1 -1 ${qr.size + 2} ${qr.size + 2}`}
-        className={`block text-slate-900 transition-opacity ${
-          expired ? "opacity-20" : ""
-        } ${className}`}
+        viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`}
+        className={`block rounded-md transition-opacity ${expired ? "opacity-20" : ""} ${className}`}
         aria-label="Kode QRIS"
         role="img"
         shapeRendering="crispEdges"
       >
-        <rect x="-1" y="-1" width={qr.size + 2} height={qr.size + 2} fill="#fff" />
-        <path d={qr.path} fill="currentColor" />
+        {/* QR harus selalu hitam di atas putih (bukan warna tema) agar bisa dipindai di light/dark mode */}
+        <rect x="-2" y="-2" width={qr.size + 4} height={qr.size + 4} fill="#fff" />
+        <path d={qr.path} fill="#000" />
       </svg>
     ) : (
       <div
@@ -204,7 +232,7 @@ export function QuickQRIS({
                   type="button"
                   aria-label="Hapus semua (clear)"
                   onClick={clear}
-                  className="absolute right-0 top-1/2 h-9 w-9 -translate-y-1/2 touch-manipulation rounded-full bg-app-border/30 text-sm font-medium text-app-text outline-none [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-app-primary active:bg-app-border/60"
+                  className="absolute right-0 top-1/2 h-9 w-9 -translate-y-1/2 touch-manipulation rounded-full bg-app-border/30 text-sm font-medium text-app-text outline-none transition-colors [-webkit-tap-highlight-color:transparent] hover:bg-app-border/50 focus-visible:ring-2 focus-visible:ring-app-primary active:bg-app-border/60"
                 >
                   C
                 </button>
@@ -218,7 +246,7 @@ export function QuickQRIS({
                 key={n}
                 type="button"
                 onClick={() => bump(n)}
-                className="touch-manipulation rounded-full bg-app-border/30 py-2 text-sm text-app-text outline-none [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-app-primary active:bg-app-border/60"
+                className="touch-manipulation rounded-full bg-app-primary/10 py-2 text-sm font-medium text-app-primary outline-none transition-colors [-webkit-tap-highlight-color:transparent] hover:bg-app-primary/20 focus-visible:ring-2 focus-visible:ring-app-primary active:bg-app-primary/30"
               >
                 +{n / 1000}rb
               </button>
@@ -232,7 +260,7 @@ export function QuickQRIS({
                 type="button"
                 aria-label={k === "del" ? "Hapus" : k}
                 onClick={() => press(k)}
-                className="h-12 touch-manipulation rounded-xl text-xl text-app-text outline-none [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-app-primary active:bg-app-border/40"
+                className="h-12 touch-manipulation rounded-xl text-xl text-app-text outline-none transition-colors [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-app-primary active:bg-app-border/40"
               >
                 {k === "del" ? "⌫" : k}
               </button>
@@ -243,7 +271,7 @@ export function QuickQRIS({
             type="button"
             disabled={nominal === 0}
             onClick={() => setStep("qris")}
-            className="h-11 w-full touch-manipulation rounded-xl bg-app-primary text-sm font-medium text-white outline-none focus-visible:ring-2 focus-visible:ring-app-primary disabled:bg-app-border disabled:text-app-muted"
+            className={`h-11 w-full ${BTN_PRIMARY}`}
           >
             Tampilkan QRIS
           </button>
@@ -266,11 +294,11 @@ export function QuickQRIS({
               onClick={() => qr && setZoom(true)}
               disabled={!qr}
               aria-label="Perbesar QRIS"
-              className="touch-manipulation rounded-2xl border border-app-border bg-white p-3 outline-none [-webkit-tap-highlight-color:transparent] transition-transform focus-visible:ring-2 focus-visible:ring-app-primary active:scale-[0.98]"
+              className="touch-manipulation rounded-2xl bg-app-surface p-3 outline-none [-webkit-tap-highlight-color:transparent] transition-transform focus-visible:ring-2 focus-visible:ring-app-primary active:scale-[0.98]"
             >
               <span className="flex flex-col items-center gap-2">
                 {merchant && (
-                  <span className="max-w-[12rem] truncate text-sm font-medium text-slate-900">
+                  <span className="max-w-[12rem] truncate text-sm font-medium text-app-text">
                     {merchant}
                   </span>
                 )}
@@ -280,24 +308,16 @@ export function QuickQRIS({
 
             <div className="flex items-center gap-2">
               <p
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs tabular-nums ${
-                  expired || urgent
-                    ? "bg-rose-50 text-rose-600"
-                    : "bg-app-border/30 text-app-muted"
-                }`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${tone.badge}`}
               >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    expired || urgent ? "bg-rose-500" : "bg-emerald-500"
-                  }`}
-                />
+                <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
                 {expired ? "Kedaluwarsa" : `Berlaku ${formatTime(seconds)}`}
               </p>
               <button
                 type="button"
                 onClick={() => setZoom(true)}
                 disabled={!qr}
-                className="inline-flex touch-manipulation disabled:opacity-40 items-center gap-1.5 rounded-full bg-app-border/30 px-3 py-1 text-xs text-app-text outline-none transition-colors hover:bg-app-border/50 focus-visible:ring-2 focus-visible:ring-app-primary"
+                className="inline-flex touch-manipulation items-center gap-1.5 rounded-full bg-app-border/30 px-3 py-1 text-xs text-app-text outline-none transition-colors hover:bg-app-border/50 focus-visible:ring-2 focus-visible:ring-app-primary disabled:opacity-40"
               >
                 <Maximize2 className="h-3 w-3" />
                 Perbesar
@@ -318,13 +338,13 @@ export function QuickQRIS({
                 type="button"
                 aria-label="Hapus bukti"
                 onClick={() => setProofAndRef(null)}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-app-muted outline-none transition-colors hover:bg-app-border/30 hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-app-primary"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-app-muted outline-none transition-colors hover:bg-rose-500/10 hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-app-primary"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
           ) : (
-            <label className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-app-border text-sm text-app-muted transition-colors focus-within:ring-2 focus-within:ring-app-primary hover:bg-app-border/20 hover:text-app-text">
+            <label className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-app-primary/50 text-sm text-app-primary transition-colors focus-within:ring-2 focus-within:ring-app-primary hover:bg-app-primary/10">
               <ImagePlus className="h-4 w-4" />
               Tambah bukti transaksi
               <input type="file" accept="image/*" className="sr-only" onChange={handleFile} />
@@ -336,7 +356,7 @@ export function QuickQRIS({
             <button
               type="button"
               onClick={() => setStep("nominal")}
-              className="h-11 flex-1 touch-manipulation rounded-xl border border-app-border text-sm font-medium text-app-text outline-none transition-colors hover:bg-app-border/20 focus-visible:ring-2 focus-visible:ring-app-primary"
+              className={`h-11 flex-1 ${BTN_OUTLINE}`}
             >
               Ubah
             </button>
@@ -344,7 +364,7 @@ export function QuickQRIS({
               type="button"
               disabled={!proof}
               onClick={handleDone}
-              className="h-11 flex-[2] touch-manipulation rounded-xl bg-app-primary text-sm font-medium text-white outline-none focus-visible:ring-2 focus-visible:ring-app-primary disabled:bg-app-border disabled:text-app-muted"
+              className={`h-11 flex-[2] ${BTN_PRIMARY}`}
             >
               Simpan
             </button>
@@ -361,42 +381,38 @@ export function QuickQRIS({
             aria-modal="true"
             aria-label="QRIS diperbesar"
             onClick={() => setZoom(false)}
-            className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-black/85 p-6"
+            className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-app-surface/90 p-6 backdrop-blur-sm"
           >
             <button
               type="button"
               aria-label="Tutup"
               onClick={() => setZoom(false)}
-              className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] grid h-10 w-10 place-items-center rounded-full bg-white/15 text-white outline-none transition-colors hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white"
+              className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] grid h-10 w-10 place-items-center rounded-full bg-app-border/40 text-app-text outline-none transition-colors hover:bg-app-border/60 focus-visible:ring-2 focus-visible:ring-app-primary"
             >
               <X className="h-5 w-5" />
             </button>
 
             <div className="flex flex-col items-center gap-1.5">
-              <p className="text-sm text-white/70">Nominal yang harus dibayarkan</p>
-              <p className="text-4xl font-semibold tabular-nums text-white">
-                <span className="mr-1.5 text-lg font-normal text-white/70">Rp</span>
+              <p className="text-sm text-app-muted">Nominal yang harus dibayarkan</p>
+              <p className="text-4xl font-semibold tabular-nums text-app-text">
+                <span className="mr-1.5 text-lg font-normal text-app-muted">Rp</span>
                 {fmt(nominal)}
               </p>
             </div>
 
-            <div className="flex flex-col items-center gap-3 rounded-3xl bg-white p-4">
+            <div className="flex flex-col items-center gap-3 rounded-3xl bg-app-surface p-4">
               {merchant && (
-                <p className="w-[min(78vw,360px)] truncate text-center text-base font-semibold text-slate-900">
+                <p className="w-[min(78vw,360px)] truncate text-center text-base font-semibold text-app-text">
                   {merchant}
                 </p>
               )}
               {qrSvg("h-[min(78vw,360px)] w-[min(78vw,360px)]")}
             </div>
 
-            <p
-              className={`text-sm tabular-nums ${
-                expired || urgent ? "text-rose-300" : "text-white/70"
-              }`}
-            >
+            <p className={`text-sm font-medium tabular-nums ${tone.text}`}>
               {expired ? "Kedaluwarsa" : `Berlaku ${formatTime(seconds)}`}
             </p>
-            <p className="text-xs text-white/50">Ketuk di mana saja untuk menutup</p>
+            <p className="text-xs text-app-muted">Ketuk di mana saja untuk menutup</p>
           </div>,
           document.body
         )}

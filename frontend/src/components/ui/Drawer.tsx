@@ -105,7 +105,7 @@ export function Drawer({
       {/* Sheet */}
       <div
         style={{ transform: visible ? `translateY(${dragY}px)` : "translateY(100%)" }}
-        className={`absolute inset-x-0 bottom-0 mx-auto max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white shadow-[0_-4px_24px_rgba(0,0,0,0.12)] ${
+        className={`absolute inset-x-0 bottom-0 mx-auto max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-app-surface shadow-[0_-4px_24px_rgba(0,0,0,0.12)] ${
           dragging ? "" : "transition-transform duration-300 ease-out motion-reduce:transition-none"
         } ${className}`}
       >

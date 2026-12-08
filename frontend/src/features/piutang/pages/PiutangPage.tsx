@@ -1,17 +1,19 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { FileDown, UserPlus } from "lucide-react";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useToast } from "@/hooks/useToast";
 import { formatRupiah } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { SummaryPage } from "@/components/ui/CardStats";
 import { Empty } from "@/components/ui/Empty";
 import { Input } from "@/components/ui/Input";
 import { ListRow } from "@/components/ui/ListRow";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { usePiutang } from "../hooks/usePiutang";
 import { usePayKasbon } from "../hooks/usePayKasbon";
-import { PiutangSummary } from "../components/PiutangSummary";
 import { PiutangRowMenu } from "../components/PiutangRowMenu";
 import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
 import { AddKasbonForm } from "../components/AddKasbonForm";
@@ -21,6 +23,7 @@ export function PiutangPage() {
   const [openAdd, setOpenAdd] = useState(false);
   const debounced = useDebounce(search, 250);
   const navigate = useNavigate();
+  const toast = useToast();
 
   const { data, loading, reload } = usePiutang(debounced);
   const { pay } = usePayKasbon(reload);
@@ -32,6 +35,29 @@ export function PiutangPage() {
     [data],
   );
 
+  const totalPelanggan = data?.ringkasan.jumlahPelanggan ?? 0;
+  const totalSisa = data?.ringkasan.totalSisa ?? 0;
+
+  // Aksi menu header. Handler masih placeholder, halaman/form-nya menyusul.
+  const headerMenuItems = [
+    {
+      label: "Tambah Pelanggan",
+      icon: <UserPlus className="h-4 w-4" />,
+      onClick: () => {
+        // TODO: buka form tambah pelanggan.
+        toast.info("Form tambah pelanggan segera hadir.");
+      },
+    },
+    {
+      label: "Unduh PDF",
+      icon: <FileDown className="h-4 w-4" />,
+      onClick: () => {
+        // TODO: panggil endpoint ekspor PDF piutang (backend: piutang.export.ts).
+        toast.info("Unduh PDF segera hadir.");
+      },
+    },
+  ];
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -40,7 +66,7 @@ export function PiutangPage() {
           Piutang &amp; Kasbon
         </h1>
         <div className="flex shrink-0 items-center gap-2">
-          <PiutangHeaderMenu />
+          <PiutangHeaderMenu items={headerMenuItems} />
           <Button onClick={() => setOpenAdd(true)}>
             Tambah kasbon
           </Button>
@@ -48,10 +74,28 @@ export function PiutangPage() {
       </header>
 
       {/* Ringkasan */}
-      <PiutangSummary
-        totalPelanggan={data?.ringkasan.jumlahPelanggan ?? 0}
-        totalSisa={data?.ringkasan.totalSisa ?? 0}
-        pelangganBerhutang={pelangganBerhutang}
+      <SummaryPage
+        items={[
+          {
+            id: "total-pelanggan",
+            label: "Total pelanggan",
+            value: totalPelanggan,
+            unit: "orang",
+          },
+          {
+            id: "total-saldo-piutang",
+            label: "Total saldo piutang",
+            value: formatRupiah(totalSisa),
+            tone: "danger",
+          },
+          {
+            id: "pelanggan-berutang",
+            label: "Pelanggan berutang",
+            value: pelangganBerhutang,
+            unit: `dari ${totalPelanggan} orang`,
+            tone: "warning",
+          },
+        ]}
       />
 
       {/* Pencarian */}

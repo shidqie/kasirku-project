@@ -1,25 +1,29 @@
 import { useToastStore } from "@/hooks/useToast";
 import { cn } from "@/lib/cn";
 
+/* Minimalis: teks polos. Hanya error yang diberi warna agar tetap menonjol. */
 const toneClasses = {
-  success: "border-success/30 bg-app-surface text-success",
-  error: "border-danger/30 bg-app-surface text-danger",
-  info: "border-app-border bg-app-surface text-app-text",
+  success: "text-app-text",
+  info: "text-app-muted",
+  error: "text-danger",
 };
 
 export function ToastContainer() {
   const { toasts, remove } = useToastStore();
-  if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-4 right-4 z-50 flex flex-col gap-2">
+    <div
+      className="fixed right-4 top-16 z-50 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-1"
+      role="status"
+      aria-live="polite"
+    >
       {toasts.map((t) => (
         <button
           key={t.id}
           type="button"
           onClick={() => remove(t.id)}
           className={cn(
-            "rounded-lg border px-4 py-2.5 text-left text-sm font-medium shadow-md backdrop-blur-sm",
+            "max-w-xs rounded-md border border-app-border bg-app-surface px-3 py-1.5 text-left text-xs leading-snug",
             toneClasses[t.type]
           )}
         >

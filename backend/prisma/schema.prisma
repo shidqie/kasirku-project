@@ -26,6 +26,25 @@ enum StatusPiutang {
   LUNAS
 }
 
+enum QrisType {
+  STATIC
+}
+
+enum PaymentStatus {
+  PENDING
+  WAITING_VERIFICATION
+  SUCCESS
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum TransactionPaymentStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
 model User {
   id           String   @id @default(cuid())
   nama         String
@@ -43,6 +62,7 @@ model User {
   transaksi           Transaksi[]
   auditLogs           AuditLog[]
   passwordResetTokens PasswordResetToken[]
+  verifiedPayments    Payment[]            @relation("VerifiedPayments")
 }
 
 model PasswordResetToken {
@@ -94,24 +114,51 @@ model Pelanggan {
 }
 
 model Transaksi {
-  id          String      @id @default(cuid())
-  kode        String      @unique
-  userId      String
-  pelangganId String?
-  metodeBayar MetodeBayar
-  subtotal    Int
-  diskon      Int         @default(0)
-  total       Int
-  bayar       Int         @default(0)
-  kembalian   Int         @default(0)
-  catatan     String?
-  clientRef   String?     @unique
-  createdAt   DateTime    @default(now())
+  id            String                   @id @default(cuid())
+  kode          String                   @unique
+  userId        String
+  pelangganId   String?
+  metodeBayar   MetodeBayar
+  paymentStatus TransactionPaymentStatus @default(PAID)
+  paidAt        DateTime?
+  subtotal      Int
+  diskon        Int                      @default(0)
+  total         Int
+  bayar         Int                      @default(0)
+  kembalian     Int                      @default(0)
+  catatan       String?
+  clientRef     String?                  @unique
+  createdAt     DateTime                 @default(now())
 
   user      User            @relation(fields: [userId], references: [id])
   pelanggan Pelanggan?      @relation(fields: [pelangganId], references: [id])
   items     TransaksiItem[]
   piutang   Piutang?
+  payments  Payment[]
+}
+
+model Payment {
+  id               String        @id @default(cuid())
+  paymentReference String        @unique
+  transactionId    String
+  amount           Int
+  method           MetodeBayar   @default(QRIS)
+  qrisType         QrisType?     @default(STATIC)
+  status           PaymentStatus @default(PENDING)
+  proofUrl         String?
+  proofUploadedAt  DateTime?
+  verifiedAt       DateTime?
+  verifiedBy       String?
+  rejectionReason  String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  transaction Transaksi @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  verifier    User?     @relation("VerifiedPayments", fields: [verifiedBy], references: [id])
+
+  @@index([transactionId])
+  @@index([status])
+  @@index([createdAt])
 }
 
 model TransaksiItem {
@@ -184,12 +231,19 @@ model Promo {
 }
 
 model PengaturanToko {
-  id        String   @id @default("default")
-  namaToko  String   @default("Toko Kasirku")
-  alamat    String   @default("Jl. Merdeka No. 1")
-  telepon   String   @default("08123456789")
-  strukFooter String @default("Terima kasih telah berbelanja!")
-  updatedAt DateTime @updatedAt
+  id                String   @id @default("default")
+  namaToko          String   @default("Toko Kasirku")
+  alamat            String   @default("Jl. Merdeka No. 1")
+  telepon           String   @default("08123456789")
+  strukFooter       String   @default("Terima kasih telah berbelanja!")
+  qrisEnabled       Boolean  @default(false)
+  qrisImageKey      String?
+  qrisMerchantName  String?
+  qrisInstruction   String   @default("Scan QRIS menggunakan aplikasi pembayaran Anda.")
+  qrisMaxFileSizeMb Int      @default(2)
+  cashEnabled       Boolean  @default(true)
+  kasbonEnabled     Boolean  @default(true)
+  updatedAt         DateTime @updatedAt
 }
 
 model AuditLog {

@@ -10,6 +10,8 @@ import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
 import { hargaRoutes } from "./modules/harga/harga.routes.js";
 import { laporanRoutes } from "./modules/laporan/laporan.routes.js";
 import { pelangganRoutes } from "./modules/pelanggan/pelanggan.routes.js";
+import { paymentsRoutes } from "./modules/payments/payments.routes.js";
+import { pengaturanRoutes } from "./modules/pengaturan/pengaturan.routes.js";
 import { piutangRoutes } from "./modules/piutang/piutang.routes.js";
 import { produkRoutes } from "./modules/produk/produk.routes.js";
 import { promoRoutes } from "./modules/promo/promo.routes.js";
@@ -56,6 +58,8 @@ export async function buildApp() {
   await app.register(hargaRoutes, { prefix: "/api/harga" });
   await app.register(stokRoutes, { prefix: "/api/stok" });
   await app.register(pelangganRoutes, { prefix: "/api/pelanggan" });
+  await app.register(paymentsRoutes, { prefix: "/api/payments" });
+  await app.register(pengaturanRoutes, { prefix: "/api/pengaturan" });
   await app.register(piutangRoutes, { prefix: "/api/piutang" });
   await app.register(transaksiRoutes, { prefix: "/api/transaksi" });
   await app.register(promoRoutes, { prefix: "/api/promo" });

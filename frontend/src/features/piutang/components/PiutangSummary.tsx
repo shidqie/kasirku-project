@@ -1,48 +1,55 @@
+import type { ReactNode } from "react";
 import { formatRupiah } from "@/lib/format";
-import { Card, CardContent } from "@/components/ui/Card";
-import { Stat } from "@/components/ui/Stat";
+import { Card } from "@/components/ui/Card";
 
-interface PiutangSummaryProps {
-  totalSisa: number;
-  totalTerbayar: number;
-  jumlahPelanggan: number;
+type StatCardProps = {
+  label: string;
+  value: ReactNode;
+  suffix?: ReactNode;
+  valueClassName?: string;
+};
+
+function StatCard({ label, value, suffix, valueClassName = "" }: StatCardProps) {
+  return (
+    <Card>
+      <div className="flex flex-col gap-2 p-5">
+        <span className="text-sm text-app-muted">{label}</span>
+        <div className="flex items-baseline gap-1.5">
+          <span className={`text-3xl font-semibold tracking-tight ${valueClassName}`}>
+            {value}
+          </span>
+          {suffix && <span className="text-base text-app-muted">{suffix}</span>}
+        </div>
+      </div>
+    </Card>
+  );
 }
 
+type PiutangSummaryProps = {
+  totalPelanggan: number;
+  totalSisa: number;
+  pelangganBerhutang: number;
+};
+
 export function PiutangSummary({
+  totalPelanggan,
   totalSisa,
-  totalTerbayar,
-  jumlahPelanggan,
+  pelangganBerhutang,
 }: PiutangSummaryProps) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <Card>
-        <CardContent className="p-4">
-          <Stat
-            label="Total Sisa Piutang"
-            value={
-              <span className="text-xl text-danger">{formatRupiah(totalSisa)}</span>
-            }
-          />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent className="p-4">
-          <Stat
-            label="Sudah Terbayar"
-            value={
-              <span className="text-xl text-success">{formatRupiah(totalTerbayar)}</span>
-            }
-          />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent className="p-4">
-          <Stat
-            label="Pelanggan Berhutang"
-            value={<span className="text-xl">{jumlahPelanggan} orang</span>}
-          />
-        </CardContent>
-      </Card>
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <StatCard label="Total pelanggan" value={totalPelanggan} suffix="orang" />
+      <StatCard
+        label="Total saldo piutang"
+        value={formatRupiah(totalSisa)}
+        valueClassName="text-danger"
+      />
+      <StatCard
+        label="Pelanggan berutang"
+        value={pelangganBerhutang}
+        suffix={`dari ${totalPelanggan} orang`}
+        valueClassName="text-warning"
+      />
     </div>
   );
 }

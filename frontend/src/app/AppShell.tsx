@@ -9,13 +9,13 @@ export function AppShell() {
   const title = resolvePageTitle(location.pathname);
 
   return (
-    <div className="min-h-screen bg-neutral-50 text-neutral-900 transition-colors dark:bg-neutral-950 dark:text-neutral-50">
+    <div className="min-h-screen bg-app-bg text-app-text transition-colors">
       <Sidebar />
 
-      <div className="lg:pl-60">
+      <div className="lg:pl-64">
         <Header title={title} />
 
-        <main className="mx-auto max-w-5xl px-4 py-5 pb-20 lg:pb-8">
+        <main className="mx-auto max-w-5xl px-4 py-5 pb-24 lg:pb-10">
           <Outlet />
         </main>
       </div>

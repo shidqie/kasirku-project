@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDebounce } from "@/hooks/useDebounce";
 import { formatRupiah } from "@/lib/format";
@@ -13,6 +13,7 @@ import { usePiutang } from "../hooks/usePiutang";
 import { usePayKasbon } from "../hooks/usePayKasbon";
 import { PiutangSummary } from "../components/PiutangSummary";
 import { PiutangRowMenu } from "../components/PiutangRowMenu";
+import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
 import { AddKasbonForm } from "../components/AddKasbonForm";
 
 export function PiutangPage() {
@@ -24,26 +25,53 @@ export function PiutangPage() {
   const { data, loading, reload } = usePiutang(debounced);
   const { pay } = usePayKasbon(reload);
 
+  // Asumsi: ringkasan.jumlahPelanggan = total semua pelanggan,
+  // sedangkan items = pelanggan yang punya riwayat piutang.
+  const pelangganBerhutang = useMemo(
+    () => data?.items.filter((r) => r.totalSisa > 0).length ?? 0,
+    [data],
+  );
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Header */}
+      <header className="flex items-center justify-between gap-3">
+        <h1 className="min-w-0 text-2xl font-bold leading-tight tracking-tight">
+          Piutang &amp; Kasbon
+        </h1>
+        <div className="flex shrink-0 items-center gap-2">
+          <PiutangHeaderMenu />
+          <Button onClick={() => setOpenAdd(true)}>
+            Tambah kasbon
+          </Button>
+        </div>
+      </header>
+
+      {/* Ringkasan */}
+      <PiutangSummary
+        totalPelanggan={data?.ringkasan.jumlahPelanggan ?? 0}
+        totalSisa={data?.ringkasan.totalSisa ?? 0}
+        pelangganBerhutang={pelangganBerhutang}
+      />
+
+      {/* Pencarian */}
+      <div className="w-full sm:max-w-sm">
         <Input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Cari nama atau telepon pelanggan..."
           aria-label="Cari pelanggan"
-          className="max-w-sm"
+          leadingIcon={
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          }
         />
-        <Button onClick={() => setOpenAdd(true)}>+ Catat Kasbon</Button>
       </div>
 
-      <PiutangSummary
-        totalSisa={data?.ringkasan.totalSisa ?? 0}
-        totalTerbayar={data?.ringkasan.totalTerbayar ?? 0}
-        jumlahPelanggan={data?.ringkasan.jumlahPelanggan ?? 0}
-      />
-
+      {/* Daftar */}
       {loading ? (
         <div className="space-y-3">
           <Skeleton className="h-16" />
@@ -71,18 +99,20 @@ export function PiutangPage() {
                   </button>
                 }
                 description={
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                     <Badge tone="warning">{row.jumlahBonAktif} bon aktif</Badge>
-                    <span>Limit {formatRupiah(row.limitPiutang)}</span>
+                    <span className="whitespace-nowrap">
+                      Limit {formatRupiah(row.limitPiutang)}
+                    </span>
                   </span>
                 }
                 trailing={
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <p className="text-sm font-semibold text-danger">
+                      <p className="whitespace-nowrap text-sm font-semibold text-danger">
                         {formatRupiah(row.totalSisa)}
                       </p>
-                      <p className="text-[11px] text-app-muted">
+                      <p className="whitespace-nowrap text-[11px] text-app-muted">
                         Terbayar {formatRupiah(row.totalTerbayar)}
                       </p>
                     </div>

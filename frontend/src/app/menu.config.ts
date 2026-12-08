@@ -28,6 +28,12 @@ export interface MenuGroup {
 
 export const MENU_GROUPS: MenuGroup[] = [
   {
+    title: "Akun",
+    items: [
+      { id: "profil", label: "Profil Saya", title: "Profil Saya", path: "/profil", icon: "profil" },
+    ],
+  },
+  {
     title: "Utama",
     items: [{ id: "dashboard", label: "Dashboard", title: "Dashboard", path: "/", icon: "home" }],
   },
@@ -36,6 +42,7 @@ export const MENU_GROUPS: MenuGroup[] = [
     items: [
       { id: "kasir", label: "Kasir", title: "Kasir", path: "/kasir", icon: "pos" },
       { id: "qris", label: "Quick QRIS", title: "Quick QRIS", path: "/qris", icon: "qris" },
+      { id: "verifikasi-pembayaran", label: "Verifikasi Pembayaran", title: "Verifikasi Pembayaran", path: "/verifikasi-pembayaran", icon: "qris" },
       { id: "riwayat", label: "Riwayat Transaksi", title: "Riwayat Transaksi", path: "/riwayat", icon: "riwayat" },
       { id: "tutup-kasir", label: "Tutup Kasir", title: "Tutup Kasir", path: "/tutup-kasir", icon: "tutupKasir" },
     ],
@@ -90,16 +97,10 @@ export const MENU_GROUPS: MenuGroup[] = [
     items: [
       { id: "pengguna-peran", label: "Pengguna & Peran", title: "Pengguna & Peran", path: "/pengaturan/pengguna", icon: "pengguna" },
       { id: "profil-toko", label: "Profil Toko", title: "Profil Toko", path: "/pengaturan/toko", icon: "toko" },
-      { id: "pembayaran", label: "Pengaturan Pembayaran", title: "Pengaturan Pembayaran", path: "/pengaturan/pembayaran", icon: "pembayaran" },
+      { id: "metode-pembayaran", label: "Metode Pembayaran", title: "Metode Pembayaran", path: "/pengaturan/pembayaran", icon: "pembayaran" },
       { id: "perangkat", label: "Perangkat & Printer", title: "Perangkat & Printer", path: "/pengaturan/perangkat", icon: "perangkat" },
       { id: "preferensi", label: "Preferensi Sistem", title: "Preferensi Sistem", path: "/pengaturan/preferensi", icon: "preferensi" },
       { id: "backup", label: "Backup & Restore", title: "Backup & Restore", path: "/pengaturan/backup", icon: "backup" },
-    ],
-  },
-  {
-    title: "Akun",
-    items: [
-      { id: "profil", label: "Profil Saya", title: "Profil Saya", path: "/profil", icon: "profil" },
     ],
   },
   {

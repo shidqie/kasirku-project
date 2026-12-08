@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Trash2, Minus, Plus } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { formatRupiah } from "@/lib/format";
@@ -9,11 +10,14 @@ import { useToast } from "@/hooks/useToast";
 import { useOnlineStatus } from "@/offline/useOnlineStatus";
 import { enqueueOfflineOperation } from "@/offline/queue";
 import { BarcodeScanner } from "@/components/shared/BarcodeScanner";
+import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { qrisApi } from "@/features/qris/api";
+import type { PaymentSettingsConfig } from "@/features/qris/types";
 import { Pelanggan, Produk } from "@/types";
 
 export function PosPage() {
@@ -23,6 +27,8 @@ export function PosPage() {
   const [metode, setMetode] = useState<"TUNAI" | "QRIS" | "KASBON">("TUNAI");
   const [bayar, setBayar] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
+  const [paySettings, setPaySettings] = useState<PaymentSettingsConfig | null>(null);
+  const navigate = useNavigate();
 
   const { items, diskon, pelangganId, addItem, updateQty, removeItem, setPelangganId, clearCart } =
     useCartStore();
@@ -33,6 +39,7 @@ export function PosPage() {
   useEffect(() => {
     apiFetch<Produk[]>("/produk").then(setProdukList).catch(() => {});
     apiFetch<Pelanggan[]>("/pelanggan").then(setPelangganList).catch(() => {});
+    qrisApi.getQrisConfig().then(setPaySettings).catch(() => {});
   }, []);
 
   const filtered = useMemo(() => {
@@ -65,6 +72,9 @@ export function PosPage() {
 
   const handleCheckout = async () => {
     if (items.length === 0) return toast.error("Keranjang masih kosong");
+    if (metode === "QRIS" && paySettings && !paySettings.qrisConfigured) {
+      return toast.error("QRIS belum diatur atau sedang dinonaktifkan di Pengaturan Pembayaran.");
+    }
     if (metode === "KASBON" && !pelangganId) {
       return toast.error("Pilih pelanggan terlebih dahulu untuk kasbon");
     }
@@ -83,17 +93,28 @@ export function PosPage() {
     setSubmitting(true);
     try {
       if (!online) {
+        if (metode === "QRIS") {
+          toast.error("Pembayaran QRIS membutuhkan koneksi internet untuk mengirim bukti.");
+          return;
+        }
         await enqueueOfflineOperation("TRANSAKSI", payload);
         toast.info("Offline: Transaksi disimpan ke antrean sinkronisasi");
+        clearCart();
+        setBayar("");
       } else {
-        await apiFetch("/transaksi", {
+        const res = await apiFetch<{ id: string; payment?: { id: string } | null }>("/transaksi", {
           method: "POST",
           body: JSON.stringify(payload),
         });
-        toast.success("Transaksi berhasil disimpan");
+        clearCart();
+        setBayar("");
+        if (metode === "QRIS" && res.payment?.id) {
+          toast.info("Silakan tampilkan QRIS statis toko dan unggah bukti pembayaran.");
+          navigate(`/qris/${res.payment.id}`);
+        } else {
+          toast.success("Transaksi berhasil disimpan");
+        }
       }
-      clearCart();
-      setBayar("");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal memproses transaksi");
     } finally {
@@ -211,10 +232,22 @@ export function PosPage() {
               onChange={(e) => setMetode(e.target.value as "TUNAI" | "QRIS" | "KASBON")}
               options={[
                 { value: "TUNAI", label: "Tunai" },
-                { value: "QRIS", label: "QRIS" },
+                {
+                  value: "QRIS",
+                  label:
+                    paySettings && !paySettings.qrisConfigured
+                      ? "QRIS (Belum Diatur)"
+                      : "QRIS Statis",
+                },
                 { value: "KASBON", label: "Kasbon / Piutang" },
               ]}
             />
+
+            {metode === "QRIS" && paySettings && !paySettings.qrisConfigured && (
+              <Alert tone="warning">
+                QRIS belum diatur. Unggah QRIS statis toko melalui Pengaturan Pembayaran.
+              </Alert>
+            )}
 
             {metode === "KASBON" && (
               <Select

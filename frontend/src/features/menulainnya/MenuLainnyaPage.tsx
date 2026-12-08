@@ -1,74 +1,84 @@
 import { Link } from "react-router-dom";
 import { ChevronRight, LogOut } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { NavIcon } from "@/components/ui/NavIcon";
-import { PageHeader } from "@/components/ui/PageHeader";
-import { useAuthStore } from "@/stores/auth.store";
+import { Avatar, NavIcon } from "@/components/ui";
 import { canAccessMenuItem, MENU_GROUPS } from "@/app/menu.config";
+import { useAuthStore } from "@/stores/auth.store";
 
-const groupTitleCls =
-  "mb-1.5 px-2 text-[11px] font-medium uppercase tracking-widest text-app-muted";
+const ROLE_LABEL = {
+  OWNER: "Owner",
+  ADMIN: "Admin",
+  KASIR: "Kasir",
+} as const;
+
+const rowCls =
+  "flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left text-sm text-app-text outline-none transition-colors hover:bg-app-subtle focus-visible:ring-2 focus-visible:ring-app-primary";
 
 export function MenuLainnyaPage() {
-  const { logout, user } = useAuthStore();
-
-  const groups = MENU_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter(
-      (item) => !item.hiddenInMenu && canAccessMenuItem(item, user)
-    ),
-  })).filter((group) => group.items.length > 0);
+  const { user, logout } = useAuthStore();
+  const nama = user?.nama ?? "Pengguna";
+  const peran = user ? ROLE_LABEL[user.role] : "";
 
   return (
-    <div className="mx-auto max-w-md pb-16">
-      <PageHeader
-        title="Kasirku"
-        description="Point of Sale System"
-        className="mb-8 px-2"
-      />
+    <div className="mx-auto max-w-md space-y-6 pb-8">
+      {/* Baris profil di paling atas */}
+      <Link to="/profil" className={rowCls}>
+        <Avatar name={nama} size="md" className="bg-app-text text-app-bg" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-app-text">
+            {nama}
+          </span>
+          <span className="block truncate text-xs text-app-muted">
+            {peran}
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-app-muted" />
+      </Link>
 
-      <div className="space-y-7">
-        {groups.map((group) => (
-          <section key={group.title}>
-            <h2 className={groupTitleCls}>{group.title}</h2>
-            <Card>
-              <div className="space-y-0.5 p-1">
-                {group.items.map((item) => (
-                  <Link
-                    key={item.id}
-                    to={item.path}
-                    className="group flex items-center gap-3 rounded-lg px-2 py-2.5 text-sm text-app-text outline-none transition-colors hover:bg-app-subtle focus-visible:bg-app-subtle"
-                  >
-                    <NavIcon
-                      name={item.icon}
-                      className="h-[18px] w-[18px] shrink-0 text-app-muted transition-colors group-hover:text-app-text"
-                    />
-                    <span className="flex-1">{item.label}</span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-app-muted/60 transition-transform group-hover:translate-x-0.5" />
-                  </Link>
+      {/* Grup menu polos tanpa border */}
+      <div className="space-y-6">
+        {MENU_GROUPS.map((group) => {
+          const items = group.items.filter(
+            (item) =>
+              !item.hiddenInMenu &&
+              item.id !== "profil" &&
+              canAccessMenuItem(item, user)
+          );
+          const isPengaturan = group.title.toLowerCase() === "pengaturan";
+          if (items.length === 0 && !isPengaturan) return null;
+
+          return (
+            <section key={group.title}>
+              <h2 className="mb-1 px-2 text-xs text-app-muted">{group.title}</h2>
+              <ul className="space-y-0.5">
+                {items.map((item) => (
+                  <li key={item.id}>
+                    <Link to={item.path} className={rowCls}>
+                      <NavIcon
+                        name={item.icon}
+                        className="h-[18px] w-[18px] shrink-0 text-app-muted"
+                      />
+                      <span className="flex-1">{item.label}</span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-app-muted" />
+                    </Link>
+                  </li>
                 ))}
-              </div>
-            </Card>
-          </section>
-        ))}
 
-        <section>
-          <h2 className={groupTitleCls}>Sesi</h2>
-          <Card>
-            <div className="p-1">
-              <Button
-                variant="ghost"
-                fullWidth
-                onClick={logout}
-                leftIcon={<LogOut className="h-[18px] w-[18px]" />}
-                className="justify-start px-2 text-danger hover:text-danger"
-              >
-                Keluar
-              </Button>
-            </div>
-          </Card>
-        </section>
+                {isPengaturan && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={logout}
+                      className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left text-sm text-danger outline-none transition-colors hover:bg-app-subtle focus-visible:ring-2 focus-visible:ring-app-primary"
+                    >
+                      <LogOut className="h-[18px] w-[18px] shrink-0" />
+                      <span className="flex-1">Keluar</span>
+                    </button>
+                  </li>
+                )}
+              </ul>
+            </section>
+          );
+        })}
       </div>
     </div>
   );

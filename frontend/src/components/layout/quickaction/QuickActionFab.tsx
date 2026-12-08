@@ -66,7 +66,7 @@ export function QuickActionFab({ open, onClick, items }: QuickActionFabProps) {
             onClick={item.onSelect}
             tabIndex={open ? 0 : -1}
             aria-hidden={!open}
-            className={`absolute left-1/2 top-1/2 flex touch-manipulation flex-col items-center justify-center gap-1 rounded-full border border-neutral-200/80 bg-white text-neutral-900 shadow-lg outline-none will-change-transform [-webkit-tap-highlight-color:transparent] focus:outline-none active:brightness-95 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-50 ${
+            className={`absolute left-1/2 top-1/2 flex touch-manipulation flex-col items-center justify-center gap-1 rounded-full border border-app-border bg-app-elevated text-app-text shadow-lg outline-none will-change-transform [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-app-primary active:brightness-95 ${
               open ? "" : "pointer-events-none"
             }`}
             style={{
@@ -97,10 +97,10 @@ export function QuickActionFab({ open, onClick, items }: QuickActionFabProps) {
         );
       })}
 
-      {/* Cincin putih saat terbuka: jari-jari 37px, menutup lekukan nav (36px) */}
+      {/* Cincin saat terbuka: jari-jari 37px, menutup lekukan nav (36px) */}
       <span
         aria-hidden
-        className="pointer-events-none absolute -inset-[9px] rounded-full bg-white will-change-transform dark:bg-neutral-900"
+        className="pointer-events-none absolute -inset-[9px] rounded-full bg-app-surface will-change-transform"
         style={{
           opacity: open ? 1 : 0,
           transform: open ? "scale(1)" : "scale(0.6)",
@@ -116,7 +116,7 @@ export function QuickActionFab({ open, onClick, items }: QuickActionFabProps) {
         onClick={onClick}
         aria-label={open ? "Tutup Quick Action" : "Quick Action"}
         aria-expanded={open}
-        className="relative z-10 flex h-14 w-14 touch-manipulation items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-900 shadow-[0_4px_12px_rgba(15,23,42,0.12)] outline-none [-webkit-tap-highlight-color:transparent] focus:outline-none active:scale-95 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:shadow-[0_4px_14px_rgba(0,0,0,0.5)]"
+        className="relative z-10 flex h-14 w-14 touch-manipulation items-center justify-center rounded-full border border-app-border bg-app-elevated text-app-text shadow-md outline-none [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-app-primary active:scale-95"
       >
         {/* Ikon petir */}
         <svg

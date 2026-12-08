@@ -1,11 +1,22 @@
 import { Stat } from "@/components/ui/Stat";
 import type { DashboardSummary } from "../types";
 
-export const rupiah = (n: number) => "Rp " + n.toLocaleString("id-ID");
+/** Format angka ke Rupiah. Aman untuk nilai kosong (undefined/null/NaN). */
+export const rupiah = (n?: number | null) => {
+  const value = typeof n === "number" && Number.isFinite(n) ? n : 0;
+  return "Rp " + value.toLocaleString("id-ID");
+};
 
-type Props = Pick<DashboardSummary, "totalHariIni" | "tunai" | "qris" | "jumlahTransaksi">;
+type Props = Partial<
+  Pick<DashboardSummary, "totalHariIni" | "tunai" | "qris" | "jumlahTransaksi">
+>;
 
-export function RevenueSummary({ totalHariIni, tunai, qris, jumlahTransaksi }: Props) {
+export function RevenueSummary({
+  totalHariIni,
+  tunai,
+  qris,
+  jumlahTransaksi = 0,
+}: Props) {
   return (
     <div className="pb-1">
       <div className="flex items-end justify-between gap-4">

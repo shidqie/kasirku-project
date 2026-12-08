@@ -9,6 +9,8 @@ import {
 import { BottomNavItem } from "./BottomNavItem";
 import { QuickActionFab, QuickActionMenuItem } from "../quickaction/QuickActionFab";
 import { useSafeBottom } from "../useSafeBottom";
+import { QuickQRIS } from "@/components/quick-qris/QuickQRIS";
+import { qrisApi } from "@/features/qris/api";
 
 /*
   Lekukan bulat (potongan lingkaran) dengan bahu membulat, seperti referensi.
@@ -62,19 +64,64 @@ export function BottomNav() {
     navigate(to);
   };
 
-  const menuItems: QuickActionMenuItem[] = QUICK_ACTION_ITEMS.map((ref, index) => {
-    const item = getMenuItem(ref.path);
-    const position = QUICK_ACTION_POSITIONS[index];
+  // State untuk sheet Quick QRIS
+  const [quickQrisOpen, setQuickQrisOpen] = useState(false);
 
-    return {
-      id: item.id,
-      label: ref.label,
-      icon: <NavIcon name={item.icon} className="h-6 w-6" />,
-      x: position.x,
-      y: position.y,
-      onSelect: go(item.path),
-    };
-  });
+  // Konfigurasi QRIS dari Pengaturan
+  const [qrisConfig, setQrisConfig] = useState<{
+    qrisImageUrl: string | null;
+    qrisMerchantName: string | null;
+    qrisConfigured: boolean;
+  } | null>(null);
+
+  // Ambil konfigurasi QRIS saat komponen dimuat
+  useEffect(() => {
+    async function fetchConfig() {
+      try {
+        const cfg = await qrisApi.getPaymentSettings();
+        setQrisConfig({
+          qrisImageUrl: cfg.qrisImageUrl ?? null,
+          qrisMerchantName: cfg.qrisMerchantName ?? null,
+          qrisConfigured: cfg.qrisConfigured,
+        });
+      } catch (err) {
+        console.error("Gagal memuat konfigurasi QRIS:", err);
+      }
+    }
+    fetchConfig();
+  }, []);
+
+  // Posisi tiap item diambil dari index-nya, termasuk Quick QRIS,
+  // supaya tidak bertumpuk dengan item lain.
+  const menuItems: QuickActionMenuItem[] = QUICK_ACTION_ITEMS.map(
+    (ref, index) => {
+      const position = QUICK_ACTION_POSITIONS[index];
+
+      if (ref.label === "Quick\nQRIS") {
+        return {
+          id: "quick-qris",
+          label: ref.label,
+          icon: <NavIcon name="qris" className="h-6 w-6" />,
+          x: position.x,
+          y: position.y,
+          onSelect: () => {
+            setOpen(false); // tutup speed dial dulu
+            setQuickQrisOpen(true);
+          },
+        };
+      }
+
+      const item = getMenuItem(ref.path);
+      return {
+        id: item.id,
+        label: ref.label,
+        icon: <NavIcon name={item.icon} className="h-6 w-6" />,
+        x: position.x,
+        y: position.y,
+        onSelect: go(item.path),
+      };
+    }
+  );
 
   return (
     <>
@@ -93,7 +140,7 @@ export function BottomNav() {
         >
           {/* Background: garis atas + lekukan bulat */}
           <div className="pointer-events-none absolute inset-0 flex">
-            <div className="flex-1 border-t border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900" />
+            <div className="flex-1 border-t border-app-border bg-app-surface" />
             <div className="flex flex-none flex-col" style={{ width: NOTCH_W }}>
               <svg
                 viewBox={`0 0 ${NOTCH_W} ${NOTCH_H}`}
@@ -104,18 +151,18 @@ export function BottomNav() {
               >
                 <path
                   d={`${NOTCH_PATH} V${NOTCH_H} H0 Z`}
-                  className="fill-white dark:fill-neutral-900"
+                  className="fill-app-surface"
                 />
                 <path
                   d={NOTCH_PATH}
                   fill="none"
-                  className="stroke-neutral-200 dark:stroke-neutral-800"
+                  className="stroke-app-border"
                   strokeWidth="1"
                 />
               </svg>
-              <div className="flex-1 bg-white dark:bg-neutral-900" />
+              <div className="flex-1 bg-app-surface" />
             </div>
-            <div className="flex-1 border-t border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900" />
+            <div className="flex-1 border-t border-app-border bg-app-surface" />
           </div>
 
           <div className="relative grid grid-cols-5 items-end px-1 min-[400px]:px-2">
@@ -131,10 +178,8 @@ export function BottomNav() {
                 type="button"
                 onClick={toggle}
                 tabIndex={-1}
-                className={`relative z-20 whitespace-nowrap touch-manipulation text-[11px] font-medium outline-none transition-colors duration-200 [-webkit-tap-highlight-color:transparent] focus:outline-none min-[400px]:text-xs ${
-                  open
-                    ? "text-neutral-900 dark:text-white"
-                    : "text-neutral-400 dark:text-neutral-500"
+                className={`relative z-20 whitespace-nowrap touch-manipulation text-[11px] font-medium outline-none transition-colors duration-200 [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-app-primary min-[400px]:text-xs ${
+                  open ? "text-app-text" : "text-app-muted"
                 }`}
               >
                 Quick Action
@@ -147,6 +192,23 @@ export function BottomNav() {
           </div>
         </div>
       </nav>
+
+      {/* Sheet Quick QRIS */}
+      {quickQrisOpen && (
+        <QuickQRIS
+          open={quickQrisOpen}
+          onClose={() => setQuickQrisOpen(false)}
+          onDone={(_amount, proof) => {
+            // Bukti belum disimpan ke mana pun, jadi lepas blob URL agar tidak bocor.
+            // Ganti dengan logika simpan/upload kalau nanti dibutuhkan.
+            URL.revokeObjectURL(proof.url);
+            setQuickQrisOpen(false);
+          }}
+          initialNominal={0}
+          staticQrisUrl={qrisConfig?.qrisImageUrl ?? undefined}
+          merchantName={qrisConfig?.qrisMerchantName ?? undefined}
+        />
+      )}
     </>
   );
 }

@@ -8,6 +8,11 @@ export function errorHandler(
   reply: FastifyReply
 ) {
   if (error instanceof AppError) {
+    // BARU: AppError dengan status 500 ke atas juga dicetak
+    if (error.statusCode >= 500) {
+      console.error("Penyebab error 500:", error);
+    }
+
     return reply.status(error.statusCode).send({
       ok: false,
       code: error.code,
@@ -26,6 +31,12 @@ export function errorHandler(
   }
 
   const statusCode = (error as FastifyError).statusCode ?? 500;
+
+  // BARU: cetak penyebab asli ke terminal backend (tidak dikirim ke browser)
+  if (statusCode >= 500) {
+    console.error("Penyebab error 500:", error);
+  }
+
   return reply.status(statusCode).send({
     ok: false,
     code: "INTERNAL_ERROR",

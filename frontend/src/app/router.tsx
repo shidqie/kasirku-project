@@ -17,6 +17,7 @@ import { LaporanKeuanganPage } from "@/features/laporan/LaporanKeuanganPage";
 import { LaporanPersediaanPage } from "@/features/laporan/LaporanPersediaanPage";
 import { LaporanPiutangPage } from "@/features/laporan/LaporanPiutangPage";
 import { QrisPage } from "@/features/qris/QrisPage";
+import { VerifikasiPembayaranPage } from "@/features/qris/VerifikasiPembayaranPage";
 import { HargaPage } from "@/features/harga/HargaPage";
 import { StokPage } from "@/features/stok/StokPage";
 import { StokOpnamePage } from "@/features/stok/StokOpnamePage";
@@ -33,7 +34,7 @@ import { AturPinPage } from "@/features/keamanan/AturPinPage";
 import { RiwayatLoginPage } from "@/features/keamanan/RiwayatLoginPage";
 import { PenggunaPeranPage } from "@/features/pengaturan/PenggunaPeranPage";
 import { ProfilTokoPage } from "@/features/pengaturan/ProfilTokoPage";
-import { PengaturanPembayaranPage } from "@/features/pengaturan/PengaturanPembayaranPage";
+import { MetodePembayaranPage } from "@/features/pengaturan/MetodePembayaranPage";
 import { PerangkatPrinterPage } from "@/features/pengaturan/PerangkatPrinterPage";
 import { PreferensiSistemPage } from "@/features/pengaturan/PreferensiSistemPage";
 import { BackupRestorePage } from "@/features/pengaturan/BackupRestorePage";
@@ -55,6 +56,7 @@ const ROUTE_ELEMENTS: Record<string, ReactNode> = {
   "/": <DashboardPage />,
   "/kasir": <PosPage />,
   "/qris": <QrisPage />,
+  "/verifikasi-pembayaran": <VerifikasiPembayaranPage />,
   "/riwayat": <RiwayatPage />,
   "/tutup-kasir": <TutupKasirPage />,
   "/pelanggan": <PelangganPage />,
@@ -79,7 +81,7 @@ const ROUTE_ELEMENTS: Record<string, ReactNode> = {
   "/keamanan/riwayat": <RiwayatLoginPage />,
   "/pengaturan/pengguna": <PenggunaPeranPage />,
   "/pengaturan/toko": <ProfilTokoPage />,
-  "/pengaturan/pembayaran": <PengaturanPembayaranPage />,
+  "/pengaturan/pembayaran": <MetodePembayaranPage />,
   "/pengaturan/perangkat": <PerangkatPrinterPage />,
   "/pengaturan/preferensi": <PreferensiSistemPage />,
   "/pengaturan/backup": <BackupRestorePage />,
@@ -103,6 +105,7 @@ export const router = createBrowserRouter([
     children: [
       ...menuRoutes,
       { path: "piutang/:pelangganId", element: <PiutangDetailPage /> },
+      { path: "qris/:paymentId", element: <QrisPage /> },
 
       // Alias lama agar tautan/bookmark yang sudah ada tetap berjalan.
       { path: "pos", element: <Navigate to="/kasir" replace /> },

@@ -1,75 +1,133 @@
-import { NavLink } from "react-router-dom";
+import { useState, type MouseEvent } from "react";
+import { Link, NavLink } from "react-router-dom";
 import { LogOut } from "lucide-react";
+// DIUBAH: pakai container yang mengambil config QRIS
+import { QuickQRISContainer } from "@/components/quick-qris/QuickQRISContainer";
 import { Logo } from "@/components/layout/Logo";
-import { NavIcon } from "@/components/ui/NavIcon";
+import { Avatar, IconButton, NavIcon } from "@/components/ui";
 import { useAuthStore } from "@/stores/auth.store";
 import { canAccessMenuItem, MENU_GROUPS } from "@/app/menu.config";
+
+const ROLE_LABEL = {
+  OWNER: "Owner",
+  ADMIN: "Admin",
+  KASIR: "Kasir",
+} as const;
+
+const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+  `flex items-center gap-3 rounded-lg px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-app-primary ${
+    isActive
+      ? "bg-app-subtle font-medium text-app-text"
+      : "text-app-text/80 hover:bg-app-subtle hover:text-app-text"
+  }`;
 
 export function Sidebar() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+  const [quickQrisOpen, setQuickQrisOpen] = useState(false);
+
+  const nama = user?.nama ?? "Pengguna";
+  const peran = user ? ROLE_LABEL[user.role] : "";
+
+  const handleQuickQrisClick = (e: MouseEvent) => {
+    e.preventDefault();
+    setQuickQrisOpen(true);
+  };
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-neutral-200 bg-white lg:flex dark:border-neutral-800 dark:bg-neutral-950">
-      <div className="flex h-14 items-center gap-2.5 border-b border-neutral-100 px-5 dark:border-neutral-900">
-        <Logo className="h-8 w-8" />
-        <div>
-          <p className="text-sm font-semibold tracking-tight text-neutral-900 dark:text-white">
+    <>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-app-border bg-app-sidebar lg:flex">
+        {/* Merek */}
+        <div className="flex h-14 shrink-0 items-center gap-2.5 px-4">
+          <Logo className="h-7 w-7" />
+          <p className="text-base font-semibold tracking-tight text-app-text">
             Kasirku
           </p>
-          <p className="text-[11px] text-neutral-400 dark:text-neutral-500">Point of Sale</p>
         </div>
-      </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4">
-        <div className="space-y-5">
-          {MENU_GROUPS.map((group) => {
-            const items = group.items.filter(
-              (item) => !item.hiddenInMenu && canAccessMenuItem(item, user)
-            );
-            if (items.length === 0) return null;
-
-            return (
-              <section key={group.title}>
-                <h2 className="mb-1 px-2 text-[10px] font-medium uppercase tracking-widest text-neutral-400 dark:text-neutral-500">
-                  {group.title}
-                </h2>
-                <ul className="space-y-0.5">
-                  {items.map((item) => (
-                    <li key={item.id}>
-                      <NavLink
-                        to={item.path}
-                        end={item.path === "/"}
-                        className={({ isActive }) =>
-                          `flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors ${
-                            isActive
-                              ? "bg-neutral-100 font-semibold text-neutral-900 dark:bg-neutral-900 dark:text-white"
-                              : "font-medium text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-white"
-                          }`
-                        }
-                      >
-                        <NavIcon name={item.icon} className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </NavLink>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
-        </div>
-      </nav>
-
-      <div className="border-t border-neutral-100 px-3 py-3 dark:border-neutral-900">
-        <button
-          type="button"
-          onClick={logout}
-          className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] font-medium text-red-600 transition-colors hover:bg-red-50/70 dark:text-red-400 dark:hover:bg-red-950/30"
+        {/* Navigasi */}
+        <nav
+          aria-label="Menu utama"
+          className="flex-1 overflow-y-auto px-2 pb-4 pt-1 [scrollbar-width:thin]"
         >
-          <LogOut className="h-4 w-4 shrink-0" />
-          <span>Keluar</span>
-        </button>
-      </div>
-    </aside>
+          <div className="space-y-5">
+            {MENU_GROUPS.map((group) => {
+              const items = group.items.filter(
+                (item) =>
+                  !item.hiddenInMenu &&
+                  item.id !== "profil" &&
+                  canAccessMenuItem(item, user)
+              );
+              if (items.length === 0) return null;
+
+              return (
+                <section key={group.title}>
+                  <h2 className="mb-1 px-3 text-xs text-app-muted">
+                    {group.title}
+                  </h2>
+                  <ul className="space-y-0.5">
+                    {items.map((item) => {
+                      const isQuickQris = item.id === "qris";
+                      return (
+                        <li key={item.id}>
+                          <NavLink
+                            to={isQuickQris ? "/qris" : item.path}
+                            onClick={isQuickQris ? handleQuickQrisClick : undefined}
+                            end={item.path === "/"}
+                            className={navLinkClass}
+                          >
+                            <NavIcon
+                              name={item.icon}
+                              className="h-[18px] w-[18px] shrink-0 text-app-muted"
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </NavLink>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        </nav>
+
+        {/* Profil pengguna */}
+        <div className="shrink-0 border-t border-app-border p-2">
+          <div className="flex items-center gap-1">
+            <Link
+              to="/profil"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 outline-none transition-colors hover:bg-app-subtle focus-visible:ring-2 focus-visible:ring-app-primary"
+            >
+              <Avatar name={nama} size="sm" className="h-8 w-8 bg-app-text text-app-bg" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-app-text">
+                  {nama}
+                </span>
+                <span className="block truncate text-xs text-app-muted">
+                  {peran}
+                </span>
+              </span>
+            </Link>
+            <IconButton
+              label="Keluar"
+              onClick={logout}
+              variant="ghost"
+              className="text-app-muted hover:text-danger"
+              icon={<LogOut className="h-[18px] w-[18px]" />}
+            />
+          </div>
+        </div>
+      </aside>
+
+      {/* Quick QRIS modal: di luar <aside> agar tidak ikut tersembunyi (hidden) di layar kecil */}
+      {quickQrisOpen && (
+        <QuickQRISContainer
+          open={quickQrisOpen}
+          onClose={() => setQuickQrisOpen(false)}
+          onDone={() => setQuickQrisOpen(false)}
+        />
+      )}
+    </>
   );
 }

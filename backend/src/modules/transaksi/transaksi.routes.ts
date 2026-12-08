@@ -5,6 +5,7 @@ import { prisma } from "../../shared/db.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { AppError, NotFoundError } from "../../shared/errors.js";
 import { validatePiutangLimit } from "../piutang/piutang.service.js";
+import { getOrCreatePengaturanToko } from "../pengaturan/pengaturan.routes.js";
 
 const createTransaksiSchema = z.object({
   pelangganId: z.string().optional(),
@@ -33,6 +34,18 @@ export async function transaksiRoutes(app: FastifyInstance) {
       include: {
         pelanggan: { select: { id: true, nama: true } },
         items: true,
+        payments: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: {
+            id: true,
+            paymentReference: true,
+            status: true,
+            qrisType: true,
+            proofUploadedAt: true,
+            verifiedAt: true,
+          },
+        },
       },
     });
     return reply.send({ ok: true, data: list });
@@ -44,7 +57,7 @@ export async function transaksiRoutes(app: FastifyInstance) {
     if (body.clientRef) {
       const existing = await prisma.transaksi.findUnique({
         where: { clientRef: body.clientRef },
-        include: { items: true },
+        include: { items: true, payments: true },
       });
       if (existing) {
         return reply.send({ ok: true, data: existing, deduplicated: true });
@@ -53,6 +66,21 @@ export async function transaksiRoutes(app: FastifyInstance) {
 
     if (body.metodeBayar === "KASBON" && !body.pelangganId) {
       throw new AppError("Transaksi kasbon wajib memilih pelanggan", 400, "PELANGGAN_REQUIRED");
+    }
+
+    const cfg = await getOrCreatePengaturanToko();
+    if (body.metodeBayar === "QRIS" && (!cfg.qrisEnabled || !cfg.qrisImageKey)) {
+      throw new AppError(
+        "QRIS belum diaktifkan atau belum diatur di Pengaturan Pembayaran.",
+        400,
+        "QRIS_NOT_CONFIGURED"
+      );
+    }
+    if (body.metodeBayar === "TUNAI" && !cfg.cashEnabled) {
+      throw new AppError("Pembayaran tunai sedang dinonaktifkan.", 400, "CASH_DISABLED");
+    }
+    if (body.metodeBayar === "KASBON" && !cfg.kasbonEnabled) {
+      throw new AppError("Pembayaran piutang/kasbon sedang dinonaktifkan.", 400, "KASBON_DISABLED");
     }
 
     const result = await prisma.$transaction(async (tx) => {
@@ -83,6 +111,7 @@ export async function transaksiRoutes(app: FastifyInstance) {
       });
 
       const total = Math.max(0, subtotal - body.diskon);
+      const isQris = body.metodeBayar === "QRIS";
       const kembalian =
         body.metodeBayar === "TUNAI" ? Math.max(0, body.bayar - total) : 0;
 
@@ -90,24 +119,30 @@ export async function transaksiRoutes(app: FastifyInstance) {
         throw new AppError("Nominal bayar tunai kurang dari total", 400, "INSUFFICIENT_PAYMENT");
       }
 
-      for (const item of preparedItems) {
-        await tx.produk.update({
-          where: { id: item.produkId },
-          data: { stok: { decrement: item.qty } },
-        });
+      // Untuk QRIS manual, stok baru dikurangi setelah kasir memverifikasi pembayaran (SUCCESS)
+      if (!isQris) {
+        for (const item of preparedItems) {
+          await tx.produk.update({
+            where: { id: item.produkId },
+            data: { stok: { decrement: item.qty } },
+          });
+        }
       }
 
       const kode = `TRX-${Date.now()}`;
+      const now = new Date();
       const transaksi = await tx.transaksi.create({
         data: {
           kode,
           userId: request.user.id,
           pelangganId: body.pelangganId,
           metodeBayar: body.metodeBayar as MetodeBayar,
+          paymentStatus: isQris ? "PENDING" : "PAID",
+          paidAt: isQris ? null : now,
           subtotal,
           diskon: body.diskon,
           total,
-          bayar: body.metodeBayar === "KASBON" ? 0 : body.bayar || total,
+          bayar: body.metodeBayar === "KASBON" || isQris ? 0 : body.bayar || total,
           kembalian,
           catatan: body.catatan,
           clientRef: body.clientRef,
@@ -115,6 +150,39 @@ export async function transaksiRoutes(app: FastifyInstance) {
         },
         include: { items: true },
       });
+
+      let payment = null;
+      if (isQris) {
+        const paymentReference = `QRIS-${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 6)
+          .toUpperCase()}`;
+
+        payment = await tx.payment.create({
+          data: {
+            paymentReference,
+            transactionId: transaksi.id,
+            amount: transaksi.total,
+            method: "QRIS",
+            qrisType: "STATIC",
+            status: "PENDING",
+          },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            userId: request.user.id,
+            aksi: "QRIS_PAYMENT_CREATED",
+            entitas: "Payment",
+            entitasId: payment.id,
+            detail: {
+              paymentId: payment.id,
+              transactionId: transaksi.id,
+              amount: payment.amount,
+            },
+          },
+        });
+      }
 
       if (body.metodeBayar === "KASBON" && body.pelangganId) {
         const pelanggan = await tx.pelanggan.findUnique({
@@ -147,7 +215,7 @@ export async function transaksiRoutes(app: FastifyInstance) {
         });
       }
 
-      return transaksi;
+      return { ...transaksi, payment };
     });
 
     return reply.status(201).send({ ok: true, data: result });

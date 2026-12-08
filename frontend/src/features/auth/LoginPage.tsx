@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { Eye, EyeOff, Moon, Store, Sun } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
-import { Alert, Button, Field, IconButton, Input } from "@/components/ui";
+import { Button, Field, IconButton, Input } from "@/components/ui";
 import { apiFetch } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth.store";
 import { useToast } from "@/hooks/useToast";
@@ -21,16 +21,8 @@ const inputCls =
 
 const linkCls = "underline underline-offset-4";
 
-/* ---------- Notice ---------- */
-type NoticeTone = "error" | "warning" | "success" | "info";
-type Notice = { tone: NoticeTone; title: string; message?: string };
-
-const NOTICE_TONE_MAP = {
-  error: "danger",
-  warning: "warning",
-  success: "success",
-  info: "info",
-} as const;
+/* Ambil nama depan agar pesan sambutan singkat */
+const namaDepan = (nama: string) => nama.trim().split(/\s+/)[0] || nama;
 
 export function LoginPage() {
   const [mode, setMode] = useState<AuthMode>("login");
@@ -38,7 +30,6 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
   const [loading, setLoading] = useState(false);
 
   const { token, setAuth } = useAuthStore();
@@ -55,7 +46,6 @@ export function LoginPage() {
 
   const switchMode = () => {
     setMode(isLogin ? "register" : "login");
-    setNotice(null);
     setPassword("");
     setShowPassword(false);
   };
@@ -63,7 +53,7 @@ export function LoginPage() {
   const onAuthSuccess = (res: AuthResponse, pesan: string) => {
     setAuth(res.token, res.user);
     toast.success(pesan);
-    navigate("/", { replace: true });
+    // Navigasi ke "/" ditangani useEffect saat token berubah
   };
 
   /* Menerjemahkan pesan teknis dari server menjadi pesan yang jelas untuk pengguna */
@@ -71,32 +61,21 @@ export function LoginPage() {
     const raw = err instanceof Error ? err.message : "";
 
     if (/belum dikonfigurasi/i.test(raw)) {
-      setNotice({
-        tone: "warning",
-        title: "Login Google belum tersedia",
-        message: "Silakan masuk dengan email dan password untuk sementara.",
-      });
+      toast.info("Login Google belum tersedia. Silakan masuk dengan email dan password.");
       return;
     }
     if (/failed to fetch|network/i.test(raw)) {
-      setNotice({
-        tone: "error",
-        title: "Tidak bisa terhubung ke server",
-        message: "Periksa koneksi internetmu lalu coba lagi.",
-      });
+      toast.error("Tidak bisa terhubung ke server. Periksa koneksi internetmu.");
       return;
     }
-    setNotice({
-      tone: "error",
-      title: isLogin ? "Gagal masuk" : "Gagal membuat akun",
-      message: raw || "Terjadi kesalahan. Coba lagi.",
-    });
+    toast.error(
+      raw || (isLogin ? "Gagal masuk. Coba lagi." : "Gagal membuat akun. Coba lagi.")
+    );
   };
 
   /* ---------- Masuk / Daftar dengan email ---------- */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setNotice(null);
     setLoading(true);
 
     try {
@@ -112,7 +91,7 @@ export function LoginPage() {
 
       onAuthSuccess(
         res,
-        isLogin ? `Selamat datang, ${res.user.nama}` : `Akun ${res.user.nama} berhasil dibuat`
+        isLogin ? `Selamat datang, ${namaDepan(res.user.nama)}` : `Akun ${res.user.nama} berhasil dibuat`
       );
     } catch (err) {
       onAuthError(err);
@@ -123,14 +102,8 @@ export function LoginPage() {
 
   /* ---------- Masuk dengan Google ---------- */
   const handleGoogle = async (idToken?: string) => {
-    setNotice(null);
-
     if (!idToken) {
-      setNotice({
-        tone: "error",
-        title: "Login Google gagal",
-        message: "Token dari Google tidak diterima. Coba lagi.",
-      });
+      toast.error("Token dari Google tidak diterima. Coba lagi.");
       return;
     }
     setLoading(true);
@@ -145,7 +118,7 @@ export function LoginPage() {
         res,
         res.isNew
           ? `Akun ${res.user.nama} berhasil dibuat`
-          : `Selamat datang, ${res.user.nama}`
+          : `Selamat datang, ${namaDepan(res.user.nama)}`
       );
     } catch (err) {
       onAuthError(err);
@@ -155,12 +128,12 @@ export function LoginPage() {
   };
 
   return (
-    <div className="grid min-h-screen bg-white dark:bg-neutral-950 lg:grid-cols-2">
+    <div className="grid min-h-screen bg-app-bg text-app-text lg:grid-cols-2">
       {/* ===== Kiri: form ===== */}
       <div className="flex flex-col px-6 py-6 md:px-10 md:py-8">
         {/* Brand */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-medium text-neutral-900 dark:text-white">
+          <div className="flex items-center gap-2 text-sm font-medium text-app-text">
             <Logo className="h-7 w-7" />
             Kasirku
           </div>
@@ -185,26 +158,15 @@ export function LoginPage() {
           <div className="w-full max-w-xs motion-safe:animate-fade-up">
             {/* Judul */}
             <div className="mb-6 space-y-1.5 text-center">
-              <h1 className="text-2xl font-bold tracking-tight text-neutral-900 dark:text-white">
+              <h1 className="text-2xl font-bold tracking-tight text-app-text">
                 {isLogin ? "Masuk ke akunmu" : "Buat akun kasir"}
               </h1>
-              <p className="text-sm text-neutral-500 dark:text-neutral-400">
+              <p className="text-sm text-app-muted">
                 {isLogin
                   ? "Masukkan email dan password untuk masuk"
                   : "Isi data di bawah untuk membuat akun"}
               </p>
             </div>
-
-            {notice && (
-              <Alert
-                tone={NOTICE_TONE_MAP[notice.tone]}
-                title={notice.title}
-                onDismiss={() => setNotice(null)}
-                className="mb-4"
-              >
-                {notice.message}
-              </Alert>
-            )}
 
             {/* Form */}
             <form onSubmit={handleSubmit} className="space-y-5">
@@ -257,7 +219,7 @@ export function LoginPage() {
                   id={`${uid}-password`}
                   type={showPassword ? "text" : "password"}
                   required
-                  minLength={isLogin ? 4 : 6}
+                  minLength={isLogin ? undefined : 6}
                   autoComplete={isLogin ? "current-password" : "new-password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -311,13 +273,7 @@ export function LoginPage() {
                       size="medium"
                       width="320"
                       onSuccess={(r) => handleGoogle(r.credential)}
-                      onError={() =>
-                        setNotice({
-                          tone: "info",
-                          title: "Login Google dibatalkan",
-                          message: "Kamu menutup jendela login sebelum selesai.",
-                        })
-                      }
+                      onError={() => toast.error("Login Google gagal atau dibatalkan. Coba lagi.")}
                     />
                   </GoogleOAuthProvider>
                 </div>

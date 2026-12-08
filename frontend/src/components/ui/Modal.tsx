@@ -12,6 +12,8 @@ export interface ModalProps {
   children?: ReactNode;
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
+  /** "floating": kartu melayang dengan handle, untuk sheet minimalis. Default tidak berubah. */
+  variant?: "default" | "floating";
   className?: string;
   /** Tutup saat area gelap diklik. Default true. */
   closeOnBackdrop?: boolean;
@@ -31,6 +33,7 @@ export function Modal({
   children,
   footer,
   size = "md",
+  variant = "default",
   className,
   closeOnBackdrop = true,
 }: ModalProps) {
@@ -38,6 +41,7 @@ export function Modal({
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  const floating = variant === "floating";
 
   useEscapeKey(onClose, open);
 
@@ -60,7 +64,13 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-[2px] sm:items-center"
+      className={cn(
+        "fixed inset-0 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center",
+        floating
+          ? // di atas bottom nav (z-50) dan backdrop FAB (z-40); memperhitungkan safe-area
+            "z-[60] px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+          : "z-50 p-4"
+      )}
       onMouseDown={(event) => {
         if (closeOnBackdrop && event.target === event.currentTarget) onClose();
       }}
@@ -72,16 +82,35 @@ export function Modal({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         className={cn(
-          "max-h-[90vh] w-full overflow-y-auto rounded-xl border border-app-border bg-app-surface shadow-xl",
+          "max-h-[90vh] w-full overflow-y-auto bg-app-surface",
+          floating
+            ? "rounded-3xl shadow-2xl"
+            : "rounded-xl border border-app-border shadow-xl",
           sizeClasses[size],
           className
         )}
       >
-        <div className="mb-4 flex items-start justify-between gap-3 p-5 pb-0">
+        {floating && (
+          <div
+            aria-hidden
+            className="mx-auto mt-2 h-1 w-10 rounded-full bg-app-border"
+          />
+        )}
+
+        <div
+          className={cn(
+            "flex items-start justify-between gap-3 px-5",
+            floating ? "mb-0 pt-3" : "mb-4 p-5 pb-0"
+          )}
+        >
           <div className="min-w-0">
             <h3
               id={titleId}
-              className="text-base font-semibold text-app-text"
+              className={cn(
+                floating
+                  ? "text-sm font-medium text-app-muted"
+                  : "text-base font-semibold text-app-text"
+              )}
             >
               {title}
             </h3>
@@ -99,7 +128,11 @@ export function Modal({
             className="-mt-1 -mr-1 shrink-0"
           />
         </div>
-        <div className="p-5 pt-4">{children}</div>
+
+        <div className={cn("px-5", floating ? "pb-4 pt-2" : "p-5 pt-4")}>
+          {children}
+        </div>
+
         {footer && (
           <div className="flex items-center justify-end gap-2 border-t border-app-border px-5 py-3">
             {footer}

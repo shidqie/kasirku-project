@@ -8,6 +8,10 @@ datasource db {
   directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
+// ======================================================
+// ENUMS
+// ======================================================
+
 enum Role {
   OWNER
   ADMIN
@@ -18,6 +22,7 @@ enum MetodeBayar {
   TUNAI
   QRIS
   KASBON
+  TRANSFER
 }
 
 enum StatusPiutang {
@@ -26,8 +31,19 @@ enum StatusPiutang {
   LUNAS
 }
 
+enum StatusPelanggan {
+  ACTIVE
+  INACTIVE
+}
+
 enum QrisType {
   STATIC
+}
+
+/// Jenis QRIS: DINAMIS dibuat per transaksi dengan nominal, STATIS manual.
+enum QrisJenis {
+  DINAMIS
+  STATIS
 }
 
 enum PaymentStatus {
@@ -37,13 +53,25 @@ enum PaymentStatus {
   REJECTED
   EXPIRED
   CANCELLED
+  REFUNDED
 }
 
 enum TransactionPaymentStatus {
   PENDING
   PAID
   CANCELLED
+  REFUND
 }
+
+enum SumberKas {
+  PENJUALAN
+  UANG_MUKA_PIUTANG
+  PEMBAYARAN_PIUTANG
+}
+
+// ======================================================
+// USER & AUTHENTICATION
+// ======================================================
 
 model User {
   id           String   @id @default(cuid())
@@ -56,14 +84,25 @@ model User {
   tokenVersion Int      @default(0) @map("token_version")
   aktif        Boolean  @default(true)
   permissions  String[] @default([])
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   transaksi           Transaksi[]
   auditLogs           AuditLog[]
   passwordResetTokens PasswordResetToken[]
-  verifiedPayments    Payment[]            @relation("VerifiedPayments")
+
+  verifiedPayments Payment[] @relation("VerifiedPayments")
+
+  pembayaranPiutangDiterima PembayaranPiutang[] @relation("PenerimaPembayaranPiutang")
+
+  mutasiKas    MutasiKas[]
+  riwayatHarga RiwayatHarga[]
 }
+
+// ======================================================
+// PASSWORD RESET
+// ======================================================
 
 model PasswordResetToken {
   id        String    @id @default(cuid())
@@ -80,180 +119,370 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 }
 
-model Produk {
-  id         String   @id @default(cuid())
-  sku        String   @unique
-  barcode    String?  @unique
-  nama       String
-  kategori   String   @default("Umum")
-  satuan     String   @default("pcs")
-  hargaBeli  Int      @default(0)
-  hargaJual  Int
-  stok       Int      @default(0)
-  stokMin    Int      @default(5)
-  aktif      Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+// ======================================================
+// MASTER PRODUK
+// ======================================================
 
-  items      TransaksiItem[]
+model Produk {
+  id        String  @id @default(cuid())
+  sku       String  @unique
+  barcode   String? @unique
+  nama      String
+  kategori  String  @default("Umum")
+  satuan    String  @default("pcs")
+  hargaBeli Int     @default(0)
+  hargaJual Int
+  stok      Int     @default(0)
+  stokMin   Int     @default(5)
+  aktif     Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items        TransaksiItem[]
   piutangItems PiutangItem[]
+  riwayatHarga RiwayatHarga[]
 }
 
+// ======================================================
+// RIWAYAT PERUBAHAN HARGA PRODUK
+// ======================================================
+
+/// Riwayat harga disimpan terpisah agar tetap terbaca walau produk dihapus.
+/// `produkId` nullable + onDelete SetNull, nama produk disimpan sebagai snapshot.
+model RiwayatHarga {
+  id       String  @id @default(cuid())
+  produkId String?
+
+  namaProduk    String
+  hargaJualLama Int
+  hargaJualBaru Int
+  hargaBeliLama Int?
+  hargaBeliBaru Int?
+
+  userId String?
+
+  createdAt DateTime @default(now())
+
+  produk Produk? @relation(fields: [produkId], references: [id], onDelete: SetNull)
+  user   User?   @relation(fields: [userId], references: [id])
+
+  @@index([produkId])
+  @@index([createdAt])
+}
+
+// ======================================================
+// MASTER PELANGGAN
+// ======================================================
+
 model Pelanggan {
-  id           String   @id @default(cuid())
+  id           String          @id @default(cuid())
+  kode         String          @unique
   nama         String
   telepon      String?
   alamat       String?
-  limitPiutang Int      @default(500000)
+  limitPiutang Int             @default(500000)
   catatan      String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  status       StatusPelanggan @default(ACTIVE)
 
-  transaksi    Transaksi[]
-  piutang      Piutang[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transaksi Transaksi[]
+  piutang   Piutang[]
+
+  @@index([nama])
+  @@index([telepon])
+  @@index([status])
 }
+
+// ======================================================
+// TRANSAKSI PENJUALAN
+// ======================================================
 
 model Transaksi {
-  id            String                   @id @default(cuid())
-  kode          String                   @unique
-  userId        String
-  pelangganId   String?
+  id          String  @id @default(cuid())
+  kode        String  @unique
+  userId      String
+  pelangganId String?
+
   metodeBayar   MetodeBayar
   paymentStatus TransactionPaymentStatus @default(PAID)
-  paidAt        DateTime?
-  subtotal      Int
-  diskon        Int                      @default(0)
-  total         Int
-  bayar         Int                      @default(0)
-  kembalian     Int                      @default(0)
-  catatan       String?
-  clientRef     String?                  @unique
-  createdAt     DateTime                 @default(now())
 
-  user      User            @relation(fields: [userId], references: [id])
-  pelanggan Pelanggan?      @relation(fields: [pelangganId], references: [id])
-  items     TransaksiItem[]
-  piutang   Piutang?
-  payments  Payment[]
+  paidAt DateTime?
+
+  subtotal  Int
+  diskon    Int     @default(0)
+  total     Int
+  bayar     Int     @default(0)
+  kembalian Int     @default(0)
+  catatan   String?
+
+  /// Nominal QRIS yang dibayar provider tidak cocok dengan total transaksi.
+  perluVerifikasi Boolean @default(false)
+  /// Alasan pembatalan / refund (audit ringan untuk kasir).
+  alasanBatal String?
+
+  clientRef String? @unique
+
+  createdAt DateTime @default(now())
+
+  user      User       @relation(fields: [userId], references: [id])
+  pelanggan Pelanggan? @relation(fields: [pelangganId], references: [id])
+
+  items    TransaksiItem[]
+  piutang  Piutang?
+  payments Payment[]
 }
 
-model Payment {
-  id               String        @id @default(cuid())
-  paymentReference String        @unique
-  transactionId    String
-  amount           Int
-  method           MetodeBayar   @default(QRIS)
-  qrisType         QrisType?     @default(STATIC)
-  status           PaymentStatus @default(PENDING)
-  proofUrl         String?
-  proofUploadedAt  DateTime?
-  verifiedAt       DateTime?
-  verifiedBy       String?
-  rejectionReason  String?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-
-  transaction Transaksi @relation(fields: [transactionId], references: [id], onDelete: Cascade)
-  verifier    User?     @relation("VerifiedPayments", fields: [verifiedBy], references: [id])
-
-  @@index([transactionId])
-  @@index([status])
-  @@index([createdAt])
-}
+// ======================================================
+// DETAIL ITEM TRANSAKSI
+// ======================================================
 
 model TransaksiItem {
   id          String @id @default(cuid())
   transaksiId String
   produkId    String
-  namaProduk  String
-  qty         Int
-  harga       Int
-  subtotal    Int
 
-  transaksi Transaksi @relation(fields: [transaksiId], references: [id], onDelete: Cascade)
-  produk    Produk    @relation(fields: [produkId], references: [id])
-}
-
-model Piutang {
-  id          String        @id @default(cuid())
-  kodeBon     String        @unique
-  pelangganId String
-  transaksiId String?       @unique
-  total       Int
-  terbayar    Int           @default(0)
-  sisa        Int
-  status      StatusPiutang @default(BELUM_LUNAS)
-  jatuhTempo  DateTime?
-  catatan     String?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-
-  pelanggan   Pelanggan          @relation(fields: [pelangganId], references: [id])
-  transaksi   Transaksi?         @relation(fields: [transaksiId], references: [id])
-  items       PiutangItem[]
-  pembayaran  PembayaranPiutang[]
-}
-
-model PiutangItem {
-  id         String  @id @default(cuid())
-  piutangId  String
-  produkId   String?
-  namaItem   String
+  namaProduk String
   qty        Int
   harga      Int
   subtotal   Int
-  terbayar   Int     @default(0)
-  lunas      Boolean @default(false)
+
+  transaksi Transaksi @relation(fields: [transaksiId], references: [id], onDelete: Cascade)
+  produk    Produk    @relation(fields: [produkId], references: [id])
+
+  @@index([transaksiId])
+  @@index([produkId])
+}
+
+// ======================================================
+// PEMBAYARAN QRIS
+// ======================================================
+
+model Payment {
+  id               String @id @default(cuid())
+  paymentReference String @unique
+
+  /// Nullable: hasil provider yang tidak menemukan pembayarannya disimpan
+  /// sebagai pembayaran yatim (tanpa transaksi) untuk dicocokkan manual.
+  transactionId String?
+
+  amount   Int
+  method   MetodeBayar   @default(QRIS)
+  qrisType QrisType?     @default(STATIC)
+  /// Jenis QRIS untuk alur dinamis (per transaksi) vs statis (manual).
+  jenis    QrisJenis     @default(STATIS)
+  status   PaymentStatus @default(PENDING)
+
+  // --- Field provider QRIS dinamis (provider-agnostic) ---
+  /// Kunci idempotensi hasil QRIS. Unik per hasil provider.
+  referensiProvider String?   @unique
+  /// Nomor referensi / RRN dari provider.
+  nomorReferensi    String?
+  /// Penerbit / issuer (mis. "BCA", "GoPay").
+  issuer            String?
+  namaPembayar      String?
+  kedaluwarsaPada   DateTime?
+  dibayarPada       DateTime?
+  /// Payload mentah dari provider (jangan di-log).
+  payloadMentah     Json?
+
+  proofUrl        String?
+  proofUploadedAt DateTime?
+
+  verifiedAt      DateTime?
+  verifiedBy      String?
+  rejectionReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transaction Transaksi? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  verifier    User?      @relation("VerifiedPayments", fields: [verifiedBy], references: [id])
+
+  @@index([transactionId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([jenis])
+}
+
+// ======================================================
+// MASTER PIUTANG / KASBON
+// ======================================================
+
+model Piutang {
+  id      String @id @default(cuid())
+  kodeBon String @unique
+
+  pelangganId String
+  transaksiId String? @unique
+
+  total    Int
+  terbayar Int           @default(0)
+  sisa     Int
+  status   StatusPiutang @default(BELUM_LUNAS)
+
+  jatuhTempo DateTime?
+  catatan    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pelanggan Pelanggan  @relation(fields: [pelangganId], references: [id])
+  transaksi Transaksi? @relation(fields: [transaksiId], references: [id])
+
+  items      PiutangItem[]
+  pembayaran PembayaranPiutang[]
+
+  @@index([pelangganId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([jatuhTempo])
+}
+
+// ======================================================
+// DETAIL ITEM PIUTANG
+// ======================================================
+
+model PiutangItem {
+  id        String  @id @default(cuid())
+  piutangId String
+  produkId  String?
+
+  namaItem String
+  qty      Int
+  harga    Int
+  subtotal Int
+
+  terbayar Int     @default(0)
+  lunas    Boolean @default(false)
 
   piutang Piutang @relation(fields: [piutangId], references: [id], onDelete: Cascade)
   produk  Produk? @relation(fields: [produkId], references: [id])
+
+  @@index([piutangId])
+  @@index([produkId])
 }
+
+// ======================================================
+// PEMBAYARAN PIUTANG / CICILAN
+// ======================================================
 
 model PembayaranPiutang {
-  id        String      @id @default(cuid())
+  id        String @id @default(cuid())
   piutangId String
-  jumlah    Int
-  metode    MetodeBayar @default(TUNAI)
-  catatan   String?
-  createdAt DateTime    @default(now())
+
+  nomorPembayaran String @unique
+  idempotencyKey  String @unique
+
+  jumlah Int
+  metode MetodeBayar @default(TUNAI)
+
+  nomorReferensi String?
+  catatan        String?
+
+  diterimaOlehId String
+  dibayarPada    DateTime @default(now())
+  createdAt      DateTime @default(now())
 
   piutang Piutang @relation(fields: [piutangId], references: [id], onDelete: Cascade)
+
+  diterimaOleh User @relation("PenerimaPembayaranPiutang", fields: [diterimaOlehId], references: [id])
+
+  @@index([piutangId])
+  @@index([diterimaOlehId])
+  @@index([dibayarPada])
 }
 
+// ======================================================
+// PROMO
+// ======================================================
+
 model Promo {
-  id        String   @id @default(cuid())
-  kode      String   @unique
-  nama      String
-  tipe      String   @default("NOMINAL")
-  nilai     Int
-  aktif     Boolean  @default(true)
+  id    String  @id @default(cuid())
+  kode  String  @unique
+  nama  String
+  tipe  String  @default("NOMINAL")
+  nilai Int
+  aktif Boolean @default(true)
+
   createdAt DateTime @default(now())
 }
 
+// ======================================================
+// PENGATURAN TOKO
+// ======================================================
+
 model PengaturanToko {
-  id                String   @id @default("default")
-  namaToko          String   @default("Toko Kasirku")
-  alamat            String   @default("Jl. Merdeka No. 1")
-  telepon           String   @default("08123456789")
-  strukFooter       String   @default("Terima kasih telah berbelanja!")
-  qrisEnabled       Boolean  @default(false)
+  id          String @id @default("default")
+  namaToko    String @default("Toko Kasirku")
+  alamat      String @default("Jl. Merdeka No. 1")
+  telepon     String @default("08123456789")
+  strukFooter String @default("Terima kasih telah berbelanja!")
+
+  qrisEnabled       Boolean @default(false)
   qrisImageKey      String?
   qrisMerchantName  String?
-  qrisInstruction   String   @default("Scan QRIS menggunakan aplikasi pembayaran Anda.")
-  qrisMaxFileSizeMb Int      @default(2)
-  cashEnabled       Boolean  @default(true)
-  kasbonEnabled     Boolean  @default(true)
-  updatedAt         DateTime @updatedAt
+  qrisInstruction   String  @default("Scan QRIS menggunakan aplikasi pembayaran Anda.")
+  qrisMaxFileSizeMb Int     @default(2)
+
+  cashEnabled   Boolean @default(true)
+  kasbonEnabled Boolean @default(true)
+
+  updatedAt DateTime @updatedAt
 }
 
+// ======================================================
+// AUDIT LOG
+// ======================================================
+
 model AuditLog {
-  id        String   @id @default(cuid())
-  userId    String?
+  id     String  @id @default(cuid())
+  userId String?
+
   aksi      String
   entitas   String
   entitasId String?
   detail    Json?
+
   createdAt DateTime @default(now())
 
   user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([entitas, entitasId])
+  @@index([createdAt])
+}
+
+// ======================================================
+// PENGHITUNG NOMOR URUT OTOMATIS
+// ======================================================
+
+model Urutan {
+  nama  String @id
+  nilai Int    @default(0)
+}
+
+// ======================================================
+// BUKU KAS / MUTASI KAS
+// ======================================================
+
+model MutasiKas {
+  id          String      @id @default(cuid())
+  metode      MetodeBayar
+  jumlah      Int
+  sumber      SumberKas
+  referensiId String
+  keterangan  String?
+  userId      String?
+
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([metode])
+  @@index([sumber])
+  @@index([createdAt])
+  @@index([referensiId])
 }

@@ -8,7 +8,10 @@ Terakhir diperbarui: 11 Des 2026
 - [x] P0. Fondasi: `lib/istilah.ts`, tabel istilah di ARCHITECTURE.md, toolkit validasi (`lib/validation.ts` + perluasan `Input`/`Field`).
   - File: `frontend/src/lib/istilah.ts`, `frontend/src/lib/validation.ts`, `frontend/src/components/ui/RupiahInput.tsx`, `docs/ARCHITECTURE.md`.
   - Keputusan: `RupiahInput` terpisah karena `Input.onChange` mengirim string mentah; kursor dan parse paste butuh state internal.
-- [ ] P1. Hapus "Tipe Pelanggan" sampai backend (Prisma, migration, backend, seed, openapi, frontend, Dexie).
+- [x] P1. Hapus "Tipe Pelanggan" sampai backend (Prisma, migration, backend, seed, openapi, frontend, Dexie).
+  - File: `backend/prisma/schema.prisma`, migration `20261211033614_remove_tipe_pelanggan`, hapus `backend/prisma/seed-tipe.ts`, `frontend/src/features/pelanggan/{types,api,schemas}.ts`, `AddPelangganForm`, `PelangganForm`, `PelangganPage`, `docs/STRUKTUR_FOLDER.md`.
+  - Catatan: backend memang belum mengekspos `tipeId`; penghapusan backend berupa schema + seed. `grep -ri "tipe"` hanya menyisakan istilah umum/promo.
+  - Verifikasi: backend tsc + 30 test lolos, frontend tsc lolos, migration diterapkan ke DB dev.
 - [ ] P2. Anggota (backend): model `PelangganAnggota`, sinkronisasi create/update, `GET /api/pelanggan/:id`.
 - [ ] P3. Anggota (form): bagian "Nama Anggota" dinamis di Tambah/Edit Pelanggan.
 - [ ] P4. Halaman Detail Profil Pelanggan `/pelanggan/:id`.

@@ -31,6 +31,19 @@ paths:
       responses:
         "200":
           description: Summary dashboard
+  /dashboard/price-changes:
+    get:
+      summary: Riwayat perubahan harga produk terbaru
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 10, minimum: 1, maximum: 50 }
+      responses:
+        "200":
+          description: "Array { id, nama, hargaBaru, hargaLama } terbaru lebih dulu"
+        "401":
+          description: Belum terautentikasi
   /produk:
     get:
       summary: Daftar produk aktif
@@ -44,15 +57,157 @@ paths:
           description: Produk dibuat
   /transaksi:
     get:
-      summary: Riwayat transaksi
+      summary: Riwayat transaksi dengan filter & pagination server-side
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [ALL, BERHASIL, PENDING, DIBATALKAN, REFUND] }
+        - name: metode
+          in: query
+          schema: { type: string, enum: [ALL, TUNAI, QRIS, KASBON, TRANSFER] }
+        - name: kasirId
+          in: query
+          schema: { type: string }
+        - name: dari
+          in: query
+          schema: { type: string, format: date }
+        - name: sampai
+          in: query
+          schema: { type: string, format: date }
+        - name: perluVerifikasi
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, maximum: 100 }
       responses:
         "200":
-          description: List transaksi
+          description: "{ data: Transaksi[], meta: { total, page, limit, totalPages }, ringkasan }"
     post:
-      summary: Buat transaksi POS (Tunai, QRIS, atau Kasbon)
+      summary: Buat transaksi POS (Tunai, QRIS dinamis, atau Kasbon)
       responses:
         "201":
-          description: Transaksi berhasil
+          description: Transaksi berhasil; QRIS membuat Payment DINAMIS berstatus PENDING
+  /transaksi/export:
+    get:
+      summary: Ekspor riwayat transaksi (CSV/PDF)
+      parameters:
+        - name: format
+          in: query
+          schema: { type: string, enum: [csv, pdf], default: csv }
+      responses:
+        "200":
+          description: Berkas hasil ekspor
+  /transaksi/{id}:
+    get:
+      summary: Detail transaksi beserta item dan seluruh percobaan pembayaran
+      responses:
+        "200":
+          description: Detail transaksi
+        "404":
+          description: Transaksi tidak ditemukan
+  /transaksi/{id}/qris/ulang:
+    post:
+      summary: Buat QRIS dinamis baru (percobaan lama kedaluwarsa)
+      responses:
+        "201":
+          description: Payment DINAMIS baru
+        "400":
+          description: Bukan QRIS atau status tidak menunggu pembayaran
+  /transaksi/{id}/qris/cek:
+    post:
+      summary: Cek status QRIS ke provider dan tandai kedaluwarsa lokal
+      responses:
+        "200":
+          description: Detail transaksi terbaru
+  /transaksi/{id}/batal:
+    post:
+      summary: Batalkan transaksi yang belum dibayar
+      responses:
+        "200":
+          description: Transaksi dibatalkan (idempoten)
+        "400":
+          description: Transaksi sudah berhasil (gunakan refund)
+        "403":
+          description: Butuh izin transaksi:refund
+  /transaksi/{id}/refund:
+    post:
+      summary: Refund transaksi berhasil dan kembalikan stok
+      responses:
+        "200":
+          description: Transaksi berstatus REFUND (idempoten)
+        "400":
+          description: Status tidak memungkinkan refund
+        "403":
+          description: Butuh izin transaksi:refund
+  /payments/qris/orphan:
+    get:
+      summary: Daftar pembayaran QRIS yatim (tanpa transaksi)
+      responses:
+        "200":
+          description: List pembayaran yatim
+  /payments/{id}/tautkan:
+    post:
+      summary: Tautkan pembayaran yatim ke transaksi QRIS PENDING
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transaksiId]
+              properties:
+                transaksiId: { type: string }
+      responses:
+        "200":
+          description: Pembayaran tertaut; transaksi otomatis PAID bila nominal cocok
+        "400":
+          description: Transaksi tujuan bukan QRIS atau tidak PENDING
+        "409":
+          description: Pembayaran sudah tertaut
+  /payments/qris/{paymentId}/tautkan:
+    post:
+      summary: Alias lama tautkan pembayaran yatim ke transaksi QRIS PENDING
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transaksiId]
+              properties:
+                transaksiId: { type: string }
+      responses:
+        "200":
+          description: Pembayaran tertaut; transaksi otomatis PAID bila nominal cocok
+        "409":
+          description: Pembayaran sudah tertaut
+  /payments/qris/settle:
+    post:
+      summary: Settlement QRIS dari provider (webhook, HMAC header x-qris-signature)
+      description: "signature = HMAC_SHA256(QRIS_HMAC_SECRET, `${referensiProvider}:${nominal}:${status}`)"
+      responses:
+        "200":
+          description: "{ data: Payment, orphan, unchanged }"
+        "401":
+          description: Tanda tangan tidak ada/tidak valid
+  /realtime/transaksi/stream:
+    get:
+      summary: Server-Sent Events status transaksi (event transaksi.updated)
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Aliran text/event-stream
   /piutang:
     get:
       summary: Daftar ringkasan piutang pelanggan
@@ -76,6 +231,63 @@ paths:
       responses:
         "200":
           description: Pembayaran tercatat
+  /pelanggan:
+    get:
+      summary: Daftar pelanggan
+      responses:
+        "200":
+          description: List pelanggan dengan total transaksi dan total belanja
+    post:
+      summary: Tambah pelanggan
+      description: |
+        Body opsional `anggota` berisi array `{ nama }`. Nama anggota duplikat
+        dalam satu permintaan ditolak (400).
+      responses:
+        "201":
+          description: Pelanggan dibuat beserta daftar anggotanya
+  /pelanggan/{id}:
+    get:
+      summary: Detail pelanggan
+      description: Mengembalikan satu pelanggan beserta daftar anggotanya.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Detail pelanggan dan anggotanya
+        "404":
+          description: Pelanggan tidak ditemukan
+    put:
+      summary: Ubah pelanggan
+      description: |
+        Body opsional `anggota` berisi array `{ id?, nama }`. Anggota yang tidak
+        disertakan akan dihapus, anggota tanpa `id` akan ditambahkan.
+      responses:
+        "200":
+          description: Pelanggan diperbarui
+    delete:
+      summary: Hapus pelanggan
+      responses:
+        "409":
+          description: Tidak dapat menghapus pelanggan karena memiliki transaksi atau piutang aktif
+        "200":
+          description: Pelanggan dihapus
+  /pelanggan/teratas:
+    get:
+      summary: Daftar pelanggan teratas berdasarkan total belanja
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 10
+      responses:
+        "200":
+          description: List pelanggan teratas
   /sync/queue:
     post:
       summary: Sinkronisasi antrean transaksi offline

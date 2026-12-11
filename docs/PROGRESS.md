@@ -12,7 +12,10 @@ Terakhir diperbarui: 11 Des 2026
   - File: `backend/prisma/schema.prisma`, migration `20261211033614_remove_tipe_pelanggan`, hapus `backend/prisma/seed-tipe.ts`, `frontend/src/features/pelanggan/{types,api,schemas}.ts`, `AddPelangganForm`, `PelangganForm`, `PelangganPage`, `docs/STRUKTUR_FOLDER.md`.
   - Catatan: backend memang belum mengekspos `tipeId`; penghapusan backend berupa schema + seed. `grep -ri "tipe"` hanya menyisakan istilah umum/promo.
   - Verifikasi: backend tsc + 30 test lolos, frontend tsc lolos, migration diterapkan ke DB dev.
-- [ ] P2. Anggota (backend): model `PelangganAnggota`, sinkronisasi create/update, `GET /api/pelanggan/:id`.
+- [x] P2. Anggota (backend): model `PelangganAnggota`, sinkronisasi create/update, `GET /api/pelanggan/:id`.
+  - File: `backend/prisma/schema.prisma`, migration `20261211034051_add_pelanggan_anggota`, `backend/src/modules/pelanggan/pelanggan.routes.ts`, `docs/api/openapi.yaml`.
+  - Perilaku: create/update menerima `anggota: { id?, nama }[]`; anggota tanpa `id` ditambah, yang tidak dikirim dihapus; nama duplikat ditolak; perubahan dicatat ke audit.
+  - Verifikasi: backend `tsc` + 30 test lolos, migration diterapkan ke DB dev.
 - [ ] P3. Anggota (form): bagian "Nama Anggota" dinamis di Tambah/Edit Pelanggan.
 - [ ] P4. Halaman Detail Profil Pelanggan `/pelanggan/:id`.
 - [ ] P5. Test + audit istilah pelanggan.

@@ -190,10 +190,27 @@ model Pelanggan {
 
   transaksi Transaksi[]
   piutang   Piutang[]
+  anggota   PelangganAnggota[]
 
   @@index([nama])
   @@index([telepon])
   @@index([status])
+}
+
+// ======================================================
+// ANGGOTA PELANGGAN
+// ======================================================
+
+model PelangganAnggota {
+  id          String @id @default(cuid())
+  pelangganId String
+  pelanggan   Pelanggan @relation(fields: [pelangganId], references: [id], onDelete: Cascade)
+  nama        String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([pelangganId])
 }
 
 // ======================================================

@@ -5,7 +5,9 @@ Terakhir diperbarui: 11 Des 2026
 ## Checklist
 
 ### Fase 1 — Modul Daftar Pelanggan
-- [ ] P0. Fondasi: `lib/istilah.ts`, tabel istilah di ARCHITECTURE.md, toolkit validasi (`lib/validation.ts` + perluasan `Input`/`Field`).
+- [x] P0. Fondasi: `lib/istilah.ts`, tabel istilah di ARCHITECTURE.md, toolkit validasi (`lib/validation.ts` + perluasan `Input`/`Field`).
+  - File: `frontend/src/lib/istilah.ts`, `frontend/src/lib/validation.ts`, `frontend/src/components/ui/RupiahInput.tsx`, `docs/ARCHITECTURE.md`.
+  - Keputusan: `RupiahInput` terpisah karena `Input.onChange` mengirim string mentah; kursor dan parse paste butuh state internal.
 - [ ] P1. Hapus "Tipe Pelanggan" sampai backend (Prisma, migration, backend, seed, openapi, frontend, Dexie).
 - [ ] P2. Anggota (backend): model `PelangganAnggota`, sinkronisasi create/update, `GET /api/pelanggan/:id`.
 - [ ] P3. Anggota (form): bagian "Nama Anggota" dinamis di Tambah/Edit Pelanggan.
@@ -55,7 +57,7 @@ Terakhir diperbarui: 11 Des 2026
 
 ## Komponen Baru yang Dibuat
 
-- (belum ada)
+- `frontend/src/components/ui/RupiahInput.tsx` — wrapper tipis `Input` untuk nominal rupiah terformat. Alasan: kebutuhan parse/paste dan kursor tidak bisa dipenuhi lewat kontrak `onChange` string pada `Input`.
 
 ## CATATAN LANJUTAN
 

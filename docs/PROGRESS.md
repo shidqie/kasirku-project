@@ -1,0 +1,62 @@
+# PROGRESS — Tugas Besar Kasirku
+
+Terakhir diperbarui: 11 Des 2026
+
+## Checklist
+
+### Fase 1 — Modul Daftar Pelanggan
+- [ ] P0. Fondasi: `lib/istilah.ts`, tabel istilah di ARCHITECTURE.md, toolkit validasi (`lib/validation.ts` + perluasan `Input`/`Field`).
+- [ ] P1. Hapus "Tipe Pelanggan" sampai backend (Prisma, migration, backend, seed, openapi, frontend, Dexie).
+- [ ] P2. Anggota (backend): model `PelangganAnggota`, sinkronisasi create/update, `GET /api/pelanggan/:id`.
+- [ ] P3. Anggota (form): bagian "Nama Anggota" dinamis di Tambah/Edit Pelanggan.
+- [ ] P4. Halaman Detail Profil Pelanggan `/pelanggan/:id`.
+- [ ] P5. Test + audit istilah pelanggan.
+
+### Fase 2 — Modul Piutang
+- [ ] U1. Daftar Piutang hanya pelanggan yang pernah punya bon.
+- [ ] U2. Backend Bon: model `Bon`/`BonItem`, endpoint list bon & transaksi, hitung ulang total, audit.
+- [ ] U3. Form Tambah Kasbon (Bon Baru) sesuai urutan field baru.
+- [ ] U4. Picker Daftar Harga di form Bon.
+- [ ] U5. Halaman Detail Piutang: Tabs Rincian Kasbon / Riwayat Pembayaran / Riwayat Transaksi.
+- [ ] U6. Test + audit istilah piutang.
+
+### Fase 3 — Scanner
+- [ ] S1. Hapus toggle mode pada `BarcodeScanner`.
+- [ ] S2. Dukung semua format batang & kotak dengan BarcodeDetector + fallback library.
+- [ ] S3. Normalisasi kode `lib/barcode.ts` + test.
+- [ ] S4. Responsif mobile bottom sheet / desktop modal, safe-area, aspect-ratio.
+- [ ] S5. Perilaku scan (bunyi/getar, keepOpen, torch, manual, USB scanner).
+- [ ] S6. Test unit `lib/barcode.ts` + uji manual.
+
+### Fase 4 — POS Kasir
+- [ ] K1. Hubungkan scanner baru + normalisasi barcode.
+- [ ] K2. Validasi input POS (Rupiah, qty, nama).
+- [ ] K3. Audit istilah POS.
+
+### Fase 5 — Produk > Daftar Barang & Harga
+- [ ] H1. Pencarian memakai scanner baru + normalisasi barcode.
+- [ ] H2. Form produk: input Rupiah/qty, validasi barcode & duplikat.
+- [ ] H3. Sambungkan Satuan & Konversi ke form dan harga.
+- [ ] H4. Rapikan ekspor `features/produk/index.ts` + audit istilah.
+
+### Fase 6 — Dokumentasi & Penutup
+- [ ] Z1. Sapuan akhir istilah Nota/Bon/Struk.
+- [ ] Z2. Update STRUKTUR_FOLDER, ARCHITECTURE, openapi.
+- [ ] Z3. Verifikasi akhir penuh backend + frontend.
+- [ ] Z4. Laporan akhir di PROGRESS.md.
+
+## Verifikasi per Fase
+
+- Belum ada.
+
+## Keputusan
+
+- (belum ada)
+
+## Komponen Baru yang Dibuat
+
+- (belum ada)
+
+## CATATAN LANJUTAN
+
+- Sesi baru dimulai. Mulai dari P0.

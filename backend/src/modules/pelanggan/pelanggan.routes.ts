@@ -147,6 +147,7 @@ export async function pelangganRoutes(app: FastifyInstance) {
         : undefined,
       orderBy: { nama: "asc" },
       include: {
+        anggota: { orderBy: { createdAt: "asc" } },
         _count: {
           select: {
             transaksi: { where: { paymentStatus: "PAID" } },
@@ -186,6 +187,7 @@ export async function pelangganRoutes(app: FastifyInstance) {
       createdAt: p.createdAt,
       totalTransaksi: p._count.transaksi,
       totalBelanja: totalBelanjaMap[p.id as string] ?? 0,
+      anggota: p.anggota,
     }));
 
     return reply.send({ ok: true, data });

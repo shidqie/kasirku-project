@@ -1,5 +1,9 @@
 import { apiFetch } from "@/lib/api-client";
-import type { PelangganRow } from "@/features/pelanggan/types";
+import type {
+  PelangganAnggotaPayload,
+  PelangganDetail,
+  PelangganRow,
+} from "@/features/pelanggan/types";
 
 export interface PelangganPayload {
   nama: string;
@@ -7,6 +11,8 @@ export interface PelangganPayload {
   alamat: string | null;
   limitPiutang: number;
   catatan?: string | null;
+  /** Opsional: hanya dikirim saat daftar anggota ikut diubah. */
+  anggota?: PelangganAnggotaPayload[];
 }
 
 // Satu-satunya tempat yang bergantung pada bentuk apiFetch (path tanpa "/api",
@@ -28,6 +34,7 @@ function ambilDaftar<T>(res: unknown): T[] {
 export const pelangganApi = {
   list: async (): Promise<PelangganRow[]> =>
     ambilDaftar<PelangganRow>(await kirim<unknown>("/pelanggan")),
+  get: (id: string) => kirim<PelangganDetail>(`/pelanggan/${id}`),
   create: (body: PelangganPayload) => kirim<PelangganRow>("/pelanggan", "POST", body),
   update: (id: string, body: PelangganPayload) =>
     kirim<PelangganRow>(`/pelanggan/${id}`, "PATCH", body),

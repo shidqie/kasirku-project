@@ -2,6 +2,13 @@
 // Kalau nama field di backend berbeda, ubah HANYA di file ini dan api.ts.
 export type StatusPelanggan = "AKTIF" | "NONAKTIF";
 
+/** Satu anggota keluarga/tim yang terdaftar pada pelanggan. */
+export interface PelangganAnggota {
+  id: string;
+  nama: string;
+  createdAt?: string;
+}
+
 export interface Pelanggan {
   id: string;
   nama: string;
@@ -38,4 +45,16 @@ export interface PelangganRow {
   totalTransaksi?: number;
   totalBelanja?: number;
   createdAt?: string;
+  anggota?: PelangganAnggota[];
+}
+
+/** Detail satu pelanggan dari GET /pelanggan/:id. */
+export interface PelangganDetail extends PelangganRow {
+  anggota: PelangganAnggota[];
+}
+
+/** Anggota yang dikirim ke backend: `id` kosong berarti anggota baru. */
+export interface PelangganAnggotaPayload {
+  id?: string;
+  nama: string;
 }

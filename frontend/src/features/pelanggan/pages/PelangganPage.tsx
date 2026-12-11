@@ -23,13 +23,19 @@ import {
 import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
 import { formatTanggalSingkat } from "@/lib/format";
 import { AddPelangganForm } from "@/features/pelanggan/components/AddPelangganForm";
+import { AnggotaFields } from "@/features/pelanggan/components/AnggotaFields";
 import { PelangganActions } from "@/features/pelanggan/components/PelangganActions";
+import {
+  cekAnggota,
+  type AnggotaDraft,
+} from "@/features/pelanggan/schemas";
 
 type FormState = {
   nama: string;
   telepon: string;
   alamat: string;
   limitPiutang: string;
+  anggota: AnggotaDraft[];
 };
 
 const emptyForm: FormState = {
@@ -37,6 +43,7 @@ const emptyForm: FormState = {
   telepon: "",
   alamat: "",
   limitPiutang: "0",
+  anggota: [],
 };
 
 /* ---------------------------------------------------------------------------
@@ -283,6 +290,7 @@ export function PelangganPage() {
       telepon: p.telepon ?? "",
       alamat: p.alamat ?? "",
       limitPiutang: String(p.limitPiutang ?? 0),
+      anggota: (p.anggota ?? []).map((a) => ({ id: a.id, nama: a.nama })),
     });
     setFormError(null);
     setEditing(p);
@@ -311,11 +319,22 @@ export function PelangganPage() {
       return;
     }
 
+    const anggotaErrors = cekAnggota(form.anggota);
+    if (Object.keys(anggotaErrors).length > 0) {
+      const pertama = Number(Object.keys(anggotaErrors)[0]);
+      document.getElementById(`edit-anggota-${pertama}`)?.focus();
+      return;
+    }
+
     const payload = {
       nama: form.nama.trim(),
       telepon: form.telepon.trim() || null,
       alamat: form.alamat.trim() || null,
       limitPiutang: limit,
+      anggota: form.anggota.map((a) => ({
+        ...(a.id ? { id: a.id } : {}),
+        nama: a.nama.trim(),
+      })),
     };
 
     setSaving(true);
@@ -501,6 +520,7 @@ export function PelangganPage() {
               alamat: data.alamat ?? null,
               limitPiutang: data.limitPiutang,
               catatan: data.catatan ?? null,
+              anggota: data.anggota,
             });
           }}
         />
@@ -562,6 +582,13 @@ export function PelangganPage() {
               disabled={saving}
             />
           </Field>
+
+          <AnggotaFields
+            idPrefix="edit"
+            value={form.anggota}
+            onChange={(anggota) => setForm({ ...form, anggota })}
+            disabled={saving}
+          />
 
           {formError && <FormError>{formError}</FormError>}
 

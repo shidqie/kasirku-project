@@ -11,11 +11,14 @@ import {
   CATATAN_MAX,
   LIMIT_MAX_DIGITS,
   NAMA_MAX,
+  cekAnggota,
   formatTeleponInput,
   toTeleponDigits,
   pelangganFormSchema,
+  type AnggotaDraft,
   type PelangganFormField,
 } from "@/features/pelanggan/schemas";
+import { AnggotaFields } from "@/features/pelanggan/components/AnggotaFields";
 
 export interface AddPelangganPayload {
   nama: string;
@@ -23,6 +26,7 @@ export interface AddPelangganPayload {
   alamat?: string;
   limitPiutang: number;
   catatan?: string;
+  anggota?: AnggotaDraft[];
 }
 
 interface AddPelangganFormProps {
@@ -98,6 +102,7 @@ export function AddPelangganForm({
   const [alamat, setAlamat] = useState("");
   const [limitDigits, setLimitDigits] = useState("");
   const [catatan, setCatatan] = useState("");
+  const [anggota, setAnggota] = useState<AnggotaDraft[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -110,6 +115,7 @@ export function AddPelangganForm({
     setAlamat("");
     setLimitDigits("");
     setCatatan("");
+    setAnggota([]);
     setErrors({});
     setFormError("");
     setSaving(false);
@@ -131,6 +137,13 @@ export function AddPelangganForm({
     if (saving) return;
 
     setFormError("");
+
+    const anggotaErrors = cekAnggota(anggota);
+    if (Object.keys(anggotaErrors).length > 0) {
+      const pertama = Number(Object.keys(anggotaErrors)[0]);
+      document.getElementById(`${FIELD_IDS.nama}-anggota-${pertama}`)?.focus();
+      return;
+    }
 
     const result = pelangganFormSchema.safeParse({
       nama,
@@ -161,6 +174,7 @@ export function AddPelangganForm({
         alamat: data.alamat || undefined,
         limitPiutang: data.limitPiutang,
         catatan: data.catatan || undefined,
+        anggota: anggota.map((a) => ({ nama: a.nama.trim() })),
       };
 
       if (onCreate) {
@@ -294,6 +308,14 @@ export function AddPelangganForm({
             className={TEXTAREA_CLASS}
           />
         </Field>
+
+        <AnggotaFields
+          idPrefix={FIELD_IDS.nama}
+          value={anggota}
+          onChange={setAnggota}
+          disabled={saving}
+          variant={INPUT_VARIANT}
+        />
 
         {formError ? (
           <p role="alert" className="text-xs text-danger">

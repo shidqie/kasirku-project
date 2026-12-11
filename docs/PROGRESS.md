@@ -16,7 +16,10 @@ Terakhir diperbarui: 11 Des 2026
   - File: `backend/prisma/schema.prisma`, migration `20261211034051_add_pelanggan_anggota`, `backend/src/modules/pelanggan/pelanggan.routes.ts`, `docs/api/openapi.yaml`.
   - Perilaku: create/update menerima `anggota: { id?, nama }[]`; anggota tanpa `id` ditambah, yang tidak dikirim dihapus; nama duplikat ditolak; perubahan dicatat ke audit.
   - Verifikasi: backend `tsc` + 30 test lolos, migration diterapkan ke DB dev.
-- [ ] P3. Anggota (form): bagian "Nama Anggota" dinamis di Tambah/Edit Pelanggan.
+- [x] P3. Anggota (form): bagian "Nama Anggota" dinamis di Tambah/Edit Pelanggan.
+  - File baru: `frontend/src/features/pelanggan/components/AnggotaFields.tsx`.
+  - File diubah: `schemas.ts` (`cekAnggota`, `AnggotaDraft`), `AddPelangganForm.tsx`, `PelangganPage.tsx`, `types.ts`, `api.ts`, `backend/.../pelanggan.routes.ts` (list ikut mengembalikan `anggota`).
+  - Perilaku: tambah/hapus baris, nama kosong/duplikat ditolak + fokus ke baris pertama yang salah; edit mengirim daftar anggota utuh sehingga backend menyinkronkan.
 - [ ] P4. Halaman Detail Profil Pelanggan `/pelanggan/:id`.
 - [ ] P5. Test + audit istilah pelanggan.
 

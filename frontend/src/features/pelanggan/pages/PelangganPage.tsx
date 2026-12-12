@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FormEvent, RefObject } from "react";
+import type { FormEvent, MouseEvent, RefObject } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { CalendarDays, ShoppingBag, Wallet } from "lucide-react";
 import { pelangganApi } from "@/features/pelanggan/api";
 import type { PelangganRow } from "@/features/pelanggan/types";
@@ -13,6 +14,7 @@ import { Field } from "@/components/ui/Field";
 import { FormError } from "@/components/ui/FormError";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { SliderDrawer } from "@/components/ui/SliderDrawer";
 import { Textarea } from "@/components/ui/Textarea";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
@@ -216,11 +218,16 @@ const Dash = () => <span className="text-app-muted/50">–</span>;
 // Tombol AppButtons menyusut jadi ikon di mobile, jadi cukup sejajar di kanan.
 const formActions = "flex items-center justify-end gap-2 pt-2";
 
+// Form edit ada di dalam drawer, tombol simpan di footer drawer (di luar <form>),
+// jadi tombol dihubungkan ke form lewat atribut `form`.
+const EDIT_FORM_ID = "edit-pelanggan-form";
+
 const getPelangganId = (p: PelangganRow) => p.id;
 
 export function PelangganPage() {
   const pageRef = useRef<HTMLDivElement>(null);
   usePageScrollLockOnMobile(pageRef);
+  const navigate = useNavigate();
 
   const [items, setItems] = useState<PelangganRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -233,7 +240,7 @@ export function PelangganPage() {
   // Drawer tambah pelanggan (AddPelangganForm)
   const [adding, setAdding] = useState(false);
 
-  // null = form edit tertutup, objek = sedang edit
+  // null = drawer edit tertutup, objek = sedang edit
   const [editing, setEditing] = useState<PelangganRow | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [formError, setFormError] = useState<string | null>(null);
@@ -279,6 +286,18 @@ export function PelangganPage() {
       );
     });
   }, [items, query, filterValues]);
+
+  // Klik baris tabel membuka profil pelanggan
+  function openProfile(e: MouseEvent<HTMLDivElement>) {
+    const target = e.target as HTMLElement;
+    // Klik tombol Aksi, link, atau input tidak ikut memicu pindah halaman
+    if (target.closest("a, button, input, [role='menu']")) return;
+    const id = target
+      .closest("tr")
+      ?.querySelector("[data-pelanggan-id]")
+      ?.getAttribute("data-pelanggan-id");
+    if (id) navigate(`/pelanggan/${id}`);
+  }
 
   function openCreate() {
     setAdding(true);
@@ -380,7 +399,15 @@ export function PelangganPage() {
       id: "nama",
       header: "Nama pelanggan",
       className: "min-w-[120px] text-sm font-medium",
-      cell: (p) => <div className="min-w-0 break-words">{p.nama}</div>,
+      cell: (p) => (
+        <Link
+          to={`/pelanggan/${p.id}`}
+          data-pelanggan-id={p.id}
+          className="block min-w-0 break-words"
+        >
+          {p.nama}
+        </Link>
+      ),
     },
     {
       id: "telepon",
@@ -458,6 +485,14 @@ export function PelangganPage() {
 
   const isEmpty = !loading && !error && items.length === 0;
 
+  const editFooter = (
+    <div className="flex items-center justify-end gap-2">
+      <CancelButton onClick={closeForm} disabled={saving} />
+      {/* Di luar <form>: dihubungkan lewat atribut form, status lewat loading */}
+      <SaveButton type="submit" form={EDIT_FORM_ID} loading={saving} />
+    </div>
+  );
+
   return (
     <>
       {/* Semua ukuran layar: halaman setinggi layar, body tidak scroll. Judul, toolbar, dan
@@ -479,7 +514,7 @@ export function PelangganPage() {
           </Tooltip>
         </header>
 
-        <div className="min-h-0 min-w-0 flex-1">
+        <div className="min-h-0 min-w-0 flex-1 [&_tbody_tr]:cursor-pointer" onClick={openProfile}>
           <DataTable
             columns={columns}
             scrollInside
@@ -509,24 +544,36 @@ export function PelangganPage() {
 
       {/* Tambah pelanggan: toast dan penutupan drawer ditangani AddPelangganForm.
           onCreate mengembalikan promise supaya error dari backend bisa ditangkap form. */}
-        <AddPelangganForm
-          open={adding}
-          onClose={() => setAdding(false)}
-          onSuccess={() => load(true)}
-          onCreate={async (data) => {
-            await pelangganApi.create({
-              nama: data.nama,
-              telepon: data.telepon || null,
-              alamat: data.alamat ?? null,
-              limitPiutang: data.limitPiutang,
-              catatan: data.catatan ?? null,
-              anggota: data.anggota,
-            });
-          }}
-        />
+      <AddPelangganForm
+        open={adding}
+        onClose={() => setAdding(false)}
+        onSuccess={() => load(true)}
+        onCreate={async (data) => {
+          await pelangganApi.create({
+            nama: data.nama,
+            telepon: data.telepon || null,
+            alamat: data.alamat ?? null,
+            limitPiutang: data.limitPiutang,
+            catatan: data.catatan ?? null,
+            anggota: data.anggota,
+          });
+        }}
+      />
 
-      <Modal open={editing !== null} onClose={closeForm} title="Edit Pelanggan">
-        <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      {/* Edit pelanggan: drawer dari samping, sama seperti tambah pelanggan */}
+      <SliderDrawer
+        open={editing !== null}
+        onClose={closeForm}
+        title="Edit Pelanggan"
+        description={editing ? `Ubah data ${editing.nama}` : undefined}
+        footer={editFooter}
+      >
+        <form
+          id={EDIT_FORM_ID}
+          onSubmit={submit}
+          noValidate
+          className="flex flex-col gap-4 sm:gap-5"
+        >
           <Field label="Nama Pelanggan" htmlFor="edit-nama" required>
             <Input
               id="edit-nama"
@@ -535,13 +582,20 @@ export function PelangganPage() {
               onChange={(e) => setForm({ ...form, nama: e.target.value })}
               placeholder="Nama pelanggan"
               autoComplete="off"
-              autoFocus
               disabled={saving}
             />
           </Field>
 
+          {/* Anggota langsung setelah nama pelanggan */}
+          <AnggotaFields
+            idPrefix="edit"
+            value={form.anggota}
+            onChange={(anggota) => setForm({ ...form, anggota })}
+            disabled={saving}
+          />
+
           {/* 1 kolom di mobile, 2 kolom mulai sm */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 [&>*]:min-w-0">
             <Field label="No. HP / WhatsApp" htmlFor="edit-telepon">
               <Input
                 id="edit-telepon"
@@ -583,23 +637,11 @@ export function PelangganPage() {
             />
           </Field>
 
-          <AnggotaFields
-            idPrefix="edit"
-            value={form.anggota}
-            onChange={(anggota) => setForm({ ...form, anggota })}
-            disabled={saving}
-          />
-
           {formError && <FormError>{formError}</FormError>}
-
-          <div className={formActions}>
-            <CancelButton onClick={closeForm} disabled={saving} />
-            {/* Tanpa onClick: submit ditangani onSubmit form, status lewat loading */}
-            <SaveButton type="submit" loading={saving} />
-          </div>
         </form>
-      </Modal>
+      </SliderDrawer>
 
+      {/* Konfirmasi hapus tetap modal kecil di tengah */}
       <Modal
         open={deleting !== null}
         onClose={() => !deletingBusy && setDeleting(null)}

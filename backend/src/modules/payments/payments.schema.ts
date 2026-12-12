@@ -18,6 +18,23 @@ export const rejectPaymentSchema = z.object({
     .max(300),
 });
 
+export const tautkanPaymentSchema = z.object({
+  transaksiId: z.string().min(1, "ID transaksi wajib diisi"),
+});
+
+/** Payload hasil QRIS dari provider (webhook / polling). */
+export const settleQrisSchema = z.object({
+  referensiProvider: z.string().min(1),
+  paymentReference: z.string().optional(),
+  nominal: z.number().int().nonnegative(),
+  status: z.enum(["PAID", "EXPIRED", "FAILED"]),
+  nomorReferensi: z.string().optional(),
+  issuer: z.string().optional(),
+  namaPembayar: z.string().optional(),
+  dibayarPada: z.string().datetime().optional(),
+  payloadMentah: z.unknown().optional(),
+});
+
 export const historyQuerySchema = z.object({
   status: z
     .enum([

@@ -8,4 +8,4 @@ export const usePerubahanHarga = () =>
   useApi<PriceChange[]>("/dashboard/price-changes");
 
 export const useRiwayatTransaksi = () =>
-  useApi<TransactionItem[]>("/transactions?limit=5");
+  useApi<TransactionItem[]>("/transaksi?status=BERHASIL&limit=5");

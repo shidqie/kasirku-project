@@ -4,6 +4,7 @@ export interface PiutangSummaryItem {
   pelangganId: string;
   nama: string;
   telepon?: string | null;
+  alamat?: string | null;
   limitPiutang: number;
   totalPiutang: number;
   totalTerbayar: number;
@@ -39,7 +40,28 @@ export interface PiutangBon {
   status: StatusPiutang;
   catatan?: string | null;
   createdAt: string;
+  /** Nama kasir yang mencatat bon (baru, opsional sampai backend mengirimnya). */
+  kasir?: string | null;
+  /** Nama orang yang mengambil barang (baru, opsional sampai backend mengirimnya). */
+  diambilOleh?: string | null;
   items: PiutangItemDetail[];
+}
+
+export interface PiutangPembayaran {
+  bonId: string;
+  kodeBon: string;
+  nomorPembayaran: string;
+  jumlah: number;
+  metode: string;
+  tanggal: string | null;
+  diterimaOleh: string | null;
+  catatan?: string | null;
+  /** Uang yang diserahkan pelanggan (baru, opsional). */
+  uangDiterima?: number | null;
+  /** Kembalian untuk pelanggan (baru, opsional). */
+  kembalian?: number | null;
+  /** URL foto bukti bayar, dipakai untuk metode QRIS (baru, opsional). */
+  buktiUrl?: string | null;
 }
 
 export interface PiutangDetailResponse {
@@ -52,4 +74,5 @@ export interface PiutangDetailResponse {
   };
   totalSisa: number;
   bon: PiutangBon[];
+  pembayaranPiutang: PiutangPembayaran[];
 }

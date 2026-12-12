@@ -1,5 +1,4 @@
-export type MetodeBayar = "TUNAI" | "QRIS" | "KASBON" | "TRANSFER";
-
+export type MetodeBayar = "TUNAI" | "QRIS" ;
 export interface DashboardSummary {
   namaPengguna: string;
   totalHariIni: number;

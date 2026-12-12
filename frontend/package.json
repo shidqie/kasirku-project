@@ -9,13 +9,17 @@
     "preview": "vite preview --port 4173"
   },
   "dependencies": {
+    "@faker-js/faker": "^10.6.0",
     "@neon/realtime": "^0.2.2",
     "@neon/realtime-react": "^0.2.0",
     "clsx": "^2.1.1",
     "dexie": "^4.0.11",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "jsqr": "^1.4.0",
     "lucide-react": "^0.483.0",
     "qrcode": "^1.5.4",
+    "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.4.0",

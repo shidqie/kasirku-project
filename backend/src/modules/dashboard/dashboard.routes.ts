@@ -1,18 +1,29 @@
 import { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { prisma } from "../../shared/db.js";
 import { authenticate } from "../../middleware/authenticate.js";
+import { rentangHariIni } from "../../shared/tanggal.js";
 
+/**
+ * Ringkasan dashboard.
+ *
+ * Filter "hari ini" memakai batas hari WIB (UTC+7) yang eksplisit, bukan
+ * `setHours(0,0,0,0)` yang bergantung pada timezone proses server. Kalau
+ * server berjalan di UTC, transaksi pukul 00:00–06:59 WIB akan terlewat.
+ */
 export async function dashboardRoutes(app: FastifyInstance) {
   app.addHook("preHandler", authenticate);
 
-  app.get("/summary", async (_request, reply) => {
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
+  app.get("/summary", async (request, reply) => {
+    const { start, end } = rentangHariIni();
 
     const [trxHariIni, piutangAktif, produkStokRendah, waitingVerificationQris] =
       await Promise.all([
         prisma.transaksi.findMany({
-          where: { createdAt: { gte: startOfDay }, paymentStatus: "PAID" },
+          where: {
+            createdAt: { gte: start, lte: end },
+            paymentStatus: "PAID",
+          },
           select: { total: true, metodeBayar: true },
         }),
         prisma.piutang.aggregate({
@@ -28,18 +39,67 @@ export async function dashboardRoutes(app: FastifyInstance) {
         }),
       ]);
 
-    const omzetHariIni = trxHariIni.reduce((acc, t) => acc + t.total, 0);
+    const totalHariIni = trxHariIni.reduce((acc, t) => acc + t.total, 0);
+    const tunai = trxHariIni
+      .filter((t) => t.metodeBayar === "TUNAI")
+      .reduce((acc, t) => acc + t.total, 0);
+    const qris = trxHariIni
+      .filter((t) => t.metodeBayar === "QRIS")
+      .reduce((acc, t) => acc + t.total, 0);
+
+    // Log sementara untuk memastikan rentang & hasil query sesuai harapan.
+    request.log.info(
+      {
+        dari: start.toISOString(),
+        sampai: end.toISOString(),
+        jumlah: trxHariIni.length,
+        totalHariIni,
+        tunai,
+        qris,
+      },
+      "[dashboard] ringkasan hari ini"
+    );
 
     return reply.send({
       ok: true,
       data: {
-        omzetHariIni,
+        // Kontrak yang dipakai frontend.
+        namaPengguna: request.user.nama,
+        totalHariIni,
+        tunai,
+        qris,
+        jumlahTransaksi: trxHariIni.length,
+        // Field lama tetap dikirim agar konsumen lain tidak rusak.
+        omzetHariIni: totalHariIni,
         jumlahTransaksiHariIni: trxHariIni.length,
         totalPiutangAktif: piutangAktif._sum.sisa ?? 0,
         jumlahBonAktif: piutangAktif._count.id,
         produkStokRendah,
         waitingVerificationQris,
       },
+    });
+  });
+
+  app.get("/price-changes", async (request, reply) => {
+    const { limit } = z
+      .object({
+        limit: z.coerce.number().int().min(1).max(50).default(10),
+      })
+      .parse(request.query);
+
+    const riwayat = await prisma.riwayatHarga.findMany({
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    });
+
+    return reply.send({
+      ok: true,
+      data: riwayat.map((r) => ({
+        id: r.id,
+        nama: r.namaProduk,
+        hargaBaru: r.hargaJualBaru,
+        hargaLama: r.hargaJualLama,
+      })),
     });
   });
 }

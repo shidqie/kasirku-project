@@ -34,7 +34,7 @@ export async function createKasbonController(
   reply: FastifyReply
 ) {
   const input = createKasbonSchema.parse(request.body);
-  const data = await createKasbon(input);
+  const data = await createKasbon(input, request.user.id);
   return reply.status(201).send({ ok: true, data });
 }
 
@@ -43,7 +43,7 @@ export async function payPiutangController(
   reply: FastifyReply
 ) {
   const input = payPiutangSchema.parse(request.body);
-  const data = await payPiutang(request.params.pelangganId, input);
+  const data = await payPiutang(request.params.pelangganId, input, request.user.id);
   return reply.send({ ok: true, data });
 }
 

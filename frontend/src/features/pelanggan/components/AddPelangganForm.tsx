@@ -217,6 +217,14 @@ export function AddPelangganForm({
             aria-describedby={describedBy("nama")}
           />
         </Field>
+         
+         <AnggotaFields
+          idPrefix={FIELD_IDS.nama}
+          value={anggota}
+          onChange={setAnggota}
+          disabled={saving}
+          variant={INPUT_VARIANT}
+        />
 
         <Field
           label="No. HP / WhatsApp"
@@ -309,13 +317,6 @@ export function AddPelangganForm({
           />
         </Field>
 
-        <AnggotaFields
-          idPrefix={FIELD_IDS.nama}
-          value={anggota}
-          onChange={setAnggota}
-          disabled={saving}
-          variant={INPUT_VARIANT}
-        />
 
         {formError ? (
           <p role="alert" className="text-xs text-danger">

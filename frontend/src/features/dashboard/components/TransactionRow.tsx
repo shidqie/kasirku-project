@@ -1,17 +1,10 @@
-import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { ListRow } from "@/components/ui/ListRow";
-import type { MetodeBayar, TransactionItem } from "../types";
-import { rupiah } from "./RevenueSummary";
+import { MetodeBayarBadge } from "@/components/shared/MetodeBayarBadge";
+import { formatRupiah } from "@/lib/format";
+import type { TransactionItem } from "../types";
 
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-
-const METODE_TONE: Record<MetodeBayar, BadgeTone> = {
-  TUNAI: "success",
-  QRIS: "info",
-  KASBON: "warning",
-  TRANSFER: "default",
-};
 
 function formatWaktu(iso: string) {
   const d = new Date(iso);
@@ -27,10 +20,10 @@ export function TransactionRow({ trx }: { trx: TransactionItem }) {
       title={trx.kode}
       description={<span>{formatWaktu(trx.createdAt)}</span>}
       leading={
-        <Badge tone={METODE_TONE[trx.metodeBayar]}>{trx.metodeBayar}</Badge>
+        <MetodeBayarBadge metode={trx.metodeBayar} />
       }
       trailing={
-        <p className="text-base font-bold text-app-text">{rupiah(trx.total)}</p>
+        <p className="text-base font-bold text-app-text">{formatRupiah(trx.total)}</p>
       }
     />
   );

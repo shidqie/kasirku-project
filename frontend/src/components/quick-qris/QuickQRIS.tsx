@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ImagePlus, Maximize2, Trash2, X } from "lucide-react";
 import QRCode from "qrcode";
 import { Drawer } from "@/components/ui/Drawer";
+import { formatAngka } from "@/lib/format";
 import { buildDynamicQris, decodeQrisFromImage } from "@/lib/qris";
 
 interface QrMatrix {
@@ -24,6 +25,8 @@ interface QuickQRISProps {
   merchantName?: string;
   /** URL gambar QRIS statis toko (dari Pengaturan). Dipakai sebagai dasar QRIS dinamis. */
   staticQrisUrl?: string;
+  /** Kalau true dan initialNominal > 0, langsung tampil QRIS tanpa melewati keypad. */
+  langsungTampil?: boolean;
 }
 
 const MAX_NOMINAL = 999_999_999;
@@ -43,7 +46,6 @@ const BTN_OUTLINE =
   "touch-manipulation rounded-xl border border-app-border text-sm font-medium text-app-text outline-none transition-colors " +
   "hover:bg-app-border/20 active:bg-app-border/40 focus-visible:ring-2 focus-visible:ring-app-primary";
 
-const fmt = (n: number) => new Intl.NumberFormat("id-ID").format(n);
 const formatTime = (s: number) =>
   `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
@@ -64,10 +66,13 @@ export function QuickQRIS({
   initialNominal = 0,
   merchantName,
   staticQrisUrl,
+  langsungTampil = false,
 }: QuickQRISProps) {
   const merchant = merchantName?.trim();
   const [digits, setDigits] = useState(initialNominal ? String(initialNominal) : "");
-  const [step, setStep] = useState<"nominal" | "qris">("nominal");
+  const [step, setStep] = useState<"nominal" | "qris">(
+    langsungTampil && initialNominal > 0 ? "qris" : "nominal"
+  );
   const [seconds, setSeconds] = useState(EXPIRY_SECONDS);
   const [proof, setProof] = useState<Proof | null>(null);
   const [zoom, setZoom] = useState(false);
@@ -87,10 +92,10 @@ export function QuickQRIS({
   useEffect(() => {
     if (!open) return;
     setDigits(initialNominal ? String(initialNominal) : "");
-    setStep("nominal");
+    setStep(langsungTampil && initialNominal > 0 ? "qris" : "nominal");
     setZoom(false);
     setProofAndRef(null);
-  }, [open, initialNominal, setProofAndRef]);
+  }, [open, initialNominal, langsungTampil, setProofAndRef]);
 
   // Bangun QRIS dinamis: baca QRIS statis toko -> sisipkan nominal & nama merchant -> hitung ulang CRC
   useEffect(() => {
@@ -225,7 +230,7 @@ export function QuickQRIS({
                 }`}
               >
                 <span className="mr-1.5 text-lg font-normal text-app-muted">Rp</span>
-                {fmt(nominal)}
+                {formatAngka(nominal)}
               </p>
               {nominal > 0 && (
                 <button
@@ -283,7 +288,7 @@ export function QuickQRIS({
             <p className="text-center text-sm text-app-muted">Nominal yang harus dibayarkan</p>
             <p className="text-center text-4xl font-semibold tabular-nums text-app-text">
               <span className="mr-1.5 text-lg font-normal text-app-muted">Rp</span>
-              {fmt(nominal)}
+              {formatAngka(nominal)}
             </p>
           </div>
 
@@ -396,7 +401,7 @@ export function QuickQRIS({
               <p className="text-sm text-app-muted">Nominal yang harus dibayarkan</p>
               <p className="text-4xl font-semibold tabular-nums text-app-text">
                 <span className="mr-1.5 text-lg font-normal text-app-muted">Rp</span>
-                {fmt(nominal)}
+                {formatAngka(nominal)}
               </p>
             </div>
 

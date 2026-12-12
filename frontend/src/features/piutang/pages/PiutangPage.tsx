@@ -1,184 +1,344 @@
-import { useMemo, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { useNavigate } from "react-router-dom";
-import { FileDown, UserPlus } from "lucide-react";
-import { useDebounce } from "@/hooks/useDebounce";
-import { useToast } from "@/hooks/useToast";
+import { FileDown, ReceiptText, ShieldAlert, UserPlus, Wallet } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { SummaryPage } from "@/components/ui/CardStats";
-import { Empty } from "@/components/ui/Empty";
-import { Input } from "@/components/ui/Input";
-import { ListRow } from "@/components/ui/ListRow";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { useToast } from "@/hooks/useToast";
+import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
+import { AddButton } from "@/components/ui/AppButtons";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
+import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
+import type { PiutangSummaryItem } from "../types";
+import { Stat, StatGroup } from "@/components/ui/Stat";
+import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
+import { PiutangRowMenu } from "../components/PiutangRowMenu";
+import { AddKasbonForm } from "../components/AddKasbonForm";
+import { PayItemModal } from "../components/PayItemModal";
 import { usePiutang } from "../hooks/usePiutang";
 import { usePayKasbon } from "../hooks/usePayKasbon";
-import { PiutangRowMenu } from "../components/PiutangRowMenu";
-import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
-import { AddKasbonForm } from "../components/AddKasbonForm";
+
+/* ---------------------------------------------------------------------------
+ * Definisi filter
+ * Opsi "Semua" sudah disediakan otomatis oleh DataTableToolbar.
+ * ------------------------------------------------------------------------- */
+
+const FILTERS: FilterConfig[] = [
+  {
+    key: "status",
+    label: "Status piutang",
+    icon: <Wallet />,
+    options: [
+      { value: "berhutang", label: "Masih ada sisa" },
+      { value: "lunas", label: "Lunas" },
+    ],
+  },
+  {
+    key: "bon",
+    label: "Bon aktif",
+    icon: <ReceiptText />,
+    options: [
+      { value: "aktif", label: "Punya bon aktif" },
+      { value: "tidak-ada", label: "Tanpa bon aktif" },
+    ],
+  },
+  {
+    key: "limit",
+    label: "Limit piutang",
+    icon: <ShieldAlert />,
+    options: [
+      { value: "dalam", label: "Dalam limit" },
+      { value: "lewat", label: "Melebihi limit" },
+    ],
+  },
+];
+
+const Dash = () => <span className="text-app-muted/50">–</span>;
+
+const getPiutangId = (p: PiutangSummaryItem) => p.pelangganId;
+
+/** Aturan "melebihi limit" untuk filter Limit piutang. */
+const isLewatLimit = (p: PiutangSummaryItem) =>
+  p.limitPiutang > 0 && p.totalSisa > p.limitPiutang;
+
+/* ---------------------------------------------------------------------------
+ * Live search
+ * - Tidak peka huruf besar/kecil dan aksen.
+ * - Beberapa kata: semua kata harus cocok (di nama atau alamat), urutan bebas.
+ *   Contoh: "budi jakarta" menemukan Budi yang beralamat di Jakarta.
+ * - Nomor HP dinormalisasi: "0812", "+62812", dan "62812" dianggap sama.
+ * ------------------------------------------------------------------------- */
+
+const normalizeText = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+
+/** Hanya angka, awalan 62 diubah jadi 0 (+62812… -> 0812…). */
+const normalizePhone = (s: string) => {
+  const digits = s.replace(/\D/g, "");
+  return digits.startsWith("62") ? `0${digits.slice(2)}` : digits;
+};
+
+/** Siapkan sekali per query (bukan per baris) supaya pencarian tetap ringan. */
+function buildMatcher(rawQuery: string): ((p: PiutangSummaryItem) => boolean) | null {
+  const tokens = normalizeText(rawQuery).split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return null;
+
+  const phoneTokens = tokens.map((t) => {
+    const d = normalizePhone(t);
+    // Hanya dianggap pencarian nomor kalau token benar-benar angka (boleh diawali +)
+    return /^\+?[\d\s-]+$/.test(t) && d.length >= 2 ? d : null;
+  });
+
+  return (p) => {
+    const text = normalizeText(`${p.nama} ${p.alamat ?? ""}`);
+    const phone = normalizePhone(p.telepon ?? "");
+    return tokens.every(
+      (t, i) =>
+        text.includes(t) || (phoneTokens[i] !== null && phone.includes(phoneTokens[i]!))
+    );
+  };
+}
 
 export function PiutangPage() {
-  const [search, setSearch] = useState("");
-  const [openAdd, setOpenAdd] = useState(false);
-  const debounced = useDebounce(search, 250);
   const navigate = useNavigate();
   const toast = useToast();
 
-  const { data, loading, reload } = usePiutang(debounced);
-  const { pay } = usePayKasbon(reload);
+  const pageRef = useRef<HTMLDivElement>(null);
+  usePageScrollLockOnMobile(pageRef);
 
-  // Asumsi: ringkasan.jumlahPelanggan = total semua pelanggan,
-  // sedangkan items = pelanggan yang punya riwayat piutang.
+  // Pencarian + filter (dikelola DataTableToolbar), sama dengan Pelanggan
+  const [query, setQuery] = useState("");
+  const [filterValues, setFilterValues] = useState<FilterValues>({});
+
+  // Kolom input selalu langsung mengikuti ketikan; penyaringan tabel boleh
+  // tertinggal sebentar supaya mengetik tetap mulus saat datanya banyak.
+  const deferredQuery = useDeferredValue(query);
+
+  const [openAdd, setOpenAdd] = useState(false);
+  // Pelanggan yang sedang membayar; null = modal tertutup
+  const [payTarget, setPayTarget] = useState<PiutangSummaryItem | null>(null);
+
+  // Pola muat sama dengan Pelanggan: load() biasa, load(true) diam-diam setelah aksi
+  const { data, loading, error, reload } = usePiutang("");
+  const silentReload = useCallback(() => reload(true), [reload]);
+  const { pay, loading: paying } = usePayKasbon(silentReload);
+
+  const items = useMemo(() => data?.items ?? [], [data]);
+
+  // Pelanggan berhutang = sisa piutang lebih dari 0
   const pelangganBerhutang = useMemo(
-    () => data?.items.filter((r) => r.totalSisa > 0).length ?? 0,
-    [data],
+    () => items.filter((r) => r.totalSisa > 0).length,
+    [items]
   );
 
-  const totalPelanggan = data?.ringkasan.jumlahPelanggan ?? 0;
-  const totalSisa = data?.ringkasan.totalSisa ?? 0;
+  const matcher = useMemo(() => buildMatcher(deferredQuery), [deferredQuery]);
+
+  const filtered = useMemo(() => {
+    return items.filter((p) => {
+      if (matcher && !matcher(p)) return false;
+
+      if (filterValues.status === "berhutang" && p.totalSisa <= 0) return false;
+      if (filterValues.status === "lunas" && p.totalSisa > 0) return false;
+
+      if (filterValues.bon === "aktif" && p.jumlahBonAktif <= 0) return false;
+      if (filterValues.bon === "tidak-ada" && p.jumlahBonAktif > 0) return false;
+
+      const lewatLimit = isLewatLimit(p);
+      if (filterValues.limit === "lewat" && !lewatLimit) return false;
+      if (filterValues.limit === "dalam" && lewatLimit) return false;
+
+      return true;
+    });
+  }, [items, matcher, filterValues]);
+
+  // Klik di mana saja pada baris membuka detail. Klik pada tombol/menu diabaikan.
+  const handleRowClick = (e: MouseEvent<HTMLDivElement>) => {
+    const target = e.target as Element;
+    if (target.closest("button, a, input, label, [role='menu'], [role='menuitem']")) return;
+
+    const id = target
+      .closest("tbody tr")
+      ?.querySelector<HTMLElement>("[data-pelanggan-id]")?.dataset.pelangganId;
+    if (id) navigate(`/piutang/${id}`);
+  };
 
   // Aksi menu header. Handler masih placeholder, halaman/form-nya menyusul.
   const headerMenuItems = [
     {
       label: "Tambah Pelanggan",
       icon: <UserPlus className="h-4 w-4" />,
-      onClick: () => {
-        // TODO: buka form tambah pelanggan.
-        toast.info("Form tambah pelanggan segera hadir.");
-      },
+      onClick: () => toast.info("Form tambah pelanggan segera hadir."),
     },
     {
       label: "Unduh PDF",
       icon: <FileDown className="h-4 w-4" />,
-      onClick: () => {
-        // TODO: panggil endpoint ekspor PDF piutang (backend: piutang.export.ts).
-        toast.info("Unduh PDF segera hadir.");
-      },
+      onClick: () => toast.info("Unduh PDF segera hadir."),
     },
   ];
 
-  return (
-    <div className="space-y-5">
-      {/* Header */}
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="min-w-0 text-2xl font-bold leading-tight tracking-tight">
-          Piutang &amp; Kasbon
-        </h1>
-        <div className="flex shrink-0 items-center gap-2">
-          <PiutangHeaderMenu items={headerMenuItems} />
-          <Button onClick={() => setOpenAdd(true)}>
-            Tambah kasbon
-          </Button>
-        </div>
-      </header>
-
-      {/* Ringkasan */}
-      <SummaryPage
-        items={[
-          {
-            id: "total-pelanggan",
-            label: "Total pelanggan",
-            value: totalPelanggan,
-            unit: "orang",
-          },
-          {
-            id: "total-saldo-piutang",
-            label: "Total saldo piutang",
-            value: formatRupiah(totalSisa),
-            tone: "danger",
-          },
-          {
-            id: "pelanggan-berutang",
-            label: "Pelanggan berutang",
-            value: pelangganBerhutang,
-            unit: `dari ${totalPelanggan} orang`,
-            tone: "warning",
-          },
-        ]}
-      />
-
-      {/* Pencarian */}
-      <div className="w-full sm:max-w-sm">
-        <Input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari nama atau telepon pelanggan..."
-          aria-label="Cari pelanggan"
-          leadingIcon={
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-          }
+  // Kolom: Nama, No. HP / WA, Sisa piutang, Limit, Aksi
+  //  < sm  : Nama (+ No. HP bertumpuk), Sisa piutang, Aksi
+  //  sm    : + No. HP
+  //  md    : + Limit
+  const columns: DataTableColumn<PiutangSummaryItem>[] = [
+    {
+      id: "nama",
+      header: "Nama pelanggan",
+      headerClassName: "whitespace-nowrap",
+      className: "min-w-[8rem] text-sm font-medium [overflow-wrap:anywhere]",
+      cell: (p) => (
+        <button
+          type="button"
+          data-pelanggan-id={p.pelangganId}
+          onClick={() => navigate(`/piutang/${p.pelangganId}`)}
+          className="min-w-0 text-left [overflow-wrap:anywhere] hover:underline"
+        >
+          {p.nama}
+        </button>
+      ),
+    },
+    {
+      id: "telepon",
+      header: "No. HP / WA",
+      width: "10rem",
+      hideBelow: "sm",
+      nowrap: true,
+      headerClassName: "whitespace-nowrap",
+      className: "text-sm text-app-muted",
+      cell: (p) => p.telepon || <Dash />,
+      mobileCell: (p) =>
+        p.telepon ? <span className="whitespace-nowrap">{p.telepon}</span> : null,
+    },
+    {
+      id: "sisa",
+      header: "Sisa piutang",
+      align: "right",
+      nowrap: true,
+      headerClassName: "w-28 whitespace-nowrap lg:w-36",
+      className: "whitespace-nowrap text-xs font-medium tabular-nums sm:text-sm",
+      cell: (p) => (
+        <span className={p.totalSisa > 0 ? "text-danger" : "text-app-muted"}>
+          {formatRupiah(p.totalSisa)}
+        </span>
+      ),
+    },
+    {
+      id: "limit",
+      header: "Limit",
+      width: "9rem",
+      hideBelow: "md",
+      align: "right",
+      nowrap: true,
+      headerClassName: "whitespace-nowrap",
+      className: "text-sm tabular-nums text-app-muted",
+      cell: (p) => formatRupiah(p.limitPiutang),
+      mobileCell: () => null,
+    },
+    {
+      id: "aksi",
+      header: "Aksi",
+      align: "center",
+      headerClassName: "w-12 sm:w-24",
+      cell: (p) => (
+        <PiutangRowMenu
+          onViewDetail={() => navigate(`/piutang/${p.pelangganId}`)}
+          canPayAll={p.totalSisa > 0}
+          onPayAll={() => setPayTarget(p)}
         />
+      ),
+    },
+  ];
+
+  // Sama dengan Pelanggan: "kosong" hanya kalau tidak sedang error
+  const isEmpty = !loading && !error && items.length === 0;
+
+  return (
+    <>
+      {/* Halaman setinggi layar, body tidak scroll. Judul, toolbar, dan pagination
+          tetap; hanya baris tabel yang scroll (DataTable scrollInside). */}
+      <div
+        ref={pageRef}
+        className="mx-auto flex w-full min-w-0 max-w-7xl flex-col space-y-3 sm:space-y-6 h-[calc(100dvh-var(--page-offset,7rem))] lg:space-y-4"
+      >
+        <header className="flex shrink-0 items-center justify-between gap-3">
+          <h1 className="min-w-0 truncate text-lg font-semibold leading-tight tracking-tight sm:text-xl lg:text-2xl">
+            Piutang &amp; Kasbon
+          </h1>
+          <div className="flex shrink-0 items-center gap-2">
+            <PiutangHeaderMenu items={headerMenuItems} />
+            <Tooltip content="Tambah Kasbon" side="bottom" align="end" hideFrom="md">
+              <AddButton variant="primary" onClick={() => setOpenAdd(true)} className="shrink-0">
+                Tambah kasbon
+              </AddButton>
+            </Tooltip>
+          </div>
+        </header>
+
+        {/* Ringkasan disembunyikan di layar pendek (HP landscape) supaya area tabel
+            dan pagination tidak terjepit, sama seperti Riwayat. */}
+        <div className="shrink-0 [@media(max-height:520px)]:hidden">
+          <StatGroup cols={2}>
+            <Stat label="Total Piutang" value={formatRupiah(data?.ringkasan.totalSisa ?? 0)} />
+            <Stat label="Pelanggan Berhutang" value={pelangganBerhutang.toLocaleString("id-ID")} />
+          </StatGroup>
+        </div>
+
+        <div
+          onClick={handleRowClick}
+          className="min-h-0 min-w-0 flex-1 [&_tbody_tr:has([data-pelanggan-id])]:cursor-pointer"
+        >
+          <DataTable
+            columns={columns}
+            scrollInside
+            data={filtered}
+            getRowId={getPiutangId}
+            loading={loading}
+            error={error}
+            onRetry={() => reload()}
+            search={query}
+            onSearchChange={setQuery}
+            searchPlaceholder="Cari nama, WhatsApp, atau alamat..."
+            filters={FILTERS}
+            filterValues={filterValues}
+            onFilterChange={setFilterValues}
+            noun="piutang"
+            emptyTitle={isEmpty ? "Belum ada data piutang" : "Piutang tidak ditemukan"}
+            emptyDescription={
+              isEmpty
+                ? "Catat kasbon baru atau pilih metode Kasbon saat checkout di Kasir."
+                : query.trim()
+                  ? `Tidak ada hasil untuk "${query.trim()}" dengan filter yang dipilih.`
+                  : "Tidak ada piutang yang cocok dengan filter yang dipilih."
+            }
+          />
+        </div>
       </div>
 
-      {/* Daftar */}
-      {loading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-16" />
-          <Skeleton className="h-16" />
-        </div>
-      ) : !data || data.items.length === 0 ? (
-        <Empty
-          title="Belum ada data piutang"
-          description="Catat kasbon baru atau pilih metode Kasbon saat checkout di Kasir."
-        />
-      ) : (
-        <Card>
-          <div className="px-4">
-            {data.items.map((row) => (
-              <ListRow
-                key={row.pelangganId}
-                className="items-center"
-                title={
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/piutang/${row.pelangganId}`)}
-                    className="text-left hover:underline"
-                  >
-                    {row.nama}
-                  </button>
-                }
-                description={
-                  <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                    <Badge tone="warning">{row.jumlahBonAktif} bon aktif</Badge>
-                    <span className="whitespace-nowrap">
-                      Limit {formatRupiah(row.limitPiutang)}
-                    </span>
-                  </span>
-                }
-                trailing={
-                  <div className="flex items-center gap-3">
-                    <div className="text-right">
-                      <p className="whitespace-nowrap text-sm font-semibold text-danger">
-                        {formatRupiah(row.totalSisa)}
-                      </p>
-                      <p className="whitespace-nowrap text-[11px] text-app-muted">
-                        Terbayar {formatRupiah(row.totalTerbayar)}
-                      </p>
-                    </div>
-                    <PiutangRowMenu
-                      onViewDetail={() => navigate(`/piutang/${row.pelangganId}`)}
-                      onPayAll={() =>
-                        pay(row.pelangganId, { mode: "SEMUA", metode: "TUNAI" })
-                      }
-                    />
-                  </div>
-                }
-              />
-            ))}
-          </div>
-        </Card>
-      )}
+      <AddKasbonForm open={openAdd} onClose={() => setOpenAdd(false)} onSuccess={silentReload} />
 
-      <AddKasbonForm
-        open={openAdd}
-        onClose={() => setOpenAdd(false)}
-        onSuccess={reload}
+      <PayItemModal
+        open={Boolean(payTarget)}
+        onClose={() => setPayTarget(null)}
+        bon={null}
+        semua={payTarget ? { nama: payTarget.nama, total: payTarget.totalSisa } : null}
+        loading={paying}
+        onConfirm={async (_itemIds, metode) => {
+          if (!payTarget) return;
+          const berhasil = await pay(payTarget.pelangganId, { mode: "SEMUA", metode });
+          // Kalau gagal, drawer tetap terbuka supaya bisa dicoba lagi
+          if (berhasil) setPayTarget(null);
+        }}
       />
-    </div>
+    </>
   );
 }

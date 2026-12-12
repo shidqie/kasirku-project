@@ -5,27 +5,42 @@ interface TooltipProps {
   content: string;
   children: ReactNode;
   side?: "top" | "bottom";
+  /** Perataan gelembung. Pakai "end" untuk tombol di tepi kanan layar. */
+  align?: "start" | "center" | "end";
+  /** Sembunyikan tooltip mulai breakpoint ini (saat teks tombol sudah terlihat). */
+  hideFrom?: "sm" | "md" | "lg";
   className?: string;
 }
 
 const sideClasses = {
-  top: "bottom-full left-1/2 mb-2 -translate-x-1/2",
-  bottom: "top-full left-1/2 mt-2 -translate-x-1/2",
+  top: "bottom-full mb-2",
+  bottom: "top-full mt-2",
+};
+
+const alignClasses = {
+  start: "left-0",
+  center: "left-1/2 -translate-x-1/2",
+  end: "right-0",
+};
+
+const hideClasses = {
+  sm: "sm:hidden",
+  md: "md:hidden",
+  lg: "lg:hidden",
 };
 
 export function Tooltip({
   content,
   children,
   side = "top",
+  align = "center",
+  hideFrom,
   className,
 }: TooltipProps) {
   const id = useId();
 
   return (
-    <span
-      className="group relative inline-flex"
-      aria-describedby={id}
-    >
+    <span className="group relative inline-flex" aria-describedby={id}>
       {children}
       <span
         role="tooltip"
@@ -35,6 +50,8 @@ export function Tooltip({
           "group-focus-within:opacity-100 group-hover:opacity-100",
           "motion-reduce:transition-none",
           sideClasses[side],
+          alignClasses[align],
+          hideFrom && hideClasses[hideFrom],
           className
         )}
       >

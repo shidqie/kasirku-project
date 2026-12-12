@@ -45,6 +45,15 @@ export const qrisApi = {
   getWaitingPayments() {
     return apiFetch<QrisPaymentRecord[]>("/payments/qris/waiting");
   },
+  getOrphanPayments() {
+    return apiFetch<QrisPaymentRecord[]>("/payments/qris/orphan");
+  },
+  linkPayment(paymentId: string, transaksiId: string) {
+    return apiFetch<unknown>(`/payments/${paymentId}/tautkan`, {
+      method: "POST",
+      body: JSON.stringify({ transaksiId }),
+    });
+  },
   getPaymentHistory(status = "ALL") {
     return apiFetch<QrisPaymentRecord[]>(
       `/payments/qris/history?status=${encodeURIComponent(status)}`

@@ -11,12 +11,14 @@ import { hargaRoutes } from "./modules/harga/harga.routes.js";
 import { laporanRoutes } from "./modules/laporan/laporan.routes.js";
 import { pelangganRoutes } from "./modules/pelanggan/pelanggan.routes.js";
 import { paymentsRoutes } from "./modules/payments/payments.routes.js";
+import { paymentsWebhookRoutes } from "./modules/payments/payments.webhook.routes.js";
 import { pengaturanRoutes } from "./modules/pengaturan/pengaturan.routes.js";
 import { piutangRoutes } from "./modules/piutang/piutang.routes.js";
 import { produkRoutes } from "./modules/produk/produk.routes.js";
 import { promoRoutes } from "./modules/promo/promo.routes.js";
 import { qrisRoutes } from "./modules/qris/qris.routes.js";
 import { realtimeRoutes } from "./modules/realtime/realtime.routes.js";
+import { realtimeStreamRoutes } from "./modules/realtime/realtime.stream.routes.js";
 import { stokRoutes } from "./modules/stok/stok.routes.js";
 import { storageRoutes } from "./modules/storage/storage.routes.js";
 import { syncRoutes } from "./modules/sync/sync.routes.js";
@@ -59,6 +61,7 @@ export async function buildApp() {
   await app.register(stokRoutes, { prefix: "/api/stok" });
   await app.register(pelangganRoutes, { prefix: "/api/pelanggan" });
   await app.register(paymentsRoutes, { prefix: "/api/payments" });
+  await app.register(paymentsWebhookRoutes, { prefix: "/api/payments" });
   await app.register(pengaturanRoutes, { prefix: "/api/pengaturan" });
   await app.register(piutangRoutes, { prefix: "/api/piutang" });
   await app.register(transaksiRoutes, { prefix: "/api/transaksi" });
@@ -70,6 +73,7 @@ export async function buildApp() {
   await app.register(auditRoutes, { prefix: "/api/audit" });
   await app.register(storageRoutes, { prefix: "/api/storage" });
   await app.register(realtimeRoutes, { prefix: "/api/realtime" });
+  await app.register(realtimeStreamRoutes, { prefix: "/api/realtime" });
 
   return app;
 }

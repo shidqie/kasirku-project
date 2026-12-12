@@ -1,5 +1,6 @@
 import { StatusPiutang } from "@prisma/client";
 import { prisma } from "../../shared/db.js";
+import { teleponVariants } from "../../shared/phone.js";
 
 export const piutangRepository = {
   async findAllSummary(search?: string, status?: StatusPiutang) {
@@ -9,6 +10,8 @@ export const piutangRepository = {
             OR: [
               { nama: { contains: search, mode: "insensitive" } },
               { telepon: { contains: search, mode: "insensitive" } },
+              // 0812… juga menemukan +62812… dan sebaliknya
+              ...teleponVariants(search).map((t) => ({ telepon: { contains: t } })),
             ],
           }
         : undefined,
@@ -30,7 +33,14 @@ export const piutangRepository = {
           orderBy: { createdAt: "desc" },
           include: {
             items: true,
-            pembayaran: { orderBy: { createdAt: "desc" } },
+            // Hanya ambil nama, jangan kirim data user lain (mis. passwordHash).
+            // diambilOleh adalah kolom String biasa, jadi ikut terambil otomatis.
+            dibuatOleh: { select: { nama: true } },
+            transaksi: { select: { user: { select: { nama: true } } } },
+            pembayaran: {
+              orderBy: { dibayarPada: "desc" },
+              include: { diterimaOleh: { select: { nama: true } } },
+            },
           },
         },
       },

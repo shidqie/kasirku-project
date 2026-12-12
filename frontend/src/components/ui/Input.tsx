@@ -1,14 +1,15 @@
-
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
-export type InputSize = "sm" | "md" | "lg";
+export type InputSize = "sm" | "md" | "lg" | "responsive";
 export type InputVariant = "default" | "underline";
 
 const sizeClasses: Record<InputSize, string> = {
   sm: "h-9 text-sm",
   md: "h-10 text-sm",
   lg: "h-11 text-base",
+  // compact di mobile, sedikit lebih besar di desktop
+  responsive: "h-9 text-sm lg:h-10",
 };
 
 export interface InputProps extends ComponentPropsWithRef<"input"> {
@@ -44,16 +45,8 @@ export function Input({
 
         // Variant
         isUnderline
-          ? [
-              "rounded-none border-0 border-b",
-              "border-app-border",
-              "focus:border-app-text",
-            ]
-          : [
-              "rounded-lg border",
-              "border-app-border",
-              "focus:border-app-text",
-            ],
+          ? ["rounded-none border-0 border-b", "border-app-border", "focus:border-app-text"]
+          : ["rounded-lg border", "border-app-border", "focus:border-app-text"],
 
         // Invalid
         invalid && "border-danger focus:border-danger",
@@ -69,20 +62,11 @@ export function Input({
   );
 
   if (!leadingIcon && !trailingIcon) {
-    return (
-      <div className={cn("w-full", sizeClasses[inputSize])}>
-        {control}
-      </div>
-    );
+    return <div className={cn("w-full", sizeClasses[inputSize])}>{control}</div>;
   }
 
   return (
-    <div
-      className={cn(
-        "relative w-full",
-        sizeClasses[inputSize]
-      )}
-    >
+    <div className={cn("relative w-full", sizeClasses[inputSize])}>
       {leadingIcon && (
         <span
           aria-hidden="true"

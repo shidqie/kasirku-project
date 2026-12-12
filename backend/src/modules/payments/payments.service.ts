@@ -1,6 +1,8 @@
-import { PaymentStatus, Role } from "@prisma/client";
+import { PaymentStatus, Prisma, Role } from "@prisma/client";
 import { prisma } from "../../shared/db.js";
+import { catatAudit } from "../../shared/audit.js";
 import { AppError, ForbiddenError, NotFoundError } from "../../shared/errors.js";
+import { emitTransaksiUpdated } from "../../shared/events.js";
 import {
   getPresignedObjectUrl,
   isObjectStorageConfigured,
@@ -10,7 +12,7 @@ import {
 import {
   formatPembayaranConfig,
   getOrCreatePengaturanToko,
-} from "../pengaturan/pengaturan.routes.js";
+} from "../pengaturan/pengaturan.service.js";
 
 const VERIFIER_ROLES: Role[] = [Role.OWNER, Role.ADMIN, Role.KASIR];
 
@@ -120,7 +122,7 @@ export async function getPaymentDetail(
   }
 
   const isStaff = VERIFIER_ROLES.includes(requester.role as Role);
-  if (!isStaff && payment.transaction.userId !== requester.id) {
+  if (!isStaff && payment.transaction?.userId !== requester.id) {
     throw new ForbiddenError("Anda tidak memiliki izin mengakses pembayaran ini.");
   }
 
@@ -151,8 +153,11 @@ export async function uploadQrisProof(
   }
 
   const isStaff = VERIFIER_ROLES.includes(requester.role as Role);
-  if (!isStaff && payment.transaction.userId !== requester.id) {
+  if (!isStaff && payment.transaction?.userId !== requester.id) {
     throw new ForbiddenError("Anda tidak memiliki izin mengunggah bukti untuk pembayaran ini.");
+  }
+  if (!payment.transaction) {
+    throw new AppError("Pembayaran ini belum tertaut ke transaksi.", 400, "ORPHAN_PAYMENT");
   }
 
   if (payment.status === "SUCCESS" || payment.transaction.paymentStatus === "PAID") {
@@ -231,6 +236,15 @@ export async function listWaitingVerificationPayments() {
   );
 }
 
+/** Pembayaran yatim: hasil provider yang belum tertaut ke transaksi mana pun. */
+export async function listOrphanPayments() {
+  return prisma.payment.findMany({
+    where: { transactionId: null },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+}
+
 export async function listPaymentHistory(statusFilter: string, limit: number) {
   const rows = await prisma.payment.findMany({
     where:
@@ -280,6 +294,13 @@ export async function verifyQrisPayment(
     if (!payment) {
       throw new NotFoundError("Data pembayaran tidak ditemukan.");
     }
+    if (!payment.transaction) {
+      throw new AppError(
+        "Pembayaran ini belum tertaut ke transaksi. Tautkan dulu ke transaksi yang sesuai.",
+        400,
+        "ORPHAN_PAYMENT"
+      );
+    }
     if (payment.status === PaymentStatus.SUCCESS) {
       throw new AppError("Pembayaran ini sudah diverifikasi sebelumnya.", 409, "ALREADY_VERIFIED");
     }
@@ -326,7 +347,7 @@ export async function verifyQrisPayment(
     });
 
     const updatedTransaction = await tx.transaksi.update({
-      where: { id: payment.transactionId },
+      where: { id: payment.transaction.id },
       data: {
         paymentStatus: "PAID",
         paidAt: now,
@@ -350,6 +371,15 @@ export async function verifyQrisPayment(
     });
 
     return { payment: updatedPayment, transaction: updatedTransaction };
+  });
+
+  emitTransaksiUpdated({
+    id: result.transaction.id,
+    kode: result.transaction.kode,
+    status: result.transaction.paymentStatus,
+    metode: result.transaction.metodeBayar,
+    totalBayar: result.transaction.total,
+    perluVerifikasi: result.transaction.perluVerifikasi,
   });
 
   return result;
@@ -408,4 +438,281 @@ export async function rejectQrisPayment(
 
     return updated;
   });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Hasil QRIS dinamis (provider-agnostic)                                     */
+/* -------------------------------------------------------------------------- */
+
+export interface SettleQrisInput {
+  referensiProvider: string;
+  paymentReference?: string;
+  nominal: number;
+  status: "PAID" | "EXPIRED" | "FAILED";
+  nomorReferensi?: string;
+  issuer?: string;
+  namaPembayar?: string;
+  dibayarPada?: string;
+  payloadMentah?: unknown;
+}
+
+const RESULT_STATUS: Record<SettleQrisInput["status"], PaymentStatus> = {
+  PAID: PaymentStatus.SUCCESS,
+  EXPIRED: PaymentStatus.EXPIRED,
+  FAILED: PaymentStatus.REJECTED,
+};
+
+const FINAL_STATUSES: PaymentStatus[] = [
+  PaymentStatus.SUCCESS,
+  PaymentStatus.REFUNDED,
+  PaymentStatus.EXPIRED,
+  PaymentStatus.REJECTED,
+];
+
+function jsonValue(
+  value: unknown
+): Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput {
+  return value === undefined || value === null
+    ? Prisma.JsonNull
+    : (JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue);
+}
+
+/**
+ * Proses hasil pembayaran dari provider (webhook / polling / heartbeat).
+ * Idempoten terhadap `referensiProvider`: hasil final yang sama tidak diproses ulang.
+ * Hasil yang tidak menemukan pembayaran disimpan sebagai pembayaran yatim.
+ */
+export async function settleQrisResult(input: SettleQrisInput) {
+  const mapped = RESULT_STATUS[input.status];
+
+  const result = await prisma.$transaction(async (tx) => {
+    let payment = await tx.payment.findUnique({
+      where: { referensiProvider: input.referensiProvider },
+    });
+    if (!payment && input.paymentReference) {
+      payment = await tx.payment.findUnique({
+        where: { paymentReference: input.paymentReference },
+      });
+    }
+
+    const dibayarPada =
+      input.status === "PAID" ? new Date(input.dibayarPada ?? Date.now()) : null;
+
+    // Idempoten: jangan proses ulang hasil final yang sudah tercatat.
+    if (payment && FINAL_STATUSES.includes(payment.status)) {
+      return {
+        payment,
+        transaksi: payment.transactionId
+          ? await tx.transaksi.findUnique({ where: { id: payment.transactionId } })
+          : null,
+        orphan: !payment.transactionId,
+        unchanged: true,
+      };
+    }
+
+    // Pembayaran yatim: tidak ada transaksi yang cocok.
+    if (!payment) {
+      const created = await tx.payment.create({
+        data: {
+          paymentReference: input.paymentReference ?? input.referensiProvider,
+          referensiProvider: input.referensiProvider,
+          transactionId: null,
+          amount: input.nominal,
+          method: "QRIS",
+          qrisType: "STATIC",
+          jenis: "DINAMIS",
+          status: mapped,
+          nomorReferensi: input.nomorReferensi,
+          issuer: input.issuer,
+          namaPembayar: input.namaPembayar,
+          dibayarPada,
+          payloadMentah: jsonValue(input.payloadMentah),
+        },
+      });
+      await catatAudit(tx, {
+        aksi: "QRIS_ORPHAN_DITERIMA",
+        entitas: "Payment",
+        entitasId: created.id,
+        detail: {
+          referensiProvider: input.referensiProvider,
+          nominal: input.nominal,
+          status: input.status,
+        },
+      });
+      return { payment: created, transaksi: null, orphan: true, unchanged: false };
+    }
+
+    const updatedPayment = await tx.payment.update({
+      where: { id: payment.id },
+      data: {
+        status: mapped,
+        nomorReferensi: input.nomorReferensi ?? payment.nomorReferensi,
+        issuer: input.issuer ?? payment.issuer,
+        namaPembayar: input.namaPembayar ?? payment.namaPembayar,
+        dibayarPada: dibayarPada ?? payment.dibayarPada,
+        payloadMentah: jsonValue(input.payloadMentah),
+      },
+    });
+
+    let transaksi = payment.transactionId
+      ? await tx.transaksi.findUnique({ where: { id: payment.transactionId } })
+      : null;
+
+    if (input.status === "PAID" && payment.transactionId && transaksi) {
+      if (transaksi.paymentStatus === "PENDING") {
+        if (input.nominal === transaksi.total) {
+          const claimed = await tx.transaksi.updateMany({
+            where: { id: transaksi.id, paymentStatus: "PENDING" },
+            data: {
+              paymentStatus: "PAID",
+              paidAt: dibayarPada ?? new Date(),
+              bayar: input.nominal,
+              kembalian: 0,
+              perluVerifikasi: false,
+            },
+          });
+          if (claimed.count > 0) {
+            const items = await tx.transaksiItem.findMany({
+              where: { transaksiId: transaksi.id },
+            });
+            for (const item of items) {
+              await tx.produk.update({
+                where: { id: item.produkId },
+                data: { stok: { decrement: item.qty } },
+              });
+            }
+          }
+        } else {
+          // Nominal tidak cocok: tetap PENDING, tandai perlu verifikasi.
+          await tx.transaksi.update({
+            where: { id: transaksi.id },
+            data: { perluVerifikasi: true },
+          });
+        }
+        transaksi = await tx.transaksi.findUnique({ where: { id: transaksi.id } });
+      }
+    }
+
+    await catatAudit(tx, {
+      aksi: `QRIS_STATUS_${input.status}`,
+      entitas: "Payment",
+      entitasId: updatedPayment.id,
+      detail: {
+        referensiProvider: input.referensiProvider,
+        nominal: input.nominal,
+        transactionId: updatedPayment.transactionId,
+      },
+    });
+
+    return {
+      payment: updatedPayment,
+      transaksi,
+      orphan: !updatedPayment.transactionId,
+      unchanged: false,
+    };
+  });
+
+  if (result.transaksi) {
+    emitTransaksiUpdated({
+      id: result.transaksi.id,
+      kode: result.transaksi.kode,
+      status: result.transaksi.paymentStatus,
+      metode: result.transaksi.metodeBayar,
+      totalBayar: result.transaksi.total,
+      perluVerifikasi: result.transaksi.perluVerifikasi,
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Tautkan pembayaran yatim ke transaksi PENDING (dipakai halaman Verifikasi).
+ */
+export async function tautkanPembayaran(
+  paymentId: string,
+  transaksiId: string,
+  userId: string
+) {
+  const result = await prisma.$transaction(async (tx) => {
+    const payment = await tx.payment.findUnique({ where: { id: paymentId } });
+    if (!payment) throw new NotFoundError("Pembayaran tidak ditemukan.");
+    if (payment.transactionId) {
+      throw new AppError("Pembayaran sudah tertaut ke transaksi lain.", 409, "ALREADY_LINKED");
+    }
+
+    const transaksi = await tx.transaksi.findUnique({
+      where: { id: transaksiId },
+      include: { items: true },
+    });
+    if (!transaksi) throw new NotFoundError("Transaksi tidak ditemukan.");
+    if (transaksi.metodeBayar !== "QRIS") {
+      throw new AppError("Transaksi tujuan bukan metode QRIS.", 400, "INVALID_METHOD");
+    }
+    if (transaksi.paymentStatus !== "PENDING") {
+      throw new AppError("Transaksi tujuan tidak dalam status menunggu pembayaran.", 400, "INVALID_STATUS");
+    }
+
+    const updatedPayment = await tx.payment.update({
+      where: { id: paymentId },
+      data: { transactionId: transaksi.id },
+    });
+
+    let updatedTrx = transaksi;
+
+    if (payment.status === PaymentStatus.SUCCESS) {
+      if (payment.amount === transaksi.total) {
+        const claimed = await tx.transaksi.updateMany({
+          where: { id: transaksi.id, paymentStatus: "PENDING" },
+          data: {
+            paymentStatus: "PAID",
+            paidAt: payment.dibayarPada ?? new Date(),
+            bayar: payment.amount,
+            kembalian: 0,
+            perluVerifikasi: false,
+          },
+        });
+        if (claimed.count > 0) {
+          for (const item of transaksi.items) {
+            await tx.produk.update({
+              where: { id: item.produkId },
+              data: { stok: { decrement: item.qty } },
+            });
+          }
+        }
+      } else {
+        await tx.transaksi.update({
+          where: { id: transaksi.id },
+          data: { perluVerifikasi: true },
+        });
+      }
+    }
+
+    updatedTrx =
+      (await tx.transaksi.findUnique({
+        where: { id: transaksi.id },
+        include: { items: true },
+      })) ?? updatedTrx;
+
+    await catatAudit(tx, {
+      userId,
+      aksi: "QRIS_PAYMENT_LINKED",
+      entitas: "Payment",
+      entitasId: payment.id,
+      detail: { paymentId: payment.id, transactionId: transaksi.id },
+    });
+
+    return { payment: updatedPayment, transaksi: updatedTrx };
+  });
+
+  emitTransaksiUpdated({
+    id: result.transaksi.id,
+    kode: result.transaksi.kode,
+    status: result.transaksi.paymentStatus,
+    metode: result.transaksi.metodeBayar,
+    totalBayar: result.transaksi.total,
+    perluVerifikasi: result.transaksi.perluVerifikasi,
+  });
+
+  return result;
 }

@@ -2,9 +2,37 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+html {
+  touch-action: manipulation;
+  
+}
+
+html,
+body,
+button,
+input,
+select,
+textarea {
+  font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui,
+    sans-serif;
+}
+
+/* Label bergaya kode (kode transaksi, referensi) memakai font yang sama dengan UI. */
+.font-mono-label {
+  font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui,
+    sans-serif;
+  letter-spacing: 0.01em;
+}
+
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Anonymous Pro", ui-monospace, monospace;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui,
+    sans-serif;
+
+  /* Warna status: satu nilai untuk mode terang dan gelap. */
+  --color-success: #16a34a;
+  --color-warning: #d97706;
+  --color-danger: #dc2626;
+  --color-info: #2563eb;
 
   --animate-fade-up: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 
@@ -34,10 +62,6 @@
   --color-app-primary: var(--app-primary);
   --color-app-primary-fg: var(--app-primary-fg);
   --color-app-accent: var(--app-accent);
-  --color-success: var(--color-success);
-  --color-warning: var(--color-warning);
-  --color-danger: var(--color-danger);
-  --color-info: var(--color-info);
 }
 
 :root {
@@ -58,11 +82,6 @@
   --color-secondary: #73726c;
   --color-surface: #faf9f5;
   --color-text: #141413;
-
-  --color-success: #16a34a;
-  --color-warning: #d97706;
-  --color-danger: #dc2626;
-  --color-info: #2563eb;
 }
 
 .dark {
@@ -90,6 +109,3 @@ body {
   color: var(--app-text);
 }
 
-.font-mono-label {
-  font-family: var(--font-mono);
-}

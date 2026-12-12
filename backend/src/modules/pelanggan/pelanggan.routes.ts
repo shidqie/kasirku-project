@@ -178,6 +178,25 @@ export async function pelangganRoutes(app: FastifyInstance) {
       }
     }
 
+    // Aggregate total piutang (total piutang BELUM LUNAS) per pelanggan
+    const totalPiutangMap: Record<string, number> = {};
+    if (pelangganIds.length > 0) {
+      const totalPiutangResult = await prisma.piutang.groupBy({
+        by: ["pelangganId"],
+        where: {
+          pelangganId: { in: pelangganIds },
+          status: "BELUM_LUNAS",
+        },
+        _sum: { total: true },
+      });
+      for (const group of totalPiutangResult) {
+        const id = group.pelangganId as string;
+        if (id) {
+          totalPiutangMap[id] = group._sum.total ?? 0;
+        }
+      }
+    }
+
     const data = pelanggans.map((p) => ({
       id: p.id,
       nama: p.nama,
@@ -187,6 +206,7 @@ export async function pelangganRoutes(app: FastifyInstance) {
       createdAt: p.createdAt,
       totalTransaksi: p._count.transaksi,
       totalBelanja: totalBelanjaMap[p.id as string] ?? 0,
+      totalPiutang: totalPiutangMap[p.id as string] ?? 0,
       anggota: p.anggota,
     }));
 
@@ -370,6 +390,24 @@ export async function pelangganRoutes(app: FastifyInstance) {
       }
     }
 
+    const totalPiutangMap: Record<string, number> = {};
+    if (pelangganIds.length > 0) {
+      const totalPiutangResult = await prisma.transaksi.groupBy({
+        by: ["pelangganId"],
+        where: {
+          pelangganId: { in: pelangganIds },
+          paymentStatus: { not: "PAID" },
+        },
+        _sum: { total: true },
+      });
+      for (const group of totalPiutangResult) {
+        const id = group.pelangganId as string;
+        if (id) {
+          totalPiutangMap[id] = group._sum.total ?? 0;
+        }
+      }
+    }
+
     const data = pelaggans.map((p) => ({
       id: p.id,
       nama: p.nama,
@@ -378,6 +416,7 @@ export async function pelangganRoutes(app: FastifyInstance) {
       limitPiutang: p.limitPiutang,
       totalTransaksi: (p as any)._count?.transaksi ?? 0,
       totalBelanja: totalBelanjaMap[p.id as string] ?? 0,
+      totalPiutang: totalPiutangMap[p.id as string] ?? 0,
       createdAt: p.createdAt,
     }));
 

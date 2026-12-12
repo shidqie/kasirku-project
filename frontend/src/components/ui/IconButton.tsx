@@ -1,15 +1,7 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import type { ButtonSize, ButtonVariant } from "./Button";
-
-const variantClasses: Record<ButtonVariant, string> = {
-  primary: "bg-app-primary text-app-primary-fg hover:opacity-90",
-  secondary: "bg-app-subtle text-app-text hover:bg-app-subtle/70",
-  outline:
-    "border border-app-border bg-transparent text-app-text hover:bg-app-subtle",
-  ghost: "bg-transparent text-app-text hover:bg-app-subtle",
-  danger: "bg-danger text-white hover:bg-danger/90",
-};
+import { variantClasses } from "./ButtonStyle";
+import type { ButtonSize, ButtonVariant } from "./ButtonStyle";
 
 const sizeClasses: Record<ButtonSize, string> = {
   sm: "h-8 w-8",

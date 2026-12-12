@@ -4,6 +4,18 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { BottomNav } from "@/components/layout/navigation/BottomNav";
 import { resolvePageTitle } from "./menu.config";
 
+/**
+ * --page-offset: tinggi yang dipakai "chrome" aplikasi di sekitar halaman. Halaman yang
+ * ingin setinggi layar (mis. PelangganPage dengan scroll di dalam tabel) memakai
+ *   h-[calc(100dvh-var(--page-offset))]
+ * sehingga body tidak ikut scroll.
+ *
+ *   Mobile : header (3.5rem) + padding atas main (py-5 = 1.25rem) + pb-24 (6rem) = 10.75rem
+ *   Desktop: header (3.5rem) + padding atas main (1.25rem) + lg:pb-10 (2.5rem)   = 7.25rem
+ *
+ * Kalau tinggi <Header /> bukan 3.5rem, sesuaikan angkanya (header + 1.25rem + padding bawah).
+ * Halaman lain tidak terpengaruh: variabel ini hanya dibaca halaman yang memintanya.
+ */
 export function AppShell() {
   const location = useLocation();
   const title = resolvePageTitle(location.pathname);
@@ -15,7 +27,7 @@ export function AppShell() {
       <div className="lg:pl-64">
         <Header title={title} />
 
-        <main className="mx-auto max-w-5xl px-4 py-5 pb-24 lg:pb-10">
+        <main className="mx-auto max-w-5xl px-4 py-5 pb-24 [--page-offset:10.75rem] lg:pb-10 lg:[--page-offset:7.25rem]">
           <Outlet />
         </main>
       </div>

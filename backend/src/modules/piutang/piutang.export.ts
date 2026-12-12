@@ -6,7 +6,7 @@ import { getPiutangDetail } from "./piutang.service.js";
 export async function exportPiutangCsv(pelangganId: string): Promise<string> {
   const detail = await getPiutangDetail(pelangganId);
   const headers = ["Kode Bon", "Tanggal", "Total", "Terbayar", "Sisa", "Status"];
-  const rows = detail.bon.map((b) => [
+  const rows = detail.bon.map((b: { kodeBon: string; createdAt: Date; total: number; terbayar: number; sisa: number; status: string }) => [
     b.kodeBon,
     b.createdAt.toISOString(),
     b.total,
@@ -21,7 +21,7 @@ export async function exportPiutangPrintableHtml(pelangganId: string): Promise<s
   const detail = await getPiutangDetail(pelangganId);
   const rowsHtml = detail.bon
     .map(
-      (b) => `<tr>
+      (b: { kodeBon: string; createdAt: Date; total: number; terbayar: number; sisa: number; status: string }) => `<tr>
         <td>${b.kodeBon}</td>
         <td>${new Date(b.createdAt).toLocaleDateString("id-ID")}</td>
         <td>${formatRupiah(b.total)}</td>

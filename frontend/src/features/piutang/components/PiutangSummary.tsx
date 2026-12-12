@@ -1,55 +1,43 @@
-import type { ReactNode } from "react";
+import { Stat, StatGroup } from "@/components/ui/Stat";
 import { formatRupiah } from "@/lib/format";
-import { Card } from "@/components/ui/Card";
-
-type StatCardProps = {
-  label: string;
-  value: ReactNode;
-  suffix?: ReactNode;
-  valueClassName?: string;
-};
-
-function StatCard({ label, value, suffix, valueClassName = "" }: StatCardProps) {
-  return (
-    <Card>
-      <div className="flex flex-col gap-2 p-5">
-        <span className="text-sm text-app-muted">{label}</span>
-        <div className="flex items-baseline gap-1.5">
-          <span className={`text-3xl font-semibold tracking-tight ${valueClassName}`}>
-            {value}
-          </span>
-          {suffix && <span className="text-base text-app-muted">{suffix}</span>}
-        </div>
-      </div>
-    </Card>
-  );
-}
 
 type PiutangSummaryProps = {
   totalPelanggan: number;
   totalSisa: number;
   pelangganBerhutang: number;
+  melebihiLimit: number;
 };
 
+/**
+ * Ringkasan piutang. Memakai StatGroup + Stat dari components/ui,
+ * sama dengan ringkasan Riwayat Transaksi (tidak ada Stat lokal lagi).
+ */
 export function PiutangSummary({
   totalPelanggan,
   totalSisa,
   pelangganBerhutang,
+  melebihiLimit,
 }: PiutangSummaryProps) {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <StatCard label="Total pelanggan" value={totalPelanggan} suffix="orang" />
-      <StatCard
-        label="Total saldo piutang"
+    <StatGroup cols={4}>
+      <Stat
+        label="Total Saldo Piutang"
         value={formatRupiah(totalSisa)}
-        valueClassName="text-danger"
+        valueClassName={totalSisa > 0 ? "text-danger" : undefined}
       />
-      <StatCard
-        label="Pelanggan berutang"
+      <Stat label="Total Pelanggan" value={totalPelanggan} suffix="orang" />
+      <Stat
+        label="Pelanggan Berutang"
         value={pelangganBerhutang}
         suffix={`dari ${totalPelanggan} orang`}
-        valueClassName="text-warning"
+        valueClassName={pelangganBerhutang > 0 ? "text-warning" : undefined}
       />
-    </div>
+      <Stat
+        label="Melebihi Limit"
+        value={melebihiLimit}
+        suffix="orang"
+        valueClassName={melebihiLimit > 0 ? "text-danger" : undefined}
+      />
+    </StatGroup>
   );
 }

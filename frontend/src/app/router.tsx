@@ -3,42 +3,42 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import { useAuthStore } from "@/stores/auth.store";
 import { AppShell } from "./AppShell";
 import { canAccessMenuItem, MENU_ITEMS, MenuItem } from "./menu.config";
-import { LoginPage } from "@/features/auth/LoginPage";
+import { LoginPage } from "@/features/auth/pages/LoginPage";
 import { DashboardPage } from "@/features/dashboard/pages/DashboardPage";
-import { PosPage } from "@/features/pos/PosPage";
+import { PosPage } from "@/features/transaksi/pages/PosPage";
 import { PiutangPage } from "@/features/piutang/pages/PiutangPage";
 import { PiutangDetailPage } from "@/features/piutang/pages/PiutangDetailPage";
-import { MenuLainnyaPage } from "@/features/menulainnya/MenuLainnyaPage";
-import { ProdukPage } from "@/features/produk/ProdukPage";
-import { PelangganPage } from "@/features/pelanggan/PelangganPage";
-import { RiwayatPage } from "@/features/riwayat/RiwayatPage";
-import { LaporanPage } from "@/features/laporan/LaporanPage";
-import { LaporanKeuanganPage } from "@/features/laporan/LaporanKeuanganPage";
-import { LaporanPersediaanPage } from "@/features/laporan/LaporanPersediaanPage";
-import { LaporanPiutangPage } from "@/features/laporan/LaporanPiutangPage";
-import { QrisPage } from "@/features/qris/QrisPage";
-import { VerifikasiPembayaranPage } from "@/features/qris/VerifikasiPembayaranPage";
-import { HargaPage } from "@/features/harga/HargaPage";
-import { StokPage } from "@/features/stok/StokPage";
-import { StokOpnamePage } from "@/features/stok/StokOpnamePage";
-import { BarangMasukPage } from "@/features/stok/BarangMasukPage";
-import { BarangKeluarPage } from "@/features/stok/BarangKeluarPage";
-import { PromoPage } from "@/features/promo/PromoPage";
-import { TutupKasirPage } from "@/features/transaksi/TutupKasirPage";
-import { PelangganTeratasPage } from "@/features/pelanggan/PelangganTeratasPage";
-import { SatuanKonversiPage } from "@/features/produk/SatuanKonversiPage";
-import { KategoriProdukPage } from "@/features/produk/KategoriProdukPage";
-import { SupplierPage } from "@/features/supplier/SupplierPage";
-import { UbahPasswordPage } from "@/features/keamanan/UbahPasswordPage";
-import { AturPinPage } from "@/features/keamanan/AturPinPage";
-import { RiwayatLoginPage } from "@/features/keamanan/RiwayatLoginPage";
-import { PenggunaPeranPage } from "@/features/pengaturan/PenggunaPeranPage";
-import { ProfilTokoPage } from "@/features/pengaturan/ProfilTokoPage";
-import { MetodePembayaranPage } from "@/features/pengaturan/MetodePembayaranPage";
-import { PerangkatPrinterPage } from "@/features/pengaturan/PerangkatPrinterPage";
-import { PreferensiSistemPage } from "@/features/pengaturan/PreferensiSistemPage";
-import { BackupRestorePage } from "@/features/pengaturan/BackupRestorePage";
-import { ProfilSayaPage } from "@/features/profil/ProfilSayaPage";
+import { MenuLainnyaPage } from "@/features/menu-lainnya/pages/MenuLainnyaPage";
+import { ProdukPage } from "@/features/produk/pages/ProdukPage";
+import { PelangganPage } from "@/features/pelanggan/pages/PelangganPage";
+import { PelangganProfile } from "@/features/pelanggan/pages/PelangganProfile";
+import { RiwayatPage } from "@/features/transaksi/pages/RiwayatPage";
+import { LaporanPage } from "@/features/laporan/pages/LaporanPage";
+import { LaporanKeuanganPage } from "@/features/laporan/pages/LaporanKeuanganPage";
+import { LaporanPersediaanPage } from "@/features/laporan/pages/LaporanPersediaanPage";
+import { LaporanPiutangPage } from "@/features/laporan/pages/LaporanPiutangPage";
+import { QrisPage } from "@/features/qris/pages/QrisPage";
+import { VerifikasiPembayaranPage } from "@/features/qris/pages/VerifikasiPembayaranPage";
+import { HargaPage } from "@/features/harga/pages/HargaPage";
+import { StokPage } from "@/features/stok/pages/StokPage";
+import { StokOpnamePage } from "@/features/stok/pages/StokOpnamePage";
+import { BarangMasukPage } from "@/features/persediaan/pages/BarangMasukPage";
+import { BarangKeluarPage } from "@/features/persediaan/pages/BarangKeluarPage";
+import { PromoPage } from "@/features/promo/pages/PromoPage";
+import { TutupKasirPage } from "@/features/transaksi/pages/TutupKasirPage";
+import { SatuanKonversiPage } from "@/features/satuan/pages/SatuanKonversiPage";
+import { KategoriProdukPage } from "@/features/kategori/pages/KategoriProdukPage";
+import { SupplierPage } from "@/features/supplier/pages/SupplierPage";
+import { UbahPasswordPage } from "@/features/keamanan/pages/UbahPasswordPage";
+import { AturPinPage } from "@/features/keamanan/pages/AturPinPage";
+import { RiwayatLoginPage } from "@/features/keamanan/pages/RiwayatLoginPage";
+import { PenggunaPeranPage } from "@/features/pengguna/pages/PenggunaPeranPage";
+import { ProfilTokoPage } from "@/features/toko/pages/ProfilTokoPage";
+import { MetodePembayaranPage } from "@/features/pembayaran/pages/MetodePembayaranPage";
+import { PerangkatPrinterPage } from "@/features/perangkat/pages/PerangkatPrinterPage";
+import { PreferensiSistemPage } from "@/features/preferensi/pages/PreferensiSistemPage";
+import { BackupRestorePage } from "@/features/backup/pages/BackupRestorePage";
+import { ProfilSayaPage } from "@/features/profil/pages/ProfilSayaPage";
 
 function ProtectedRoute() {
   const token = useAuthStore((s) => s.token);
@@ -60,7 +60,6 @@ const ROUTE_ELEMENTS: Record<string, ReactNode> = {
   "/riwayat": <RiwayatPage />,
   "/tutup-kasir": <TutupKasirPage />,
   "/pelanggan": <PelangganPage />,
-  "/pelanggan/teratas": <PelangganTeratasPage />,
   "/piutang": <PiutangPage />,
   "/produk": <ProdukPage />,
   "/harga": <HargaPage />,
@@ -97,6 +96,9 @@ const menuRoutes = MENU_ITEMS.map((item) => {
     : { path: item.path.replace(/^\//, ""), element };
 });
 
+// Profil pelanggan mengikuti hak akses menu Pelanggan
+const pelangganMenu = MENU_ITEMS.find((item) => item.path === "/pelanggan");
+
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   {
@@ -104,6 +106,16 @@ export const router = createBrowserRouter([
     element: <ProtectedRoute />,
     children: [
       ...menuRoutes,
+      {
+        path: "pelanggan/:id",
+        element: pelangganMenu ? (
+          <MenuAccess item={pelangganMenu}>
+            <PelangganProfile />
+          </MenuAccess>
+        ) : (
+          <Navigate to="/" replace />
+        ),
+      },
       { path: "piutang/:pelangganId", element: <PiutangDetailPage /> },
       { path: "qris/:paymentId", element: <QrisPage /> },
 

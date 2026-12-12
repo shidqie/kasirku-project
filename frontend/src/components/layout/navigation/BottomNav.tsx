@@ -9,8 +9,10 @@ import {
 import { BottomNavItem } from "./BottomNavItem";
 import { QuickActionFab, QuickActionMenuItem } from "../quickaction/QuickActionFab";
 import { useSafeBottom } from "../useSafeBottom";
-import { QuickQRIS } from "@/components/quick-qris/QuickQRIS";
-import { qrisApi } from "@/features/qris/api";
+import { QuickQRISContainer } from "@/components/quick-qris/QuickQRISContainer";
+import { useToast } from "@/hooks/useToast";
+import { transaksiApi } from "@/features/transaksi/api";
+import { uploadQuickQrisProof } from "@/features/qris/upload-proof";
 
 /*
   Lekukan bulat (potongan lingkaran) dengan bahu membulat, seperti referensi.
@@ -36,6 +38,7 @@ export function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
   const safeBottom = useSafeBottom();
+  const toast = useToast();
 
   const bottomItems = BOTTOM_NAV_ITEMS.map((ref) => ({
     ref,
@@ -66,30 +69,6 @@ export function BottomNav() {
 
   // State untuk sheet Quick QRIS
   const [quickQrisOpen, setQuickQrisOpen] = useState(false);
-
-  // Konfigurasi QRIS dari Pengaturan
-  const [qrisConfig, setQrisConfig] = useState<{
-    qrisImageUrl: string | null;
-    qrisMerchantName: string | null;
-    qrisConfigured: boolean;
-  } | null>(null);
-
-  // Ambil konfigurasi QRIS saat komponen dimuat
-  useEffect(() => {
-    async function fetchConfig() {
-      try {
-        const cfg = await qrisApi.getPaymentSettings();
-        setQrisConfig({
-          qrisImageUrl: cfg.qrisImageUrl ?? null,
-          qrisMerchantName: cfg.qrisMerchantName ?? null,
-          qrisConfigured: cfg.qrisConfigured,
-        });
-      } catch (err) {
-        console.error("Gagal memuat konfigurasi QRIS:", err);
-      }
-    }
-    fetchConfig();
-  }, []);
 
   // Posisi tiap item diambil dari index-nya, termasuk Quick QRIS,
   // supaya tidak bertumpuk dengan item lain.
@@ -195,18 +174,46 @@ export function BottomNav() {
 
       {/* Sheet Quick QRIS */}
       {quickQrisOpen && (
-        <QuickQRIS
+        <QuickQRISContainer
           open={quickQrisOpen}
           onClose={() => setQuickQrisOpen(false)}
-          onDone={(_amount, proof) => {
-            // Bukti belum disimpan ke mana pun, jadi lepas blob URL agar tidak bocor.
-            // Ganti dengan logika simpan/upload kalau nanti dibutuhkan.
-            URL.revokeObjectURL(proof.url);
+          onDone={async (amount, proof) => {
             setQuickQrisOpen(false);
+            try {
+              const trx = await transaksiApi.create({
+                metodeBayar: "QRIS",
+                qrisCepat: true,
+                nominal: amount,
+                catatan: "Pembayaran QRIS cepat",
+                items: [],
+              });
+              let uploaded = false;
+              if (trx.payment?.id) {
+                try {
+                  await uploadQuickQrisProof(trx.payment.id, proof);
+                  uploaded = true;
+                } catch (err) {
+                  toast.error(
+                    err instanceof Error ? err.message : "Bukti gagal diunggah."
+                  );
+                }
+              }
+              if (uploaded) {
+                toast.success("Bukti terkirim. Lanjutkan verifikasi pembayaran.");
+                navigate("/verifikasi-pembayaran");
+              } else {
+                toast.info("Pembayaran QRIS cepat tercatat. Menunggu pembayaran.");
+                navigate("/riwayat?tab=menunggu");
+              }
+            } catch (err) {
+              toast.error(
+                err instanceof Error ? err.message : "Gagal menyimpan pembayaran QRIS cepat."
+              );
+            } finally {
+              URL.revokeObjectURL(proof.url);
+            }
           }}
           initialNominal={0}
-          staticQrisUrl={qrisConfig?.qrisImageUrl ?? undefined}
-          merchantName={qrisConfig?.qrisMerchantName ?? undefined}
         />
       )}
     </>

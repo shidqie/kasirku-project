@@ -1,11 +1,19 @@
 import type { ComponentPropsWithRef } from "react";
 import { cn } from "@/lib/cn";
 
-export function Card({ className, ...props }: ComponentPropsWithRef<"div">) {
+type CardProps = ComponentPropsWithRef<"div"> & {
+  // "default": kotak bergaris tipis, tanpa background, tanpa rounded, tanpa bayangan.
+  // "minimal": hanya border atas & bawah, tanpa background dan tanpa rounded.
+  variant?: "default" | "minimal";
+};
+
+export function Card({ className, variant = "default", ...props }: CardProps) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-app-border bg-app-surface",
+        variant === "minimal"
+          ? "border-y border-app-border"
+          : "border border-app-border",
         className
       )}
       {...props}

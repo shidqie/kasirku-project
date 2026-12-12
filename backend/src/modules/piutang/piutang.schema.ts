@@ -2,8 +2,8 @@ import { z } from "zod";
 
 export const createKasbonSchema = z.object({
   pelangganId: z.string().min(1, "Pelanggan wajib dipilih"),
-  catatan: z.string().max(255).optional(),
-  jatuhTempo: z.string().datetime().optional(),
+  catatan: z.string().trim().optional(),
+  diambilOleh: z.string().trim().max(100).optional(),
   items: z
     .array(
       z.object({
@@ -14,6 +14,7 @@ export const createKasbonSchema = z.object({
       })
     )
     .min(1, "Minimal 1 item kasbon"),
+  jatuhTempo: z.string().optional(),
 });
 
 export const payPiutangSchema = z.object({
@@ -21,8 +22,12 @@ export const payPiutangSchema = z.object({
   piutangId: z.string().optional(),
   itemIds: z.array(z.string()).optional(),
   jumlah: z.number().int().positive().optional(),
-  metode: z.enum(["TUNAI", "QRIS"]).default("TUNAI"),
+  uangDiterima: z.number().int().nonnegative().optional(),
+  metode: z.enum(["TUNAI", "QRIS", "TRANSFER"]).default("TUNAI"),
+  nomorReferensi: z.string().max(100).optional(),
   catatan: z.string().max(255).optional(),
+  // Dibuat sekali saat form dibuka. Opsional dulu supaya frontend lama tidak rusak.
+  idempotencyKey: z.string().min(8).max(100).optional(),
 });
 
 export type CreateKasbonInput = z.infer<typeof createKasbonSchema>;

@@ -1,0 +1,2 @@
+src/features/piutang/pages/PiutangDetailPage.tsx(145,27): error TS1005: ',' expected.
+src/features/piutang/pages/PiutangDetailPage.tsx(175,13): error TS1005: ',' expected.

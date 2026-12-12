@@ -17,6 +17,8 @@ export interface MenuItem {
   icon: NavIconName;
   /** Disembunyikan dari daftar menu, tetapi tetap dipakai router. */
   hiddenInMenu?: boolean;
+  /** Menu masih dalam pengembangan: tetap tampil, tetapi tidak dapat diklik. */
+  disabled?: boolean;
   /** TODO: isi setelah aturan peran disepakati. */
   access?: MenuAccess;
 }
@@ -51,56 +53,55 @@ export const MENU_GROUPS: MenuGroup[] = [
     title: "Pelanggan",
     items: [
       { id: "pelanggan", label: "Daftar Pelanggan", title: "Daftar Pelanggan", path: "/pelanggan", icon: "pelanggan" },
-      { id: "pelanggan-teratas", label: "Pelanggan Teratas", title: "Pelanggan Teratas", path: "/pelanggan/teratas", icon: "pelangganTeratas" },
       { id: "piutang", label: "Piutang", title: "Piutang", path: "/piutang", icon: "piutang" },
     ],
   },
   {
     title: "Produk",
     items: [
-      { id: "produk", label: "Produk & Harga", title: "Produk & Harga", path: "/produk", icon: "produk" },
-      { id: "harga", label: "Perubahan Harga", title: "Perubahan Harga", path: "/harga", icon: "harga" },
-      { id: "satuan", label: "Satuan & Konversi", title: "Satuan & Konversi", path: "/satuan", icon: "satuan" },
-      { id: "kategori", label: "Kategori Produk", title: "Kategori Produk", path: "/kategori", icon: "kategori" },
-      { id: "promo", label: "Aturan Promo", title: "Aturan Promo", path: "/promo", icon: "promo" },
+      { id: "produk", label: "Produk & Harga", title: "Produk & Harga", path: "/produk", icon: "produk", disabled: true },
+      { id: "harga", label: "Perubahan Harga", title: "Perubahan Harga", path: "/harga", icon: "harga", disabled: true },
+      { id: "satuan", label: "Satuan & Konversi", title: "Satuan & Konversi", path: "/satuan", icon: "satuan", disabled: true },
+      { id: "kategori", label: "Kategori Produk", title: "Kategori Produk", path: "/kategori", icon: "kategori", disabled: true },
+      { id: "promo", label: "Aturan Promo", title: "Aturan Promo", path: "/promo", icon: "promo", disabled: true },
     ],
   },
   {
     title: "Persediaan",
     items: [
-      { id: "stok", label: "Stok Barang", title: "Stok Barang", path: "/stok", icon: "stok" },
-      { id: "stok-opname", label: "Stok Opname", title: "Stok Opname", path: "/stok/opname", icon: "stokOpname" },
-      { id: "barang-masuk", label: "Barang Masuk", title: "Barang Masuk", path: "/stok/masuk", icon: "barangMasuk" },
-      { id: "barang-keluar", label: "Barang Keluar", title: "Barang Keluar", path: "/stok/keluar", icon: "barangKeluar" },
-      { id: "supplier", label: "Supplier", title: "Supplier", path: "/supplier", icon: "supplier" },
+      { id: "stok", label: "Stok Barang", title: "Stok Barang", path: "/stok", icon: "stok", disabled: true },
+      { id: "stok-opname", label: "Stok Opname", title: "Stok Opname", path: "/stok/opname", icon: "stokOpname", disabled: true },
+      { id: "barang-masuk", label: "Barang Masuk", title: "Barang Masuk", path: "/stok/masuk", icon: "barangMasuk", disabled: true },
+      { id: "barang-keluar", label: "Barang Keluar", title: "Barang Keluar", path: "/stok/keluar", icon: "barangKeluar", disabled: true },
+      { id: "supplier", label: "Supplier", title: "Supplier", path: "/supplier", icon: "supplier", disabled: true },
     ],
   },
   {
     title: "Laporan",
     items: [
-      { id: "laporan-penjualan", label: "Laporan Penjualan", title: "Laporan Penjualan", path: "/laporan/penjualan", icon: "laporan" },
-      { id: "laporan-keuangan", label: "Laporan Keuangan", title: "Laporan Keuangan", path: "/laporan/keuangan", icon: "laporanKeuangan" },
-      { id: "laporan-persediaan", label: "Laporan Persediaan", title: "Laporan Persediaan", path: "/laporan/persediaan", icon: "laporanPersediaan" },
-      { id: "laporan-piutang", label: "Laporan Piutang", title: "Laporan Piutang", path: "/laporan/piutang", icon: "laporanPiutang" },
+      { id: "laporan-penjualan", label: "Laporan Penjualan", title: "Laporan Penjualan", path: "/laporan/penjualan", icon: "laporan", disabled: true },
+      { id: "laporan-keuangan", label: "Laporan Keuangan", title: "Laporan Keuangan", path: "/laporan/keuangan", icon: "laporanKeuangan", disabled: true },
+      { id: "laporan-persediaan", label: "Laporan Persediaan", title: "Laporan Persediaan", path: "/laporan/persediaan", icon: "laporanPersediaan", disabled: true },
+      { id: "laporan-piutang", label: "Laporan Piutang", title: "Laporan Piutang", path: "/laporan/piutang", icon: "laporanPiutang", disabled: true },
     ],
   },
   {
     title: "Keamanan Akun",
     items: [
-      { id: "ubah-password", label: "Ubah Password", title: "Ubah Password", path: "/keamanan/password", icon: "ubahPassword" },
-      { id: "atur-pin", label: "Atur PIN", title: "Atur PIN", path: "/keamanan/pin", icon: "aturPin" },
-      { id: "riwayat-login", label: "Riwayat Login", title: "Riwayat Login", path: "/keamanan/riwayat", icon: "riwayatLogin" },
+      { id: "ubah-password", label: "Ubah Password", title: "Ubah Password", path: "/keamanan/password", icon: "ubahPassword", disabled: true },
+      { id: "atur-pin", label: "Atur PIN", title: "Atur PIN", path: "/keamanan/pin", icon: "aturPin", disabled: true },
+      { id: "riwayat-login", label: "Riwayat Login", title: "Riwayat Login", path: "/keamanan/riwayat", icon: "riwayatLogin", disabled: true },
     ],
   },
   {
     title: "Pengaturan",
     items: [
-      { id: "pengguna-peran", label: "Pengguna & Peran", title: "Pengguna & Peran", path: "/pengaturan/pengguna", icon: "pengguna" },
-      { id: "profil-toko", label: "Profil Toko", title: "Profil Toko", path: "/pengaturan/toko", icon: "toko" },
+      { id: "pengguna-peran", label: "Pengguna & Peran", title: "Pengguna & Peran", path: "/pengaturan/pengguna", icon: "pengguna", disabled: true },
+      { id: "profil-toko", label: "Profil Toko", title: "Profil Toko", path: "/pengaturan/toko", icon: "toko", disabled: true },
       { id: "metode-pembayaran", label: "Metode Pembayaran", title: "Metode Pembayaran", path: "/pengaturan/pembayaran", icon: "pembayaran" },
-      { id: "perangkat", label: "Perangkat & Printer", title: "Perangkat & Printer", path: "/pengaturan/perangkat", icon: "perangkat" },
-      { id: "preferensi", label: "Preferensi Sistem", title: "Preferensi Sistem", path: "/pengaturan/preferensi", icon: "preferensi" },
-      { id: "backup", label: "Backup & Restore", title: "Backup & Restore", path: "/pengaturan/backup", icon: "backup" },
+      { id: "perangkat", label: "Perangkat & Printer", title: "Perangkat & Printer", path: "/pengaturan/perangkat", icon: "perangkat", disabled: true },
+      { id: "preferensi", label: "Preferensi Sistem", title: "Preferensi Sistem", path: "/pengaturan/preferensi", icon: "preferensi", disabled: true },
+      { id: "backup", label: "Backup & Restore", title: "Backup & Restore", path: "/pengaturan/backup", icon: "backup", disabled: true },
     ],
   },
   {

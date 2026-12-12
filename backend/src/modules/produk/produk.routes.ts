@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../../shared/db.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { NotFoundError } from "../../shared/errors.js";
+import { catatRiwayatHarga } from "../harga/harga.service.js";
 
 const createProdukSchema = z.object({
   sku: z.string().min(1),
@@ -54,9 +55,24 @@ export async function produkRoutes(app: FastifyInstance) {
   app.patch("/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = updateProdukSchema.parse(request.body);
-    const existing = await prisma.produk.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundError("Produk tidak ditemukan");
-    const updated = await prisma.produk.update({ where: { id }, data: body });
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.produk.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundError("Produk tidak ditemukan");
+
+      const result = await tx.produk.update({ where: { id }, data: body });
+
+      // Edit produk juga bisa mengubah harga: catat riwayat bila berubah.
+      await catatRiwayatHarga(tx, {
+        produk: existing,
+        hargaJualBaru: body.hargaJual ?? existing.hargaJual,
+        hargaBeliBaru: body.hargaBeli ?? existing.hargaBeli,
+        userId: request.user.id,
+      });
+
+      return result;
+    });
+
     return reply.send({ ok: true, data: updated });
   });
 }

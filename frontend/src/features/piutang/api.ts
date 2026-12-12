@@ -1,5 +1,19 @@
 import { apiFetch } from "@/lib/api-client";
-import { PiutangDetailResponse, PiutangListResponse } from "./types";
+
+export interface CreateKasbonItemPayload {
+  namaItem: string;
+  qty: number;
+  satuan?: string;
+  harga: number;
+}
+
+export interface CreateKasbonPayload {
+  pelangganId: string;
+  namaPengambil: string;
+  diambilOleh?: string;
+  catatan?: string;
+  items: CreateKasbonItemPayload[];
+}
 
 export const piutangApi = {
   list(search?: string) {
@@ -9,11 +23,7 @@ export const piutangApi = {
   detail(pelangganId: string) {
     return apiFetch<PiutangDetailResponse>(`/piutang/${pelangganId}`);
   },
-  createKasbon(payload: {
-    pelangganId: string;
-    catatan?: string;
-    items: { namaItem: string; qty: number; harga: number }[];
-  }) {
+  createKasbon(payload: CreateKasbonPayload) {
     return apiFetch("/piutang", {
       method: "POST",
       body: JSON.stringify(payload),

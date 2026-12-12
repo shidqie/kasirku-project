@@ -1,18 +1,21 @@
-import { FastifyInstance } from "fastify";
+import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { authenticate } from "../../middleware/authenticate.js";
 import {
   createQrisPaymentSchema,
   historyQuerySchema,
   rejectPaymentSchema,
+  tautkanPaymentSchema,
   uploadProofSchema,
 } from "./payments.schema.js";
 import {
   assertVerifierRole,
   createOrReuseQrisPayment,
   getPaymentDetail,
+  listOrphanPayments,
   listPaymentHistory,
   listWaitingVerificationPayments,
   rejectQrisPayment,
+  tautkanPembayaran,
   uploadQrisProof,
   verifyQrisPayment,
 } from "./payments.service.js";
@@ -31,6 +34,28 @@ export async function paymentsRoutes(app: FastifyInstance) {
     const list = await listWaitingVerificationPayments();
     return reply.send({ ok: true, data: list });
   });
+
+  app.get("/qris/orphan", async (request, reply) => {
+    assertVerifierRole(request.user.role);
+    const list = await listOrphanPayments();
+    return reply.send({ ok: true, data: list });
+  });
+
+  const tautkanHandler = async (
+    request: FastifyRequest,
+    reply: FastifyReply
+  ) => {
+    assertVerifierRole(request.user.role);
+    const { paymentId } = request.params as { paymentId: string };
+    const { transaksiId } = tautkanPaymentSchema.parse(request.body);
+    const data = await tautkanPembayaran(paymentId, transaksiId, request.user.id);
+    return reply.send({ ok: true, data });
+  };
+
+  // Kontrak utama: /api/payments/:id/tautkan
+  app.post("/:paymentId/tautkan", tautkanHandler);
+  // Alias lama yang dipakai frontend sebelum kontrak ini.
+  app.post("/qris/:paymentId/tautkan", tautkanHandler);
 
   app.get("/qris/history", async (request, reply) => {
     assertVerifierRole(request.user.role);

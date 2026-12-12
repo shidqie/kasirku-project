@@ -2,7 +2,7 @@ interface LogoProps {
   className?: string;
 }
 
-export function Logo({ className = "h-8 w-8" }: LogoProps) {
+export function Logo({ className = "h-10 w-10" }: LogoProps) {
   return (
     <img
       src="/logo.png"

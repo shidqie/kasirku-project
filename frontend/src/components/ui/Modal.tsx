@@ -12,7 +12,7 @@ export interface ModalProps {
   children?: ReactNode;
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
-  /** "floating": kartu melayang dengan handle, untuk sheet minimalis. Default tidak berubah. */
+  /** "floating": kartu melayang dengan handle di bawah (mobile). Default: dialog di tengah. */
   variant?: "default" | "floating";
   className?: string;
   /** Tutup saat area gelap diklik. Default true. */
@@ -60,16 +60,27 @@ export function Modal({
     };
   }, [open]);
 
+  // Kunci scroll halaman di belakang modal
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
   if (!open) return null;
 
   return (
     <div
       className={cn(
-        "fixed inset-0 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center",
+        // z-[60]: di atas bottom nav (z-50) dan backdrop FAB (z-40)
+        "fixed inset-0 z-[60] flex justify-center bg-black/50 backdrop-blur-[2px]",
         floating
-          ? // di atas bottom nav (z-50) dan backdrop FAB (z-40); memperhitungkan safe-area
-            "z-[60] px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
-          : "z-50 p-4"
+          ? "items-end px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:items-center sm:p-4"
+          : // default: selalu di tengah, juga di mobile
+            "items-center p-4"
       )}
       onMouseDown={(event) => {
         if (closeOnBackdrop && event.target === event.currentTarget) onClose();
@@ -82,31 +93,35 @@ export function Modal({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         className={cn(
-          "max-h-[90vh] w-full overflow-y-auto bg-app-surface",
+          "flex w-full flex-col overflow-hidden bg-app-surface",
+          "max-h-[85dvh]",
           floating
             ? "rounded-3xl shadow-2xl"
-            : "rounded-xl border border-app-border shadow-xl",
+            : "rounded-2xl border border-app-border shadow-xl",
           sizeClasses[size],
           className
         )}
       >
+        {/* Handle hanya untuk variant floating */}
         {floating && (
           <div
             aria-hidden
-            className="mx-auto mt-2 h-1 w-10 rounded-full bg-app-border"
+            className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-app-border"
           />
         )}
 
+        {/* Header */}
         <div
           className={cn(
-            "flex items-start justify-between gap-3 px-5",
-            floating ? "mb-0 pt-3" : "mb-4 p-5 pb-0"
+            "flex shrink-0 items-start justify-between gap-3 px-4 sm:px-5",
+            floating ? "pt-3" : "pt-4 sm:pt-5"
           )}
         >
           <div className="min-w-0">
             <h3
               id={titleId}
               className={cn(
+                "break-words",
                 floating
                   ? "text-sm font-medium text-app-muted"
                   : "text-base font-semibold text-app-text"
@@ -129,12 +144,18 @@ export function Modal({
           />
         </div>
 
-        <div className={cn("px-5", floating ? "pb-4 pt-2" : "p-5 pt-4")}>
+        {/* Body: hanya area ini yang scroll */}
+        <div
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5",
+            floating ? "pb-4 pt-2" : "py-4"
+          )}
+        >
           {children}
         </div>
 
         {footer && (
-          <div className="flex items-center justify-end gap-2 border-t border-app-border px-5 py-3">
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-app-border px-4 py-3 sm:px-5">
             {footer}
           </div>
         )}

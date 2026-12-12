@@ -95,6 +95,7 @@ model User {
   verifiedPayments Payment[] @relation("VerifiedPayments")
 
   pembayaranPiutangDiterima PembayaranPiutang[] @relation("PenerimaPembayaranPiutang")
+  piutangDibuat             Piutang[]           @relation("PiutangDibuatOleh")
 
   mutasiKas    MutasiKas[]
   riwayatHarga RiwayatHarga[]
@@ -343,11 +344,17 @@ model Piutang {
   jatuhTempo DateTime?
   catatan    String?
 
+  /// Nama orang yang mengambil barang (teks bebas, bukan user sistem).
+  diambilOleh  String?
+  /// Kasir/user yang mencatat kasbon. Null untuk bon dari checkout Kasir.
+  dibuatOlehId String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   pelanggan Pelanggan  @relation(fields: [pelangganId], references: [id])
   transaksi Transaksi? @relation(fields: [transaksiId], references: [id])
+  dibuatOleh User?     @relation("PiutangDibuatOleh", fields: [dibuatOlehId], references: [id])
 
   items      PiutangItem[]
   pembayaran PembayaranPiutang[]
@@ -356,6 +363,7 @@ model Piutang {
   @@index([status])
   @@index([createdAt])
   @@index([jatuhTempo])
+  @@index([dibuatOlehId])
 }
 
 // ======================================================
@@ -393,8 +401,11 @@ model PembayaranPiutang {
   nomorPembayaran String @unique
   idempotencyKey  String @unique
 
-  jumlah Int
-  metode MetodeBayar @default(TUNAI)
+  jumlah       Int
+  /// Hanya terisi untuk pembayaran tunai.
+  uangDiterima Int?
+  kembalian    Int?
+  metode       MetodeBayar @default(TUNAI)
 
   nomorReferensi String?
   catatan        String?

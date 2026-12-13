@@ -1,11 +1,14 @@
 export type Role = "OWNER" | "ADMIN" | "KASIR";
 
+export type StatusAkun = "PENDING" | "ACTIVE" | "REJECTED" | "SUSPENDED";
+
 export interface User {
   id: string;
   email: string;
   nama: string;
   role: Role;
   permissions: string[];
+  status?: StatusAkun;
 }
 
 export interface Produk {

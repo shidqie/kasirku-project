@@ -3,12 +3,22 @@ const BASE_URL = import.meta.env.VITE_API_URL || "/api";
 export class ApiError extends Error {
   status: number;
   code?: string;
+  reason?: string | null;
+  details?: unknown;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    reason?: string | null,
+    details?: unknown
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.reason = reason;
+    this.details = details;
   }
 }
 
@@ -42,11 +52,18 @@ async function requestJson(
 
 function throwIfError(res: Response, json: unknown): void {
   if (!res.ok) {
-    const body = json as { message?: string; code?: string } | null;
+    const body = json as {
+      message?: string;
+      code?: string;
+      reason?: string | null;
+      details?: unknown;
+    } | null;
     throw new ApiError(
       body?.message ?? `Permintaan gagal (${res.status})`,
       res.status,
-      body?.code
+      body?.code,
+      body?.reason,
+      body?.details
     );
   }
 }

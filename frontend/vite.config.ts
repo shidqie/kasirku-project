@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { VitePWA } from "vite-plugin-pwa";
 import path from "node:path";
 
 export default defineConfig(({ mode }) => {
@@ -8,7 +9,48 @@ export default defineConfig(({ mode }) => {
     rootEnv.VITE_NEON_REALTIME_URL || rootEnv.NEON_REALTIME_URL || "";
 
   return {
-    plugins: [react()],
+    plugins: [
+      react(),
+      VitePWA({
+        registerType: "autoUpdate",
+        includeAssets: ["icon-192.png", "icon-512.png"],
+        manifest: {
+          name: "Kasirku",
+          short_name: "Kasirku",
+          display: "standalone",
+          start_url: "/",
+          background_color: "#ffffff",
+          theme_color: "#ffffff",
+          icons: [
+            { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+            { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+          ],
+        },
+        workbox: {
+          navigateFallback: "/index.html",
+          // API dan koneksi realtime jangan dialihkan ke index.html
+          navigateFallbackDenylist: [/^\/api\//],
+          runtimeCaching: [
+            {
+              // data produk: dipakai kasir saat offline
+              urlPattern: ({ url }) =>
+                url.pathname.startsWith("/api/products"),
+              handler: "NetworkFirst",
+              options: {
+                cacheName: "api-products",
+                networkTimeoutSeconds: 3,
+                expiration: {
+                  maxEntries: 50,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+              },
+            },
+          ],
+        },
+        // aktifkan service worker juga saat `npm run dev` untuk uji cepat
+        devOptions: { enabled: false },
+      }),
+    ],
     define: {
       "import.meta.env.VITE_NEON_REALTIME_URL": JSON.stringify(realtimeUrl),
     },
@@ -18,14 +60,14 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-  port: 5173,
-  strictPort: true, // gagal start kalau 5173 dipakai, tidak pindah ke 5174
-  proxy: {
-    "/api": {
-      target: "http://localhost:3000",
-      changeOrigin: true,
+      port: 5173,
+      strictPort: true,
+      proxy: {
+        "/api": {
+          target: "http://localhost:3000",
+          changeOrigin: true,
+        },
+      },
     },
-  },
-},
   };
 });

@@ -6,8 +6,11 @@ export function useOnlineStatus() {
   );
 
   useEffect(() => {
-    const onOnline = () => setOnline(true);
+    const onOnline = () => {
+      setOnline(true);
+    };
     const onOffline = () => setOnline(false);
+
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     return () => {

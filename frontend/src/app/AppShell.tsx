@@ -1,7 +1,9 @@
 import { Outlet, useLocation } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
+import { PageContainer } from "@/components/layout/PageContainer";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { BottomNav } from "@/components/layout/navigation/BottomNav";
+import { useAuthStore } from "@/stores/auth.store";
 import { resolvePageTitle } from "./menu.config";
 
 /**
@@ -18,6 +20,7 @@ import { resolvePageTitle } from "./menu.config";
  */
 export function AppShell() {
   const location = useLocation();
+  const user = useAuthStore((s) => s.user);
   const title = resolvePageTitle(location.pathname);
 
   return (
@@ -25,10 +28,12 @@ export function AppShell() {
       <Sidebar />
 
       <div className="lg:pl-64">
-        <Header title={title} />
+        <Header title={title} role={user?.role} />
 
-        <main className="mx-auto max-w-5xl px-4 py-5 pb-24 [--page-offset:10.75rem] lg:pb-10 lg:[--page-offset:7.25rem]">
-          <Outlet />
+        <main className="min-w-0 [--page-offset:10.75rem] lg:[--page-offset:7.25rem]">
+          <PageContainer>
+            <Outlet />
+          </PageContainer>
         </main>
       </div>
 

@@ -1,14 +1,27 @@
 import { z } from "zod";
 
-export const loginSchema = z.object({
-  email: z.string().email("Format email tidak valid"),
-  password: z.string().min(4, "Password minimal 4 karakter"),
+export const loginSchema = z
+  .object({
+    email: z.string().trim().min(1).optional(),
+    identifier: z.string().trim().min(1).optional(),
+    password: z.string().min(4, "Password atau PIN minimal 4 karakter"),
+  })
+  .refine((data) => Boolean(data.email || data.identifier), {
+    message: "Email atau username wajib diisi",
+    path: ["email"],
+  });
+
+/** Role yang boleh dibuat lewat registrasi publik. Admin tidak termasuk. */
+export const registerRoleSchema = z.enum(["kasir", "owner"], {
+  errorMap: () => ({ message: "Peran harus kasir atau owner" }),
 });
 
 export const registerSchema = z.object({
-  nama: z.string().min(2, "Nama minimal 2 karakter").max(80),
+  nama: z.string().trim().min(2, "Nama minimal 2 karakter").max(80),
   email: z.string().email("Format email tidak valid"),
-  password: z.string().min(6, "Password minimal 6 karakter"),
+  password: z.string().min(8, "Password minimal 8 karakter"),
+  // Default kasir agar klien lama yang tidak mengirim role tetap berjalan.
+  role: registerRoleSchema.default("kasir"),
 });
 
 export const googleLoginSchema = z.object({

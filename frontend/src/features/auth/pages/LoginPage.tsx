@@ -3,15 +3,22 @@ import { Link, useNavigate } from "react-router-dom";
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { Eye, EyeOff, Moon, Store, Sun } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
-import { Button, Field, IconButton, Input } from "@/components/ui";
-import { apiFetch } from "@/lib/api-client";
+import { Alert, Button, Field, IconButton, Input } from "@/components/ui";
+import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth.store";
 import { useToast } from "@/hooks/useToast";
 import { useTheme } from "@/hooks/useTheme";
 import { User } from "@/types";
 
-type AuthMode = "login" | "register";
 type AuthResponse = { token: string; user: User; isNew?: boolean };
+
+type LoginError = {
+  tone: "warning" | "danger";
+  title: string;
+  message: string;
+  reason?: string | null;
+  daftarUlang?: boolean;
+};
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
@@ -19,18 +26,45 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undef
 const inputCls =
   "rounded-none border-x-0 border-t-0 border-b border-app-border bg-transparent px-0 focus:border-app-text";
 
-const linkCls = "underline underline-offset-4";
-
 /* Ambil nama depan agar pesan sambutan singkat */
 const namaDepan = (nama: string) => nama.trim().split(/\s+/)[0] || nama;
 
+/** Status akun dari server ditampilkan sebagai pesan, bukan toast generik. */
+function toLoginError(err: unknown): LoginError | null {
+  if (!(err instanceof ApiError)) return null;
+
+  if (err.code === "PENDING") {
+    return {
+      tone: "warning",
+      title: "Menunggu verifikasi",
+      message: "Akun Anda masih menunggu verifikasi admin.",
+    };
+  }
+  if (err.code === "REJECTED") {
+    return {
+      tone: "danger",
+      title: "Pendaftaran ditolak",
+      message: "Pendaftaran Anda ditolak.",
+      reason: err.reason,
+      daftarUlang: true,
+    };
+  }
+  if (err.code === "SUSPENDED") {
+    return {
+      tone: "danger",
+      title: "Akun dinonaktifkan",
+      message: "Akun Anda dinonaktifkan. Hubungi admin.",
+    };
+  }
+  return null;
+}
+
 export function LoginPage() {
-  const [mode, setMode] = useState<AuthMode>("login");
-  const [nama, setNama] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loginError, setLoginError] = useState<LoginError | null>(null);
 
   const { token, setAuth } = useAuthStore();
   const navigate = useNavigate();
@@ -38,17 +72,9 @@ export function LoginPage() {
   const uid = useId();
   const { dark, toggle } = useTheme();
 
-  const isLogin = mode === "login";
-
   useEffect(() => {
     if (token) navigate("/", { replace: true });
   }, [token, navigate]);
-
-  const switchMode = () => {
-    setMode(isLogin ? "register" : "login");
-    setPassword("");
-    setShowPassword(false);
-  };
 
   const onAuthSuccess = (res: AuthResponse, pesan: string) => {
     setAuth(res.token, res.user);
@@ -58,6 +84,12 @@ export function LoginPage() {
 
   /* Menerjemahkan pesan teknis dari server menjadi pesan yang jelas untuk pengguna */
   const onAuthError = (err: unknown) => {
+    const statusError = toLoginError(err);
+    if (statusError) {
+      setLoginError(statusError);
+      return;
+    }
+
     const raw = err instanceof Error ? err.message : "";
 
     if (/belum dikonfigurasi/i.test(raw)) {
@@ -68,31 +100,22 @@ export function LoginPage() {
       toast.error("Tidak bisa terhubung ke server. Periksa koneksi internetmu.");
       return;
     }
-    toast.error(
-      raw || (isLogin ? "Gagal masuk. Coba lagi." : "Gagal membuat akun. Coba lagi.")
-    );
+    toast.error(raw || "Gagal masuk. Coba lagi.");
   };
 
-  /* ---------- Masuk / Daftar dengan email ---------- */
+  /* ---------- Masuk dengan email ---------- */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setLoginError(null);
 
     try {
-      const endpoint = isLogin ? "/auth/login" : "/auth/register";
-      const payload = isLogin
-        ? { email: email.trim(), password }
-        : { nama: nama.trim(), email: email.trim(), password };
-
-      const res = await apiFetch<AuthResponse>(endpoint, {
+      const res = await apiFetch<AuthResponse>("/auth/login", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ identifier: email.trim(), password }),
       });
 
-      onAuthSuccess(
-        res,
-        isLogin ? `Selamat datang, ${namaDepan(res.user.nama)}` : `Akun ${res.user.nama} berhasil dibuat`
-      );
+      onAuthSuccess(res, `Selamat datang, ${namaDepan(res.user.nama)}`);
     } catch (err) {
       onAuthError(err);
     } finally {
@@ -107,6 +130,7 @@ export function LoginPage() {
       return;
     }
     setLoading(true);
+    setLoginError(null);
 
     try {
       // Backend memverifikasi idToken lalu mencocokkan email dengan user terdaftar
@@ -159,71 +183,86 @@ export function LoginPage() {
             {/* Judul */}
             <div className="mb-6 space-y-1.5 text-center">
               <h1 className="text-2xl font-bold tracking-tight text-app-text">
-                {isLogin ? "Masuk ke akunmu" : "Buat akun kasir"}
+                Masuk ke akunmu
               </h1>
               <p className="text-sm text-app-muted">
-                {isLogin
-                  ? "Masukkan email dan password untuk masuk"
-                  : "Isi data di bawah untuk membuat akun"}
+                Masukkan email/username dan password/PIN untuk masuk
               </p>
             </div>
 
+            {loginError && (
+              <Alert
+                tone={loginError.tone}
+                title={loginError.title}
+                className="mb-4 text-left"
+              >
+                <p>{loginError.message}</p>
+                {loginError.tone === "danger" && loginError.reason && (
+                  <p className="mt-1">
+                    Alasan: <span className="font-medium">{loginError.reason}</span>
+                  </p>
+                )}
+                {loginError.daftarUlang && (
+                  <p className="mt-2">
+                    <Link
+                      to="/daftar"
+                      className="font-medium underline underline-offset-4"
+                    >
+                      Daftar ulang
+                    </Link>
+                  </p>
+                )}
+                {loginError.tone === "warning" && (
+                  <p className="mt-2">
+                    <Link
+                      to="/daftar/menunggu"
+                      className="font-medium underline underline-offset-4"
+                    >
+                      Lihat status pendaftaran
+                    </Link>
+                  </p>
+                )}
+              </Alert>
+            )}
+
             {/* Form */}
             <form onSubmit={handleSubmit} className="space-y-5">
-              {!isLogin && (
-                <Field label="Nama lengkap" htmlFor={`${uid}-nama`}>
-                  <Input
-                    id={`${uid}-nama`}
-                    type="text"
-                    required
-                    minLength={2}
-                    autoComplete="name"
-                    value={nama}
-                    onChange={(e) => setNama(e.target.value)}
-                    placeholder="Budi Santoso"
-                    className={inputCls}
-                  />
-                </Field>
-              )}
-
-              <Field label="Email" htmlFor={`${uid}-email`}>
+              <Field label="Email atau username" htmlFor={`${uid}-email`}>
                 <Input
                   id={`${uid}-email`}
-                  type="email"
+                  type="text"
                   required
-                  autoComplete="email"
-                  inputMode="email"
+                  autoComplete="username"
+                  inputMode="text"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="nama@toko.id"
+                  placeholder="nama@toko.id atau username"
                   className={inputCls}
                 />
               </Field>
 
               <Field
-                label="Password"
+                label="Password atau PIN"
                 htmlFor={`${uid}-password`}
                 aside={
-                  isLogin && (
-                    <Link
-                      to="/lupa-password"
-                      tabIndex={0}
-                      className="text-xs text-app-muted underline-offset-4 transition-colors hover:text-app-text hover:underline"
-                    >
-                      Lupa password?
-                    </Link>
-                  )
+                  <Link
+                    to="/lupa-password"
+                    tabIndex={0}
+                    className="text-xs text-app-muted underline-offset-4 transition-colors hover:text-app-text hover:underline"
+                  >
+                    Lupa password?
+                  </Link>
                 }
               >
                 <Input
                   id={`${uid}-password`}
                   type={showPassword ? "text" : "password"}
                   required
-                  minLength={isLogin ? undefined : 6}
-                  autoComplete={isLogin ? "current-password" : "new-password"}
+                  minLength={4}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={isLogin ? "Masukkan password" : "Minimal 6 karakter"}
+                  placeholder="Masukkan password atau PIN"
                   className={`${inputCls} pr-10`}
                   trailingIcon={
                     <IconButton
@@ -251,7 +290,7 @@ export function LoginPage() {
                 fullWidth
                 className="mt-2 h-10 rounded-md"
               >
-                {isLogin ? "Masuk" : "Buat akun"}
+                Masuk
               </Button>
             </form>
 
@@ -267,7 +306,7 @@ export function LoginPage() {
                 <div className={`flex justify-center ${loading ? "pointer-events-none opacity-50" : ""}`}>
                   <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
                     <GoogleLogin
-                      text={isLogin ? "signin_with" : "signup_with"}
+                      text="signin_with"
                       theme={dark ? "filled_black" : "outline"}
                       shape="rectangular"
                       size="medium"
@@ -280,17 +319,15 @@ export function LoginPage() {
               </>
             )}
 
-            {/* Ganti mode */}
+            {/* Daftar */}
             <p className="mt-6 text-center text-sm text-app-muted">
-              {isLogin ? "Belum punya akun? " : "Sudah punya akun? "}
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={switchMode}
-                className={`h-auto p-0 text-sm font-medium text-app-text ${linkCls}`}
+              Belum punya akun?{" "}
+              <Link
+                to="/daftar"
+                className="font-medium text-app-text underline underline-offset-4"
               >
-                {isLogin ? "Daftar" : "Masuk"}
-              </Button>
+                Daftar
+              </Link>
             </p>
           </div>
         </div>
@@ -301,8 +338,6 @@ export function LoginPage() {
         aria-hidden="true"
         className="relative hidden items-center justify-center overflow-hidden bg-app-subtle lg:flex"
       >
-        {/* Untuk memakai gambar sendiri:
-            <img src="/login-bg.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" /> */}
         <div className="absolute h-[28rem] w-[28rem] rounded-full border border-app-border/70" />
         <div className="absolute h-72 w-72 rounded-full border border-app-border" />
         <div className="relative flex h-28 w-28 items-center justify-center rounded-full bg-app-surface shadow-sm ring-1 ring-app-border">

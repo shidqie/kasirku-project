@@ -7,9 +7,10 @@ import { useToast } from "@/hooks/useToast";
 import { transaksiApi } from "@/features/transaksi/api";
 import { uploadQuickQrisProof } from "@/features/qris/upload-proof";
 import { Logo } from "@/components/layout/Logo";
-import { Avatar, DisabledMenuItem, IconButton, NavIcon } from "@/components/ui";
+import { Avatar, Badge, DisabledMenuItem, IconButton, NavIcon } from "@/components/ui";
 import { useAuthStore } from "@/stores/auth.store";
 import { canAccessMenuItem, MENU_GROUPS } from "@/app/menu.config";
+import { usePendingVerifikasiCount } from "@/features/verifikasi";
 
 const ROLE_LABEL = {
   OWNER: "Owner",
@@ -30,6 +31,7 @@ export function Sidebar() {
   const [quickQrisOpen, setQuickQrisOpen] = useState(false);
   const navigate = useNavigate();
   const toast = useToast();
+  const pendingVerifikasi = usePendingVerifikasiCount(user?.role === "ADMIN");
 
   const nama = user?.nama ?? "Pengguna";
   const peran = user ? ROLE_LABEL[user.role] : "";
@@ -73,24 +75,6 @@ export function Sidebar() {
                   <ul className="space-y-0.5">
                     {items.map((item) => {
                       const isQuickQris = item.id === "qris";
-
-                      if (item.disabled) {
-                        return (
-                          <li key={item.id}>
-                            <DisabledMenuItem
-                              icon={
-                                <NavIcon
-                                  name={item.icon}
-                                  className="h-[18px] w-[18px] shrink-0"
-                                />
-                              }
-                              label={item.label}
-                              className="py-2"
-                            />
-                          </li>
-                        );
-                      }
-
                       return (
                         <li key={item.id}>
                           <NavLink
@@ -103,7 +87,15 @@ export function Sidebar() {
                               name={item.icon}
                               className="h-[18px] w-[18px] shrink-0 text-app-muted"
                             />
-                            <span className="truncate">{item.label}</span>
+                            <span className="min-w-0 flex-1 truncate">
+                              {item.label}
+                            </span>
+                            {item.id === "verifikasi-registrasi" &&
+                              pendingVerifikasi > 0 && (
+                                <Badge tone="danger">
+                                  {pendingVerifikasi > 9 ? "9+" : pendingVerifikasi}
+                                </Badge>
+                              )}
                           </NavLink>
                         </li>
                       );

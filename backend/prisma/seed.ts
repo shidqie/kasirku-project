@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
-import { PrismaClient, Role, StatusPiutang } from "@prisma/client";
+import { PrismaClient, Role, StatusAkun, StatusPiutang } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
@@ -21,6 +21,7 @@ async function main() {
   const ownerHash = await bcrypt.hash("owner123", 10);
   const pinHash = await bcrypt.hash("123456", 10);
   const kasirHash = await bcrypt.hash("kasir123", 10);
+  const adminHash = await bcrypt.hash("admin123", 10);
 
   await prisma.user.upsert({
     where: { email: "owner@kasirku.id" },
@@ -30,7 +31,21 @@ async function main() {
       email: "owner@kasirku.id",
       passwordHash: ownerHash,
       role: Role.OWNER,
+      status: StatusAkun.ACTIVE,
       pinOwnerHash: pinHash,
+      permissions: ["*"],
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "admin@kasirku.id" },
+    update: { role: Role.ADMIN, status: StatusAkun.ACTIVE, aktif: true },
+    create: {
+      nama: "Admin Toko",
+      email: "admin@kasirku.id",
+      passwordHash: adminHash,
+      role: Role.ADMIN,
+      status: StatusAkun.ACTIVE,
       permissions: ["*"],
     },
   });
@@ -43,6 +58,7 @@ async function main() {
       email: "kasir@kasirku.id",
       passwordHash: kasirHash,
       role: Role.KASIR,
+      status: StatusAkun.ACTIVE,
       permissions: ["pos:create", "piutang:read", "piutang:pay", "produk:read"],
     },
   });
@@ -81,6 +97,7 @@ async function main() {
     update: {},
     create: {
       id: "plg-budi",
+      kode: "PLG-001",
       nama: "Pak Budi",
       telepon: "081311112222",
       alamat: "RT 02 / RW 01",
@@ -93,6 +110,7 @@ async function main() {
     update: {},
     create: {
       id: "plg-sari",
+      kode: "PLG-002",
       nama: "Bu Sari",
       telepon: "081333334444",
       alamat: "RT 04 / RW 02",

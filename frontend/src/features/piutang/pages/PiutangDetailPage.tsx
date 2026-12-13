@@ -24,6 +24,7 @@ import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
 import { PayItemModal } from "../components/PayItemModal";
 import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
 import { AddKasbonForm } from "../components/AddKasbonForm";
+import { buatPdfPiutang } from "../utils/buatPdfPiutang";
 import { PaymentTable, BuktiPembayaran, isQris, type PaymentRow } from "../components/PaymentTable";
 import {
   STATUS_TONE,
@@ -356,6 +357,7 @@ function PiutangDetailContent({
   const [openAdd, setOpenAdd] = useState(false);
   const [filterValues, setFilterValues] = useState<FilterValues>({});
   const [query, setQuery] = useState("");
+  const [pdfLoading, setPdfLoading] = useState(false);
 
   const tab: TabKey = searchParams.get("tab") === "pembayaran" ? "pembayaran" : "bon";
   const bonParam = searchParams.get("bon");
@@ -595,6 +597,36 @@ function PiutangDetailContent({
     setOpenSemua(false);
   };
 
+  const unduhPdf = async () => {
+    if (pdfLoading) return;
+    // Unduh seluruh data pelanggan, bukan hanya yang sedang terfilter.
+    if (hariList.length === 0) {
+      toast.info("Belum ada data untuk diunduh.");
+      return;
+    }
+
+    setPdfLoading(true);
+    toast.info("Menyiapkan PDF...");
+    try {
+      await buatPdfPiutang({
+        pelanggan: {
+          nama: pelanggan.nama,
+          telepon: pelanggan.telepon,
+          limitPiutang,
+        },
+        totalSisa,
+        hariList,
+        pembayaran: pembayaranTerurut,
+      });
+      toast.success("PDF berhasil diunduh.");
+    } catch (err) {
+      console.error("Gagal membuat PDF piutang:", err);
+      toast.error("Gagal membuat PDF. Coba lagi.");
+    } finally {
+      setPdfLoading(false);
+    }
+  };
+
   const headerMenuItems = [
     {
       label: totalSisa > 0 ? `Bayar semua (${formatRupiah(totalSisa)})` : "Bayar Semua Bon",
@@ -602,9 +634,9 @@ function PiutangDetailContent({
       onClick: bayarSemua,
     },
     {
-      label: "Unduh PDF",
+      label: pdfLoading ? "Menyiapkan PDF..." : "Unduh PDF",
       icon: <FileDown className="h-4 w-4" />,
-      onClick: () => toast.info("Unduh PDF segera hadir."),
+      onClick: unduhPdf,
     },
   ];
 

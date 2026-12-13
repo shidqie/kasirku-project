@@ -4,6 +4,7 @@ import {
   forgotPasswordController,
   googleLoginController,
   loginController,
+  loginHistoryController,
   meController,
   registerController,
   resetPasswordController,
@@ -17,7 +18,11 @@ const AUTH_STRICT_RATE_LIMIT = {
 
 export async function authRoutes(app: FastifyInstance) {
   app.post("/login", loginController);
-  app.post("/register", registerController);
+  app.post(
+    "/register",
+    { config: { rateLimit: { max: 10, timeWindow: "15 minutes" } } },
+    registerController
+  );
   app.post(
     "/google",
     { config: { rateLimit: AUTH_STRICT_RATE_LIMIT } },
@@ -34,5 +39,6 @@ export async function authRoutes(app: FastifyInstance) {
     resetPasswordController
   );
   app.get("/me", { preHandler: [authenticate] }, meController);
+  app.get("/login-history", { preHandler: [authenticate] }, loginHistoryController);
   app.post("/verify-pin", { preHandler: [authenticate] }, verifyPinController);
 }

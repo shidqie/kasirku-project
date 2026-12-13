@@ -25,6 +25,7 @@ export const payPiutangSchema = z.object({
   uangDiterima: z.number().int().nonnegative().optional(),
   metode: z.enum(["TUNAI", "QRIS", "TRANSFER"]).default("TUNAI"),
   nomorReferensi: z.string().max(100).optional(),
+  buktiUrl: z.string().optional(),
   catatan: z.string().max(255).optional(),
   // Dibuat sekali saat form dibuka. Opsional dulu supaya frontend lama tidak rusak.
   idempotencyKey: z.string().min(8).max(100).optional(),

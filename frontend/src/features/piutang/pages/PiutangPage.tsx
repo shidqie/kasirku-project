@@ -23,6 +23,7 @@ import { AddKasbonForm } from "../components/AddKasbonForm";
 import { PayItemModal } from "../components/PayItemModal";
 import { usePiutang } from "../hooks/usePiutang";
 import { usePayKasbon } from "../hooks/usePayKasbon";
+import { buatPdfDaftarPiutang } from "../utils/buatPdfDaftarPiutang";
 
 /* ---------------------------------------------------------------------------
  * Definisi filter
@@ -119,6 +120,7 @@ export function PiutangPage() {
   // Pencarian + filter (dikelola DataTableToolbar), sama dengan Pelanggan
   const [query, setQuery] = useState("");
   const [filterValues, setFilterValues] = useState<FilterValues>({});
+  const [pdfLoading, setPdfLoading] = useState(false);
 
   // Kolom input selalu langsung mengikuti ketikan; penyaringan tabel boleh
   // tertinggal sebentar supaya mengetik tetap mulus saat datanya banyak.
@@ -172,7 +174,45 @@ export function PiutangPage() {
     if (id) navigate(`/piutang/${id}`);
   };
 
-  // Aksi menu header. Handler masih placeholder, halaman/form-nya menyusul.
+  // Aksi menu header.
+  const unduhPdf = async () => {
+    if (pdfLoading) return;
+    // Yang dicetak adalah baris yang sedang tampil (pencarian + filter aktif).
+    if (filtered.length === 0) {
+      toast.info("Belum ada data untuk diunduh.");
+      return;
+    }
+
+    // Keterangan filter ikut dicetak supaya isi PDF tidak membingungkan.
+    const labelOf = (key: string, value: string) =>
+      FILTERS.find((f) => f.key === key)?.options.find((o) => o.value === value)
+        ?.label;
+    const bagian: string[] = [];
+    if (query.trim()) bagian.push(`Pencarian: "${query.trim()}"`);
+    for (const [key, value] of Object.entries(filterValues)) {
+      if (!value) continue;
+      const label = labelOf(key, value);
+      if (label) bagian.push(label);
+    }
+    const keterangan =
+      bagian.length > 0 ? `Data terfilter — ${bagian.join(" · ")}` : undefined;
+
+    setPdfLoading(true);
+    try {
+      await buatPdfDaftarPiutang({
+        items: filtered,
+        totalSisa: data?.ringkasan.totalSisa ?? 0,
+        keterangan,
+      });
+      toast.success("PDF berhasil diunduh.");
+    } catch (err) {
+      console.error("Gagal membuat PDF daftar piutang:", err);
+      toast.error("Gagal membuat PDF. Coba lagi.");
+    } finally {
+      setPdfLoading(false);
+    }
+  };
+
   const headerMenuItems = [
     {
       label: "Tambah Pelanggan",
@@ -180,9 +220,9 @@ export function PiutangPage() {
       onClick: () => toast.info("Form tambah pelanggan segera hadir."),
     },
     {
-      label: "Unduh PDF",
+      label: pdfLoading ? "Menyiapkan PDF..." : "Unduh PDF",
       icon: <FileDown className="h-4 w-4" />,
-      onClick: () => toast.info("Unduh PDF segera hadir."),
+      onClick: unduhPdf,
     },
   ];
 

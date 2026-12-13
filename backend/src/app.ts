@@ -4,14 +4,17 @@ import Fastify from "fastify";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { registerRateLimit } from "./middleware/rate-limit.js";
+import { adminRegistrationsRoutes } from "./modules/admin-registrations/admin-registrations.routes.js";
 import { auditRoutes } from "./modules/audit/audit.routes.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
+import { notificationsRoutes } from "./modules/notifications/notifications.routes.js";
 import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
 import { hargaRoutes } from "./modules/harga/harga.routes.js";
 import { laporanRoutes } from "./modules/laporan/laporan.routes.js";
 import { pelangganRoutes } from "./modules/pelanggan/pelanggan.routes.js";
 import { paymentsRoutes } from "./modules/payments/payments.routes.js";
 import { paymentsWebhookRoutes } from "./modules/payments/payments.webhook.routes.js";
+import { ownerRoutes } from "./modules/owner/owner.routes.js";
 import { pengaturanRoutes } from "./modules/pengaturan/pengaturan.routes.js";
 import { piutangRoutes } from "./modules/piutang/piutang.routes.js";
 import { produkRoutes } from "./modules/produk/produk.routes.js";
@@ -55,6 +58,11 @@ export async function buildApp() {
   }));
 
   await app.register(authRoutes, { prefix: "/api/auth" });
+  await app.register(notificationsRoutes, { prefix: "/api/notifications" });
+  await app.register(adminRegistrationsRoutes, {
+    prefix: "/api/admin/registrations",
+  });
+  await app.register(ownerRoutes, { prefix: "/api/owner" });
   await app.register(usersRoutes, { prefix: "/api/users" });
   await app.register(produkRoutes, { prefix: "/api/produk" });
   await app.register(hargaRoutes, { prefix: "/api/harga" });

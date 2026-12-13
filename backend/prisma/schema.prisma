@@ -18,6 +18,15 @@ enum Role {
   KASIR
 }
 
+/// Status akun hasil registrasi publik.
+/// Akun baru selalu PENDING sampai disetujui admin.
+enum StatusAkun {
+  PENDING
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
 enum MetodeBayar {
   TUNAI
   QRIS
@@ -76,6 +85,7 @@ enum SumberKas {
 model User {
   id           String   @id @default(cuid())
   nama         String
+  username     String?  @unique
   email        String   @unique
   passwordHash String
   role         Role     @default(KASIR)
@@ -83,6 +93,7 @@ model User {
   googleSub    String?  @unique @map("google_sub")
   tokenVersion Int      @default(0) @map("token_version")
   aktif        Boolean  @default(true)
+  status          StatusAkun @default(PENDING)
   permissions  String[] @default([])
 
   createdAt DateTime @default(now())
@@ -408,6 +419,7 @@ model PembayaranPiutang {
   metode       MetodeBayar @default(TUNAI)
 
   nomorReferensi String?
+  buktiUrl       String?
   catatan        String?
 
   diterimaOlehId String

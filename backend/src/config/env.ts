@@ -43,6 +43,16 @@ const envSchema = z.object({
   AWS_REGION: z.string().optional(),
   NEON_REALTIME_URL: z.string().optional(),
   NEON_REALTIME_SECRET: z.string().optional(),
+
+  // Halaman piutang owner diakses lewat link rahasia ?k=<slug>.
+  OWNER_PIUTANG_SLUG: z
+    .string()
+    .min(24, "OWNER_PIUTANG_SLUG minimal 24 karakter")
+    .default("kasirku-owner-piutang-dev-slug-2026"),
+  // Masa berlaku token owner (1-2 jam).
+  OWNER_TOKEN_TTL: z.string().default("2h"),
+  OWNER_PIN_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  OWNER_PIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
 });
 
 export type Env = z.infer<typeof envSchema>;

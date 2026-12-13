@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api-client";
+import type { PiutangDetailResponse, PiutangListResponse } from "./types";
 
 export interface CreateKasbonItemPayload {
   namaItem: string;

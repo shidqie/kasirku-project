@@ -9,6 +9,8 @@ export interface JwtUserPayload {
   role: "OWNER" | "ADMIN" | "KASIR";
   permissions: string[];
   tokenVersion?: number;
+  /** Penanda token khusus halaman owner, mis. "owner-piutang". */
+  scope?: string;
 }
 
 declare module "@fastify/jwt" {
@@ -28,10 +30,17 @@ export async function authenticate(request: FastifyRequest, _reply: FastifyReply
   if (typeof request.user.tokenVersion === "number") {
     const current = await prisma.user.findUnique({
       where: { id: request.user.id },
-      select: { aktif: true, tokenVersion: true },
+      select: { aktif: true, tokenVersion: true, status: true },
     });
-    if (!current || !current.aktif || current.tokenVersion !== request.user.tokenVersion) {
-      throw new UnauthorizedError("Sesi telah dicabut, silakan masuk kembali");
+    if (
+      !current ||
+      !current.aktif ||
+      current.status !== "ACTIVE" ||
+      current.tokenVersion !== request.user.tokenVersion
+    ) {
+      throw new UnauthorizedError(
+        "Sesi tidak aktif atau telah dicabut, silakan masuk kembali"
+      );
     }
   }
 }

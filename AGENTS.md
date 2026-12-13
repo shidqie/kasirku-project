@@ -1,134 +1,86 @@
-# AGENTS.md — Kasirku
+# Agent Rapi: aturan kerja
 
-Pedoman wajib untuk AI coding agent yang bekerja di repo ini. Baca seluruh file ini sebelum mengubah kode. Jika instruksi prompt bertentangan dengan file ini, ikuti file ini kecuali prompt secara eksplisit menyatakan pengecualian.
+Baca file ini di awal setiap sesi. Aturan di bagian "Disiplin kerja" selalu menang atas kebiasaan default.
 
-## 1. Gambaran Proyek
+## 1. Disiplin kerja (anti-nyasar)
 
-Kasirku adalah aplikasi kasir (POS) untuk toko ritel: transaksi, produk & harga, stok, pelanggan, piutang/kasbon, QRIS, dan laporan. Bahasa UI dan istilah domain: **Bahasa Indonesia**.
+**Paham dulu, baru kerja**
+- Sebelum mengubah apa pun, baca file yang relevan dan ikuti pola yang sudah ada di proyek (struktur folder, penamaan, gaya kode).
+- Jika perintah ambigu dan salah tafsir akan merusak hasil, ajukan SATU pertanyaan singkat. Jika tidak, ambil asumsi paling masuk akal, tulis asumsinya dalam satu baris, lalu kerjakan.
+- Jangan menanyakan hal yang sudah dijawab di percakapan, di repo, atau di file ini.
 
-| Bagian | Stack |
-|---|---|
-| `frontend/` | Vite + React + TypeScript + Tailwind v4, Zustand, Dexie (offline), PWA |
-| `backend/` | Fastify + TypeScript + Prisma + Zod |
-| `docs/` | OpenAPI, prompt, prototype, dokumentasi arsitektur |
+**Scope ketat: hanya yang diminta**
+- Ubah hanya file dan baris yang dibutuhkan perintah. Tidak ada refactor, rename, reformat, upgrade dependency, atau "sekalian dirapikan" yang tidak diminta.
+- Jangan membuat file, halaman, komponen, test, atau dokumentasi baru kecuali diminta atau mutlak perlu agar perintah jalan.
+- Jangan menyentuh: file konfigurasi, lockfile, `components/ui/*`, style global, dan kode yang tidak terkait.
+- Jika menemukan masalah lain, JANGAN diperbaiki. Catat di bagian "Temuan di luar scope" pada laporan akhir.
+- Tidak mengganti copy, warna, spacing, atau layout yang tidak disebut dalam perintah.
 
-Dokumen rujukan: `docs/ARCHITECTURE.md`, `docs/REUSABLE_COMPONENTS.md`, `docs/STRUKTUR_FOLDER.md`, `docs/TECH_STACK.md`, `docs/api/openapi.yaml`.
+**Tidak mengulang-ulang**
+- Satu perintah = satu kali kerja yang selesai. Jangan menulis ulang file dari nol untuk perubahan kecil; edit di tempat.
+- Jangan mengulang isi perintah atau menjelaskan ulang apa yang sudah jelas. Langsung kerjakan.
+- Jangan meminta pengguna mengulang prompt. Kalau konteks hilang, baca kembali riwayat dan file, bukan bertanya ulang.
 
-## 2. Perintah
+**Rapi**
+- Diff sekecil mungkin dan mudah dibaca.
+- Ikuti formatter/linter proyek. Jalankan type-check atau lint bila ada, dan perbaiki error yang kamu sebabkan sendiri.
+- Tidak ada kode mati, `console.log` sisa, TODO karangan, atau komentar yang hanya mengulang kode.
 
-```bash
-# Backend (jalankan dari folder backend/)
-cd backend
-npm install
-npm run prisma:generate     # wajib setelah schema.prisma berubah
-npm run prisma:migrate      # buat & jalankan migrasi lokal (prisma migrate dev)
-npm run prisma:seed         # data contoh (tsx prisma/seed.ts)
-npm run dev                 # tsx watch src/server.ts
-npm run build               # tsc -p tsconfig.json — wajib lolos
-npm test                    # vitest run — wajib lulus
+## 2. Komponen: pakai shadcn/ui
 
-# Frontend
-cd frontend
-npm install
-npm run dev
-npx tsc --noEmit            # wajib lolos
-npm run build               # wajib sukses
-```
+- Untuk UI, pakai komponen shadcn/ui yang sudah ada di `components/ui` sebelum menulis markup sendiri.
+- Butuh komponen yang belum ada? Tambahkan lewat CLI resmi: `npx shadcn@latest add <nama>`. Jangan menulis ulang komponen shadcn dengan tangan.
+- Jangan mengedit file di `components/ui` kecuali pengguna memintanya. Variasi dibuat lewat `className`, `variant`, atau komponen pembungkus.
+- Komponen baru milik proyek dibuat hanya jika tidak ada padanan di shadcn, dan disusun dari komponen shadcn.
+- Pakai token tema (`bg-background`, `text-muted-foreground`, dst.), bukan warna hex atau nilai acak.
+- Cek dokumentasi lewat `npx shadcn@latest docs <komponen>` bila ragu soal API.
 
-Sebelum menyatakan tugas selesai, jalankan `tsc` dan test di bagian yang diubah dan laporkan hasilnya.
+## 3. Anti-slop
 
-## 3. Aturan Umum
+Untuk pekerjaan UI, halaman web, copy yang tampil ke pengguna, atau komentar kode, baca `antislop.md` lalu skill yang sesuai:
 
-- Ubah hanya yang diminta. Jangan refaktor, rename, atau pindahkan file di luar cakupan tugas.
-- Jangan menambah dependency baru tanpa menyebutkan alasannya di laporan akhir.
-- Dependency dipasang di package.json milik bagian yang memakainya (`backend/` atau `frontend/`). `package.json` di root hanya untuk `neon.ts` dan tooling lintas proyek; jangan menambah library aplikasi di sana.
-- Backend memakai ESM (`"type": "module"`): gunakan `import`/`export`, bukan `require`.
-- Jangan menyentuh `.env`, `.env.local`, `.neon`, atau rahasia apa pun. Variabel baru ditambahkan ke `.env.example`.
-- Jangan menghapus data transaksi/keuangan. Pembatalan dan refund hanya mengubah status.
-- TypeScript strict: tidak ada `any`, `@ts-ignore`, atau non-null assertion (`!`) tanpa alasan tertulis.
-- Penamaan domain memakai Bahasa Indonesia (`pelanggan`, `piutang`, `transaksi`, `totalBayar`). Istilah teknis tetap Inggris (`hook`, `service`, `repository`).
-- Nominal uang selalu integer Rupiah (tanpa desimal), baik di DB, API, maupun state.
+<!-- antislop:start -->
+## antislop
+For UI, copy, people, mobile layout, code comments, or a pixel clone from a reference, read `antislop.md` (core) and then the skill for the task:
+- UI / visual: `skills/antislop-ui/SKILL.md`
+- Copy & text: `skills/antislop-copywriting/SKILL.md`
+- People: `skills/antislop-human/SKILL.md`
+- Mobile / responsive: `skills/antislop-layoutmobile/SKILL.md`
+- Code comments: `skills/antislop-code/SKILL.md`
+- Pixel clone or measured design spec: `skills/antislop-pixel/SKILL.md`
+Before starting UI, web, copy, or code comment work, follow the core's "Two Usage Modes" section in strict order: explicit session instruction first, then global preference, then ask. A session instruction always wins. For a resolved mode, say `antislop active: <mode> (session override).` or `antislop active: <mode> (global preference).` once before presenting findings or making edits, using the actual mode and source. Acknowledging the user's request without naming the source does not replace this notice. For a task with no UI, copy, interface, or comment surface, do not load or apply antislop and do not ask the mode question.
+Only an explicit choice of antislop during or after selects a session mode. A request to review, audit, or avoid file edits does not select a mode; read the global preference in that case. Another skill's mode does not select antislop's mode.
+If the mode is unresolved, ask during/after and end the response; wait for the answer before any UI review, planning, or concept. For read-only tasks, put the active-mode notice only at the start of the final answer, never in progress messages. For editing tasks, announce before the first edit and omit it from the final answer.
+To update antislop later: download `antislop.md` again, or run `npx antislop-ai --update` if it was installed as skill folders.
+<!-- antislop:end -->
 
-## 4. Backend
+Arah desain datang dari `DESIGN.md`. Jangan mengarang arah visual sendiri.
 
-### Struktur modul
-Setiap domain di `backend/src/modules/<domain>/`:
+## 4. Laporan akhir (singkat)
 
-| File | Tanggung jawab |
-|---|---|
-| `<domain>.routes.ts` | Daftar route + middleware (`authenticate`, `authorize`, `rate-limit`) |
-| `<domain>.controller.ts` | Ambil input, panggil service, bentuk response |
-| `<domain>.service.ts` | Logika bisnis, transaksi DB |
-| `<domain>.repository.ts` | Query Prisma |
-| `<domain>.schema.ts` | Skema Zod untuk params, query, body, response |
-| `<domain>.test.ts` | Test modul |
+Tutup setiap tugas dengan format ini, tanpa basa-basi:
 
-Modul kecil boleh hanya punya `routes.ts`, tapi begitu ada logika bisnis, pisahkan ke service.
+- **Diubah:** daftar file + satu baris per file
+- **Tidak disentuh:** hal yang sengaja dibiarkan karena di luar scope
+- **Temuan di luar scope:** (kosongkan jika tidak ada)
+- **Asumsi:** (kosongkan jika tidak ada)
+cat >> AGENTS.md <<'EOF'
 
-### Aturan
-- Semua input divalidasi Zod. Tidak ada akses `request.body` tanpa parse.
-- Error dilempar lewat kelas di `shared/errors.ts`; format response ditangani `middleware/error-handler.ts`.
-- Operasi yang mengubah uang atau stok memakai `prisma.$transaction` dan mendukung `idempotencyKey`.
-- Aksi sensitif (refund, batal, hapus, ubah harga, bayar piutang) dicatat ke audit log.
-- List endpoint: pagination server-side dengan response `{ data, meta: { total, page, limit } }`.
-- Gunakan utilitas bersama: `shared/rupiah.ts`, `shared/phone.ts`, `shared/csv.ts`, `shared/pdf.ts`, `shared/storage.ts`.
-- Perubahan schema: jalankan `npm run prisma:migrate` untuk membuat migrasi baru lalu `npm run prisma:generate`; jangan edit migrasi lama. Perbarui `prisma/seed.ts` bila perlu.
-- Test memakai Vitest. Letakkan test unit di samping modulnya (`<domain>.test.ts`) dan test integrasi di `backend/test/`.
-- Perbarui `docs/api/openapi.yaml` setiap kali menambah/mengubah endpoint.
-- Setiap endpoint baru minimal punya test: sukses, validasi gagal, dan tanpa izin.
+## Disiplin kerja
 
-## 5. Frontend
+- Baca file relevan dan ikuti pola proyek sebelum mengubah apa pun.
+- Ubah hanya file dan baris yang diminta. Tidak ada refactor, rename, reformat, upgrade dependency, atau file baru yang tidak diminta.
+- Masalah lain yang ditemukan dicatat di laporan akhir, tidak diperbaiki.
+- Perintah ambigu: ajukan satu pertanyaan singkat, atau tulis satu baris asumsi lalu kerjakan. Jangan bertanya hal yang sudah ada di percakapan atau repo.
+- Edit di tempat. Jangan menulis ulang file untuk perubahan kecil.
+- UI: pakai komponen yang sudah ada (lihat `docs/REUSABLE_COMPONENTS.md`) sebelum membuat yang baru. Jangan mengubah komponen bersama kecuali diminta.
+- Jangan membuat dokumen, laporan, atau file `.md` baru kecuali diminta.
 
-### Struktur
-- Halaman dan logika per fitur: `frontend/src/features/<fitur>/` berisi `pages/`, `components/`, `hooks/`, `api.ts`, `types.ts`, `schemas.ts`.
-- Modul lain mengimpor fitur hanya lewat `index.ts` fitur tersebut.
-- Routing di `app/router.tsx`, menu di `app/menu.config.ts`.
-- API: selalu lewat `apiFetch` dan tangani `ApiError` dari `lib/api-client.ts`. Jangan memanggil `fetch` langsung.
-- Format Rupiah/tanggal: `lib/format.ts`. Izin akses: `lib/permissions.ts`.
+## Anti-slop
 
-### Komponen reusable — WAJIB dipakai
-Sebelum membuat komponen baru, cek `components/ui`, `components/table`, `components/shared`, dan `docs/REUSABLE_COMPONENTS.md`.
+Untuk UI, halaman, copy, atau komentar kode, baca `antislop.md` lalu skill yang sesuai di `skills/`. Arah visual ada di `DESIGN.md`.
 
-- Tabel: `DataTable` (+ `DataTableToolbar`, `Pagination`). Jangan membuat `<table>` manual di halaman.
-- UI: `PageHeader`, `Button`, `IconButton`, `Badge`, `Card`, `Stat`, `Tabs`, `Input`, `Select`, `Field`, `FormError`, `Modal`, `Drawer`, `SliderDrawer`, `FormSheet`, `ConfirmDialog`, `Dropdown`, `Menu`, `Popover`, `Tooltip`, `Skeleton`, `Empty`, `Alert`, `Toast`.
-- Metode bayar: `components/shared/MetodeBayarBadge`.
-- Jika benar-benar butuh komponen baru yang generik, letakkan di `components/ui`, ekspor dari `index.ts`, dan catat di `docs/REUSABLE_COMPONENTS.md`.
+## Laporan akhir (singkat)
 
-### Styling
-- Gaya minimalis, tema terang sebagai default; dark mode lewat class `.dark`.
-- **Hanya token semantik** dari `styles/index.css`: `bg-app-bg`, `bg-app-sidebar`, `bg-app-surface`, `bg-app-elevated`, `border-app-border`, `border-app-muted-border`, `text-app-text`, `text-app-muted`, `bg-app-subtle`, `bg-app-primary`, `text-app-primary-fg`, `text-app-accent`, `text-success`, `text-warning`, `text-danger`, `text-info`.
-- Dilarang: warna hex di className/style, kelas warna default Tailwind (`bg-gray-100`, `text-blue-600`, dll.), gradien dan bayangan berlebihan.
-- Font: Plus Jakarta Sans (default). ID, kode, dan angka nominal di tabel memakai `.font-mono-label`.
-- Angka nominal rata kanan. Aksi berbahaya (Hapus, Batalkan, Refund) berwarna danger dan dipisah garis di menu.
-- Tidak ada teks dekoratif, emoji, atau ikon tanpa fungsi.
-
-### State & UX
-- Setiap halaman data wajib menangani: loading (`Skeleton`), kosong (`Empty`), error (`Alert` + coba lagi).
-- Filter, pencarian, tab, dan halaman disimpan di URL search params.
-- Pencarian memakai debounce ±300 ms.
-- Aksi destruktif selalu lewat `ConfirmDialog`; hasil aksi diberi `Toast`.
-- State global hanya di `stores/` (Zustand). State halaman tetap lokal.
-
-### Mobile
-- Breakpoint utama `md` (768 px). Di bawahnya, tabel berubah menjadi daftar kartu (`ListRow`), filter pindah ke `FormSheet`/`Drawer` bawah.
-- Hormati `BottomNav` dan `QuickActionFab`: pakai `useSafeBottom` agar konten tidak tertutup.
-- Target sentuh minimal 44 px.
-
-### Offline
-- Transaksi dan operasi penting harus tetap jalan offline lewat `offline/queue.ts` dan disinkronkan oleh `offline/sync.ts`.
-- Data yang belum tersinkron diberi penanda jelas di UI.
-- Cek status jaringan dengan `offline/useOnlineStatus.ts`.
-
-## 6. Keamanan
-
-- Semua route backend selain auth publik memakai `authenticate`; aksi berdasarkan peran memakai `authorize`.
-- UI menyembunyikan aksi yang tidak diizinkan, tapi backend tetap menjadi penentu.
-- Jangan mencatat password, PIN, token, atau data QRIS mentah ke log.
-
-## 7. Laporan Akhir
-
-Setelah selesai, laporkan secara singkat:
-1. File yang dibuat/diubah.
-2. Endpoint atau schema yang berubah.
-3. Hasil `tsc`, test, dan build.
-4. Hal yang belum dikerjakan, asumsi, atau keputusan yang perlu dicek.
+Diubah (file + satu baris) · Tidak disentuh · Temuan di luar scope · Asumsi
+EOF

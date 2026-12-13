@@ -13,12 +13,23 @@ export function errorHandler(
       console.error("Penyebab error 500:", error);
     }
 
-    return reply.status(error.statusCode).send({
+    const body: Record<string, unknown> = {
       ok: false,
       code: error.code,
       message: error.message,
       details: error.details,
-    });
+    };
+
+    // Alasan penolakan akun ditampilkan langsung oleh halaman login.
+    if (
+      error.details &&
+      typeof error.details === "object" &&
+      "reason" in error.details
+    ) {
+      body.reason = (error.details as { reason?: unknown }).reason;
+    }
+
+    return reply.status(error.statusCode).send(body);
   }
 
   if (error instanceof ZodError) {

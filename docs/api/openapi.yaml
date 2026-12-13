@@ -19,12 +19,217 @@ paths:
       responses:
         "200":
           description: Token JWT dan data user
+        "401":
+          description: Email atau password salah
+        "403":
+          description: "Status akun bukan ACTIVE. code: PENDING | REJECTED | SUSPENDED; REJECTED menyertakan reason."
+  /auth/register:
+    post:
+      summary: Registrasi publik kasir/owner
+      description: |
+        Role hanya boleh `kasir` atau `owner` (default `kasir`). Status akun
+        selalu PENDING dan tidak mendapat token sampai disetujui admin.
+        Email berstatus REJECTED boleh mendaftar ulang.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama, email, password]
+              properties:
+                nama: { type: string, minLength: 2, maxLength: 80 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                role: { type: string, enum: [kasir, owner], default: kasir }
+      responses:
+        "201":
+          description: "{ ok: true, data: { user } } — user.status = PENDING"
+        "400":
+          description: Validasi gagal (termasuk role admin)
+        "409":
+          description: Email sudah terdaftar dan statusnya bukan REJECTED
+  /notifications:
+    get:
+      summary: Notifikasi milik user yang login (maks. 50, terbaru dulu)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "{ ok: true, data: [{ id, type, message, relatedUserId, isRead, createdAt }] }"
+        "401":
+          description: Belum terautentikasi
+  /notifications/{id}/read:
+    patch:
+      summary: Tandai satu notifikasi milik user sebagai dibaca
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Notifikasi ditandai dibaca
+        "404":
+          description: Notifikasi tidak ditemukan atau bukan milik user
+  /notifications/read-all:
+    post:
+      summary: Tandai semua notifikasi milik user sebagai dibaca
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "{ ok: true, data: { jumlah } }"
+  /admin/registrations:
+    get:
+      summary: Daftar pendaftar (khusus admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, active, rejected, suspended]
+            default: pending
+      responses:
+        "200":
+          description: Daftar pendaftar urut terlama, termasuk verifiedByUser
+        "403":
+          description: Bukan admin
+  /admin/registrations/{id}:
+    get:
+      summary: Detail satu pendaftar (khusus admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Detail pendaftar
+        "404":
+          description: Pendaftar tidak ditemukan
+  /admin/registrations/{id}/approve:
+    post:
+      summary: Setujui pendaftar pending (khusus admin)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Akun menjadi ACTIVE, verifiedBy/verifiedAt terisi, notifikasi terkait dibaca
+        "409":
+          description: Pendaftaran sudah diproses
+  /admin/registrations/{id}/reject:
+    post:
+      summary: Tolak pendaftar pending (khusus admin)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        "200":
+          description: Akun menjadi REJECTED dan rejectionReason tersimpan
+        "400":
+          description: Alasan kurang dari 5 karakter
+        "409":
+          description: Pendaftaran sudah diproses
   /auth/me:
     get:
       summary: Profil user yang sedang login
       responses:
         "200":
           description: Data user
+  /owner/login:
+    post:
+      summary: Login halaman piutang owner dengan PIN + slug link
+      description: |
+        Body `{ pin, slug }`. Slug adalah kode rahasia dari link
+        `/owner/piutang?k=...`. Setelah 5 PIN salah per IP atau per akun,
+        endpoint menjawab 429 selama 10-15 menit.
+      responses:
+        "200":
+          description: "{ ok: true, data: { token } } — token berlaku 1-2 jam"
+        "401":
+          description: PIN atau link owner tidak valid
+        "429":
+          description: Percobaan PIN terkunci sementara
+  /owner/piutang:
+    get:
+      summary: Daftar pelanggan yang masih memiliki piutang
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "{ ok: true, data: { pelanggan: [{ id, nama, telepon, limitPiutang, totalSisa, jumlahBon }] } }"
+        "401":
+          description: Token tidak valid atau kedaluwarsa
+        "403":
+          description: Token bukan token owner piutang
+  /owner/piutang/{pelangganId}:
+    get:
+      summary: Detail bon dan barang milik pelanggan
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pelangganId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: "{ ok: true, data: { pelanggan, bon: [{ id, kodeBon, tanggal, total, sisa, items }] } }"
+        "401":
+          description: Token tidak valid atau kedaluwarsa
+        "403":
+          description: Token bukan token owner piutang
+        "404":
+          description: Pelanggan tidak ditemukan
+  /owner/piutang/items/{itemId}:
+    patch:
+      summary: Ubah harga barang kasbon dan hitung ulang total/sisa bon
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [harga]
+              properties:
+                harga:
+                  type: integer
+                  minimum: 0
+                  description: Harga satuan dalam Rupiah (integer)
+      responses:
+        "200":
+          description: "{ ok: true, data: { item, bon } } — total dan sisa dihitung server"
+        "400":
+          description: Harga tidak valid
+        "401":
+          description: Token tidak valid atau kedaluwarsa
+        "403":
+          description: Token bukan token owner piutang
+        "404":
+          description: Item kasbon tidak ditemukan
   /dashboard/summary:
     get:
       summary: Ringkasan omzet, transaksi, dan piutang hari ini
@@ -294,3 +499,9 @@ paths:
       responses:
         "200":
           description: Hasil sinkronisasi
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

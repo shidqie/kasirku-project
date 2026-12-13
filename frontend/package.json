@@ -10,10 +10,13 @@
   },
   "dependencies": {
     "@faker-js/faker": "^10.6.0",
+    "@hookform/resolvers": "^7.0.15",
     "@neon/realtime": "^0.2.2",
     "@neon/realtime-react": "^0.2.0",
     "clsx": "^2.1.1",
     "dexie": "^4.0.11",
+    "dexie-react-hooks": "^4.4.0",
+    "idb-keyval": "^6.3.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "jsqr": "^1.4.0",
@@ -22,9 +25,10 @@
     "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-hook-form": "^7.93.0",
     "react-router-dom": "^7.4.0",
     "tailwind-merge": "^3.7.3",
-    "zod": "^3.24.2",
+    "zod": "^3.25.76",
     "zustand": "^5.0.3"
   },
   "devDependencies": {
@@ -36,6 +40,8 @@
     "postcss": "^8.5.3",
     "tailwindcss": "^4.0.14",
     "typescript": "^5.8.2",
-    "vite": "^6.2.2"
+    "vite": "^6.2.2",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
   }
 }

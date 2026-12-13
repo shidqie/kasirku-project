@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
 import { ChevronRight, LogOut } from "lucide-react";
-import { Avatar, DisabledMenuItem, NavIcon } from "@/components/ui";
+import { Avatar, Badge, DisabledMenuItem, NavIcon } from "@/components/ui";
 import { canAccessMenuItem, MENU_GROUPS } from "@/app/menu.config";
 import { useAuthStore } from "@/stores/auth.store";
+import { usePendingVerifikasiCount } from "@/features/verifikasi";
 
 const ROLE_LABEL = {
   OWNER: "Owner",
@@ -15,6 +16,7 @@ const rowCls =
 
 export function MenuLainnyaPage() {
   const { user, logout } = useAuthStore();
+  const pendingVerifikasi = usePendingVerifikasiCount(user?.role === "ADMIN");
   const nama = user?.nama ?? "Pengguna";
   const peran = user ? ROLE_LABEL[user.role] : "";
 
@@ -69,7 +71,15 @@ export function MenuLainnyaPage() {
                           name={item.icon}
                           className="h-[18px] w-[18px] shrink-0 text-app-muted"
                         />
-                        <span className="flex-1">{item.label}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {item.label}
+                        </span>
+                        {item.id === "verifikasi-registrasi" &&
+                          pendingVerifikasi > 0 && (
+                            <Badge tone="danger">
+                              {pendingVerifikasi > 9 ? "9+" : pendingVerifikasi}
+                            </Badge>
+                          )}
                         <ChevronRight className="h-4 w-4 shrink-0 text-app-muted" />
                       </Link>
                     )}

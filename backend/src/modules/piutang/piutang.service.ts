@@ -81,6 +81,7 @@ export async function getPiutangDetail(pelangganId: string) {
       diterimaOleh: p.diterimaOleh.nama,
       uangDiterima: p.uangDiterima,
       kembalian: p.kembalian,
+      buktiUrl: p.buktiUrl ?? null,
       catatan: p.catatan,
     }))
   );
@@ -240,6 +241,7 @@ export async function payPiutang(pelangganId: string, input: PayPiutangInput, us
           kembalian,
           metode: input.metode,
           nomorReferensi: input.nomorReferensi,
+          buktiUrl: input.buktiUrl,
           catatan,
           diterimaOlehId: userId,
         },

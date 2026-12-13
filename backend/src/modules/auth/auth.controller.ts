@@ -1,4 +1,5 @@
 import { FastifyReply, FastifyRequest } from "fastify";
+import { prisma } from "../../shared/db.js";
 import { enforceEmailRateLimit } from "../../middleware/rate-limit.js";
 import {
   forgotPasswordSchema,
@@ -22,6 +23,18 @@ export async function loginController(request: FastifyRequest, reply: FastifyRep
   const user = await validateUserCredentials(parsed);
   const token = await reply.jwtSign(user, { expiresIn: "7d" });
 
+  await prisma.auditLog
+    .create({
+      data: {
+        userId: user.id,
+        aksi: "AUTH_LOGIN",
+        entitas: "User",
+        entitasId: user.id,
+        detail: { ipAddress: request.ip, method: "PASSWORD", status: "BERHASIL" },
+      },
+    })
+    .catch(() => {});
+
   return reply.send({
     ok: true,
     data: {
@@ -37,14 +50,12 @@ export async function registerController(
 ) {
   const parsed = registerSchema.parse(request.body);
   const user = await registerUser(parsed);
-  const token = await reply.jwtSign(user, { expiresIn: "7d" });
 
+  // Akun baru masih PENDING: belum boleh mendapat token/sesi.
   return reply.status(201).send({
     ok: true,
-    data: {
-      token,
-      user,
-    },
+    message: "Pendaftaran berhasil. Akun menunggu verifikasi admin.",
+    data: { user },
   });
 }
 
@@ -91,6 +102,37 @@ export async function resetPasswordController(
   return reply.send({
     ok: true,
     message: "Kata sandi berhasil diperbarui. Silakan masuk kembali.",
+  });
+}
+
+export async function loginHistoryController(
+  request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const logs = await prisma.auditLog.findMany({
+    where: { userId: request.user.id, aksi: "AUTH_LOGIN" },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+
+  const loginHistory = logs.map((log) => {
+    const detail = (log.detail ?? {}) as Record<string, unknown>;
+    return {
+      id: log.id,
+      nama: request.user.nama,
+      role: request.user.role,
+      ipAddress: typeof detail.ipAddress === "string" ? detail.ipAddress : "-",
+      createdAt: log.createdAt.toISOString(),
+      status: detail.status === "GAGAL" ? ("GAGAL" as const) : ("BERHASIL" as const),
+    };
+  });
+
+  return reply.send({
+    ok: true,
+    data: {
+      total: loginHistory.length,
+      loginHistory,
+    },
   });
 }
 

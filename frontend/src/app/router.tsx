@@ -4,10 +4,17 @@ import { useAuthStore } from "@/stores/auth.store";
 import { AppShell } from "./AppShell";
 import { canAccessMenuItem, MENU_ITEMS, MenuItem } from "./menu.config";
 import { LoginPage } from "@/features/auth/pages/LoginPage";
+import { DaftarPage } from "@/features/auth/pages/DaftarPage";
+import { MenungguVerifikasiPage } from "@/features/auth/pages/MenungguVerifikasiPage";
+import {
+  VerifikasiDetailPage,
+  VerifikasiRegistrasiPage,
+} from "@/features/verifikasi";
 import { DashboardPage } from "@/features/dashboard/pages/DashboardPage";
 import { PosPage } from "@/features/transaksi/pages/PosPage";
 import { PiutangPage } from "@/features/piutang/pages/PiutangPage";
 import { PiutangDetailPage } from "@/features/piutang/pages/PiutangDetailPage";
+import { PiutangPageOwner } from "@/features/piutang/pages/PiutangPageOwner";
 import { MenuLainnyaPage } from "@/features/menu-lainnya/pages/MenuLainnyaPage";
 import { ProdukPage } from "@/features/produk/pages/ProdukPage";
 import { PelangganPage } from "@/features/pelanggan/pages/PelangganPage";
@@ -86,6 +93,7 @@ const ROUTE_ELEMENTS: Record<string, ReactNode> = {
   "/pengaturan/backup": <BackupRestorePage />,
   "/profil": <ProfilSayaPage />,
   "/menu-lainnya": <MenuLainnyaPage />,
+  "/admin/verifikasi": <VerifikasiRegistrasiPage />,
 };
 
 const menuRoutes = MENU_ITEMS.map((item) => {
@@ -98,9 +106,16 @@ const menuRoutes = MENU_ITEMS.map((item) => {
 
 // Profil pelanggan mengikuti hak akses menu Pelanggan
 const pelangganMenu = MENU_ITEMS.find((item) => item.path === "/pelanggan");
+const verifikasiMenu = MENU_ITEMS.find(
+  (item) => item.path === "/admin/verifikasi"
+);
 
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
+  { path: "/daftar", element: <DaftarPage /> },
+  { path: "/daftar/menunggu", element: <MenungguVerifikasiPage /> },
+  // Halaman rahasia owner: tanpa layout/menu kasir dan di luar guard login.
+  { path: "/owner/piutang", element: <PiutangPageOwner /> },
   {
     path: "/",
     element: <ProtectedRoute />,
@@ -118,6 +133,16 @@ export const router = createBrowserRouter([
       },
       { path: "piutang/:pelangganId", element: <PiutangDetailPage /> },
       { path: "qris/:paymentId", element: <QrisPage /> },
+      {
+        path: "admin/verifikasi/:id",
+        element: verifikasiMenu ? (
+          <MenuAccess item={verifikasiMenu}>
+            <VerifikasiDetailPage />
+          </MenuAccess>
+        ) : (
+          <Navigate to="/" replace />
+        ),
+      },
 
       // Alias lama agar tautan/bookmark yang sudah ada tetap berjalan.
       { path: "pos", element: <Navigate to="/kasir" replace /> },

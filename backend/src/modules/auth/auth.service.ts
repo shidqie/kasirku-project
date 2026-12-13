@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { Prisma, Role } from "@prisma/client";
+import { Prisma, Role, StatusAkun } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library";
 import { env } from "../../config/env.js";
@@ -31,6 +31,12 @@ const DEFAULT_KASIR_PERMISSIONS = [
   "piutang:pay",
   "produk:read",
 ];
+
+const DEFAULT_OWNER_PERMISSIONS = ["*"];
+
+function permissionsForRole(role: Role): string[] {
+  return role === Role.OWNER ? DEFAULT_OWNER_PERMISSIONS : DEFAULT_KASIR_PERMISSIONS;
+}
 
 /* ---------- Konfigurasi opsional login Google ----------
    GOOGLE_AUTO_REGISTER=false      → Google hanya boleh untuk email yang sudah terdaftar
@@ -71,6 +77,7 @@ function toSessionUser(user: {
   email: string;
   nama: string;
   role: Role;
+  status: StatusAkun;
   permissions: string[];
   tokenVersion: number;
 }) {
@@ -79,50 +86,181 @@ function toSessionUser(user: {
     email: user.email,
     nama: user.nama,
     role: user.role,
+    status: user.status,
     permissions: user.permissions,
     tokenVersion: user.tokenVersion,
   };
 }
 
-/* ---------- Login & register email ---------- */
+/** Error status akun dengan alasan penolakan (jika ada) agar bisa ditampilkan di UI. */
+function accountStatusError(user: {
+  status: StatusAkun;
+  rejectionReason: string | null;
+}): AppError | null {
+  if (user.status === StatusAkun.PENDING) {
+    return new AppError(
+      "Akun Anda masih menunggu verifikasi admin.",
+      403,
+      "PENDING"
+    );
+  }
+  if (user.status === StatusAkun.REJECTED) {
+    return new AppError(
+      "Pendaftaran Anda ditolak.",
+      403,
+      "REJECTED",
+      { reason: user.rejectionReason }
+    );
+  }
+  if (user.status === StatusAkun.SUSPENDED) {
+    return new AppError(
+      "Akun Anda dinonaktifkan. Hubungi admin.",
+      403,
+      "SUSPENDED"
+    );
+  }
+  return null;
+}
+
+/** Buat notifikasi pendaftaran untuk setiap admin aktif. */
+async function notifyAdmins(
+  tx: Prisma.TransactionClient,
+  pendaftar: { id: string; nama: string; role: string }
+): Promise<void> {
+  const admins = await tx.user.findMany({
+    where: {
+      role: Role.ADMIN,
+      status: StatusAkun.ACTIVE,
+      aktif: true,
+    },
+    select: { id: true },
+  });
+
+  if (admins.length === 0) return;
+
+  await tx.notification.createMany({
+    data: admins.map((admin) => ({
+      userId: admin.id,
+      type: "new_registration",
+      message: `${pendaftar.nama} (${pendaftar.role}) mendaftar, menunggu verifikasi`,
+      relatedUserId: pendaftar.id,
+    })),
+  });
+}
+
+/* ---------- Login & register email/username + password/PIN ---------- */
 export async function validateUserCredentials(input: LoginInput) {
-  const user = await prisma.user.findUnique({
-    where: { email: input.email.toLowerCase().trim() },
+  const rawIdentifier = (input.identifier ?? input.email ?? "").toLowerCase().trim();
+  const user = await prisma.user.findFirst({
+    where: {
+      OR: [
+        { email: rawIdentifier },
+        { username: rawIdentifier },
+      ],
+    },
   });
 
   // Selalu jalankan bcrypt.compare, walau user tidak ada, agar waktu respons seragam
-  const valid = await bcrypt.compare(
+  const passwordValid = await bcrypt.compare(
     input.password,
     user?.passwordHash ?? DUMMY_PASSWORD_HASH
   );
+  const pinValid = user?.pinOwnerHash
+    ? await bcrypt.compare(input.password, user.pinOwnerHash)
+    : false;
 
-  if (!user || !user.aktif || !valid) {
-    throw new UnauthorizedError("Email atau password salah");
+  // Password/PIN salah selalu 401; status akun tidak dibocorkan sebelum kredensial benar.
+  if (!user || (!passwordValid && !pinValid)) {
+    throw new UnauthorizedError("Email/username atau password/PIN salah");
+  }
+
+  if (!user.aktif) {
+    throw new AppError(
+      "Akun Anda dinonaktifkan. Hubungi admin.",
+      403,
+      "SUSPENDED"
+    );
+  }
+
+  const statusError = accountStatusError(user);
+  if (statusError || user.status !== StatusAkun.ACTIVE) {
+    throw statusError ?? new ForbiddenError("Akun belum dapat digunakan.");
   }
 
   return toSessionUser(user);
 }
 
+/**
+ * Registrasi publik. Akun baru selalu PENDING dan tidak langsung mendapat token.
+ * Email berstatus REJECTED boleh mendaftar ulang dan dikembalikan ke PENDING.
+ */
 export async function registerUser(input: RegisterInput) {
   const email = input.email.toLowerCase().trim();
+  const role = input.role === "owner" ? Role.OWNER : Role.KASIR;
+  const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
+
   const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) {
+
+  if (existing && existing.status !== StatusAkun.REJECTED) {
     throw new ConflictError("Email sudah terdaftar");
   }
 
-  const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
-
   try {
-    const created = await prisma.user.create({
-      data: {
-        nama: input.nama.trim(),
-        email,
-        passwordHash,
-        role: Role.KASIR,
-        permissions: DEFAULT_KASIR_PERMISSIONS,
-      },
+    return await prisma.$transaction(async (tx) => {
+      let user;
+
+      if (existing) {
+        // Hanya akun REJECTED yang boleh didaftarkan ulang. Filter status di
+        // query membuat dua request bersamaan tidak bisa sama-sama menang.
+        const updated = await tx.user.updateMany({
+          where: { id: existing.id, status: StatusAkun.REJECTED },
+          data: {
+            nama: input.nama.trim(),
+            passwordHash,
+            role,
+            status: StatusAkun.PENDING,
+            rejectionReason: null,
+            verifiedBy: null,
+            verifiedAt: null,
+            aktif: true,
+            permissions: permissionsForRole(role),
+            // Cabut sesi lama (jika ada) saat mendaftar ulang.
+            tokenVersion: { increment: 1 },
+          },
+        });
+
+        if (updated.count !== 1) {
+          throw new ConflictError("Email sudah terdaftar");
+        }
+
+        user = await tx.user.findUniqueOrThrow({ where: { id: existing.id } });
+      } else {
+        user = await tx.user.create({
+          data: {
+            nama: input.nama.trim(),
+            email,
+            passwordHash,
+            role,
+            status: StatusAkun.PENDING,
+            permissions: permissionsForRole(role),
+          },
+        });
+      }
+
+      await notifyAdmins(tx, {
+        id: user.id,
+        nama: user.nama,
+        role: input.role,
+      });
+
+      return {
+        id: user.id,
+        nama: user.nama,
+        email: user.email,
+        role: user.role,
+        status: user.status,
+      };
     });
-    return toSessionUser(created);
   } catch (e) {
     // Dua pendaftaran bersamaan dengan email yang sama
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
@@ -198,6 +336,8 @@ export async function loginWithGoogle(idToken: string) {
           passwordHash,
           googleSub,
           role: Role.KASIR,
+          // Login Google bukan registrasi publik, jadi akun langsung aktif.
+          status: StatusAkun.ACTIVE,
           permissions: DEFAULT_KASIR_PERMISSIONS,
         },
       });
@@ -215,7 +355,15 @@ export async function loginWithGoogle(idToken: string) {
 
   // 3. User sudah ada: cek status dan kecocokan akun Google
   if (!user.aktif) {
-    throw new ForbiddenError("Akun Anda sedang dinonaktifkan.");
+    throw new AppError(
+      "Akun Anda dinonaktifkan. Hubungi admin.",
+      403,
+      "SUSPENDED"
+    );
+  }
+  const statusError = accountStatusError(user);
+  if (statusError || user.status !== StatusAkun.ACTIVE) {
+    throw statusError ?? new ForbiddenError("Akun belum dapat digunakan.");
   }
   if (user.googleSub && user.googleSub !== googleSub) {
     throw new ForbiddenError("Akun Google tidak cocok dengan akun terdaftar.");
@@ -238,14 +386,14 @@ export async function requestPasswordReset(rawEmail: string): Promise<void> {
   const email = rawEmail.toLowerCase().trim();
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, email: true, aktif: true },
+    select: { id: true, email: true, aktif: true, status: true },
   });
 
   // Operasi kriptografis tetap dijalankan agar waktu respons lebih seragam
   const rawToken = crypto.randomBytes(32).toString("hex");
   const tokenHash = hashResetToken(rawToken);
 
-  if (!user || !user.aktif) {
+  if (!user || !user.aktif || user.status !== StatusAkun.ACTIVE) {
     return;
   }
 
@@ -306,9 +454,9 @@ export async function resetPasswordWithToken(
 
   const owner = await prisma.user.findUnique({
     where: { id: record.userId },
-    select: { aktif: true },
+    select: { aktif: true, status: true },
   });
-  if (!owner || !owner.aktif) {
+  if (!owner || !owner.aktif || owner.status !== StatusAkun.ACTIVE) {
     throw invalid();
   }
 

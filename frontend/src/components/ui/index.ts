@@ -27,6 +27,7 @@ export { Modal, type ModalProps } from "./Modal";
 export { NavIcon } from "./NavIcon";
 export { PageHeader } from "./PageHeader";
 export { PagePlaceholder } from "./PagePlaceholder";
+export { PhoneInput, type PhoneInputProps } from "./PhoneInput";
 export { Popover } from "./Popover";
 export { RupiahInput, type RupiahInputProps } from "./RupiahInput";
 export { Section } from "./Section";

@@ -86,6 +86,35 @@ export function normalisasiTelepon(value: string): string {
   return bersih ? `+62${bersih}` : "";
 }
 
+/** Format telepon Indonesia yang dipakai UI dan backend. */
+export const TELEPON_REGEX = /^\+628\d{8,11}$/;
+
+/** Maksimal digit nasional yang diterima kolom telepon (tanpa prefix 0/62). */
+export const TELEPON_MAX_DIGITS = 12;
+
+/**
+ * Ambil digit nasional dari input apa pun. Prefix +62/62/0 dibuang karena
+ * "+62" sudah ditampilkan tetap di depan kolom.
+ * "0812-3456-7890" -> "81234567890"
+ */
+export function toTeleponDigits(value: string): string {
+  let digits = value.replace(/\D/g, "");
+  if (digits.startsWith("62")) digits = digits.slice(2);
+  else if (digits.startsWith("0")) digits = digits.slice(1);
+  return digits.slice(0, TELEPON_MAX_DIGITS);
+}
+
+/** "81234567890" -> "812 3456 7890" (hanya untuk tampilan). */
+export function formatTeleponInput(digits: string): string {
+  const d = digits.replace(/\D/g, "");
+  return [d.slice(0, 3), d.slice(3, 7), d.slice(7)].filter(Boolean).join(" ");
+}
+
+/** Samakan bentuk nomor untuk pencarian/duplikasi: "0812..." dan "+62812..." -> "812...". */
+export function normalisasiTeleponKunci(value: string | null | undefined): string {
+  return value ? toTeleponDigits(value) : "";
+}
+
 /** Skema telepon Indonesia: 9–15 digit setelah normalisasi. */
 export const phoneSchema = z
   .string()

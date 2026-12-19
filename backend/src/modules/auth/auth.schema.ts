@@ -13,7 +13,7 @@ export const loginSchema = z
 
 /** Role yang boleh dibuat lewat registrasi publik. Admin tidak termasuk. */
 export const registerRoleSchema = z.enum(["kasir", "owner"], {
-  errorMap: () => ({ message: "Peran harus kasir atau owner" }),
+  error: "Peran harus kasir atau owner",
 });
 
 export const registerSchema = z.object({

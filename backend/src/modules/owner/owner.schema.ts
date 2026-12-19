@@ -13,7 +13,7 @@ export const ownerItemParamSchema = z.object({
 
 export const ownerHargaSchema = z.object({
   harga: z
-    .number({ invalid_type_error: "Harga harus berupa angka" })
+    .number({ error: "Harga harus berupa angka" })
     .int("Harga harus bilangan bulat Rupiah")
     .nonnegative("Harga tidak boleh negatif"),
 });

@@ -408,6 +408,12 @@ model Transaksi {
   items    TransaksiItem[]
   piutang  Piutang?
   payments Payment[]
+
+  @@index([createdAt])
+  @@index([paymentStatus, createdAt])
+  @@index([metodeBayar, createdAt])
+  @@index([userId, createdAt])
+  @@index([pelangganId, createdAt])
 }
 
 // ======================================================

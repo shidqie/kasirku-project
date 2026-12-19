@@ -2,19 +2,18 @@ import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { pelangganApi } from "@/features/pelanggan/api";
 import { ApiError } from "@/lib/api-client";
-import { formatAngka } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
 import { Button } from "@/components/ui/Button";
 import { Input, type InputVariant } from "@/components/ui/Input";
+import { PhoneInput } from "@/components/ui/PhoneInput";
+import { RupiahInput } from "@/components/ui/RupiahInput";
 import {
   ALAMAT_MAX,
   CATATAN_MAX,
   LIMIT_MAX_DIGITS,
   NAMA_MAX,
   cekAnggota,
-  formatTeleponInput,
-  toTeleponDigits,
   pelangganFormSchema,
   type AnggotaDraft,
   type PelangganFormField,
@@ -236,21 +235,16 @@ export function AddPelangganForm({
           htmlFor={FIELD_IDS.telepon}
           error={errors.telepon}
         >
-          <Input
+          <PhoneInput
             id={FIELD_IDS.telepon}
             variant={INPUT_VARIANT}
-            type="tel"
-            inputMode="numeric"
-            value={formatTeleponInput(telepon)}
-            onChange={(e) => {
-              // "+62" sudah tetap di depan: buang 0 / 62 / +62 yang diketik atau di-paste
-              setTelepon(toTeleponDigits(e.target.value));
+            value={telepon}
+            onValueChange={(digits) => {
+              setTelepon(digits);
               clearError("telepon");
             }}
             placeholder="812 3456 7890"
-            autoComplete="tel-national"
             disabled={saving}
-            leadingIcon={<span className="text-sm font-medium">+62</span>}
             className={INPUT_VARIANT === "underline" ? undefined : "pl-11"}
             invalid={!!errors.telepon}
             aria-describedby={describedBy("telepon")}
@@ -281,19 +275,17 @@ export function AddPelangganForm({
           htmlFor={FIELD_IDS.limitPiutang}
           error={errors.limitPiutang}
         >
-          <Input
+          <RupiahInput
             id={FIELD_IDS.limitPiutang}
             variant={INPUT_VARIANT}
-            type="text"
-            inputMode="numeric"
-            value={limit ? formatAngka(limit) : ""}
-            onChange={(e) => {
-              setLimitDigits(e.target.value.replace(/\D/g, "").slice(0, LIMIT_MAX_DIGITS));
+            value={limit}
+            max={Number("9".repeat(LIMIT_MAX_DIGITS))}
+            onValueChange={(value) => {
+              setLimitDigits(String(value).slice(0, LIMIT_MAX_DIGITS));
               clearError("limitPiutang");
             }}
             placeholder="0"
             disabled={saving}
-            leadingIcon={<span className="text-sm">Rp</span>}
             className={INPUT_VARIANT === "underline" ? "pl-7" : undefined}
             invalid={!!errors.limitPiutang}
             aria-describedby={describedBy("limitPiutang")}

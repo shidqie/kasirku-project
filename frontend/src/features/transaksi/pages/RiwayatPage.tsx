@@ -27,6 +27,7 @@ import {
 import { Stat, StatGroup } from "@/components/ui/Stat";
 import { HeaderMenu } from "@/features/transaksi/components/HeaderMenu";
 import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
+import { Pagination } from "@/components/table/Pagination";
 import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
 import { MetodeBayarBadge } from "@/components/shared/MetodeBayarBadge";
 import { qrisApi } from "@/features/qris";
@@ -54,10 +55,8 @@ import { QrisDinamisDrawer } from "../components/QrisDinamisDrawer";
 /* Konstanta                                                                  */
 /* -------------------------------------------------------------------------- */
 
-// Pagination memakai bawaan DataTable (sama dengan halaman Pelanggan dan Piutang),
-// jadi semua hasil filter dimuat ke klien. Dimuat per 100 baris, maksimal 10 halaman.
-const LIMIT = 100;
-const MAKS_HALAMAN = 10;
+// Satu halaman dimuat per request; pagination dikendalikan server.
+const PAGE_SIZE = 10;
 
 const TAB_STATUS: {
   id: string;
@@ -321,10 +320,11 @@ export function RiwayatPage() {
   const [searchInput, setSearchInput] = useState(urlQuery);
   const [rows, setRows] = useState<TransaksiDTO[]>([]);
   const [offlineRows, setOfflineRows] = useState<TransaksiDTO[]>([]);
-  const [meta, setMeta] = useState({ total: 0, page: 1, limit: LIMIT, totalPages: 1 });
+  const [meta, setMeta] = useState({ total: 0, page: 1, limit: PAGE_SIZE, totalPages: 1 });
   const [ringkasan, setRingkasan] = useState<TransaksiRingkasan>(RINGKASAN_AWAL);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const [kasirOptions, setKasirOptions] = useState<KasirOption[]>([]);
   const [qrAktif, setQrAktif] = useState<{
     transaksiId: string;
@@ -371,6 +371,7 @@ export function RiwayatPage() {
   const filters = useMemo(() => buildFilters(kasirOptions), [kasirOptions]);
 
   const onFilterChange = (values: FilterValues) => {
+    setPage(1);
     updateParams({
       periode: values.periode,
       metode: values.metode,
@@ -387,6 +388,7 @@ export function RiwayatPage() {
   useEffect(() => {
     if (searchInput === urlQuery) return;
     const timer = setTimeout(() => {
+      setPage(1);
       updateParams({ q: searchInput || undefined, page: undefined });
     }, 300);
     return () => clearTimeout(timer);
@@ -405,12 +407,12 @@ export function RiwayatPage() {
         activeTab.perluVerifikasi || perluVerifikasi === "true" ? true : undefined,
       dari,
       sampai,
-      page: 1,
-      limit: LIMIT,
+      page,
+      limit: PAGE_SIZE,
       sort: "createdAt",
       order: "desc",
     };
-  }, [urlQuery, activeTab.status, activeTab.perluVerifikasi, metode, kasirId, perluVerifikasi, periode]);
+  }, [urlQuery, activeTab.status, activeTab.perluVerifikasi, metode, kasirId, perluVerifikasi, periode, page]);
 
   const load = useCallback(
     async (silent = false) => {
@@ -419,21 +421,8 @@ export function RiwayatPage() {
         setError(null);
       }
       try {
-        const res = await transaksiApi.list({ ...params, page: 1, limit: LIMIT });
-        let data = res.data;
-        const jumlahHalaman = Math.min(res.meta.totalPages, MAKS_HALAMAN);
-        if (jumlahHalaman > 1) {
-          const lain = await Promise.all(
-            Array.from({ length: jumlahHalaman - 1 }, (_, i) =>
-              transaksiApi.list({ ...params, page: i + 2, limit: LIMIT })
-            )
-          );
-          // Dedup berdasarkan id: transaksi baru bisa menggeser baris antar halaman.
-          const unik = new Map(data.map((t) => [t.id, t]));
-          for (const r of lain) for (const t of r.data) unik.set(t.id, t);
-          data = Array.from(unik.values());
-        }
-        setRows(data);
+        const res = await transaksiApi.list(params);
+        setRows(res.data);
         setMeta(res.meta);
         setRingkasan(res.ringkasan);
         setError(null);
@@ -883,33 +872,45 @@ export function RiwayatPage() {
             <Tabs
               items={TAB_STATUS.map((t) => ({ id: t.id, label: t.label, content: null }))}
               value={tab}
-              onValueChange={(next) =>
-                updateParams({ tab: next, perluVerifikasi: undefined, page: undefined })
-              }
+              onValueChange={(next) => {
+                setPage(1);
+                updateParams({ tab: next, perluVerifikasi: undefined, page: undefined });
+              }}
               panelClassName="hidden"
             />
           </div>
         </div>
 
-        <div className="min-h-0 min-w-0 flex-1">
-          <DataTable
-            columns={columns}
-            scrollInside
-            data={displayRows}
-            getRowId={getTransaksiId}
-            loading={loading}
-            error={error}
-            onRetry={() => load()}
-            emptyTitle="Belum ada transaksi"
-            emptyDescription="Transaksi yang sesuai filter akan muncul di sini."
-            search={searchInput}
-            onSearchChange={setSearchInput}
-            searchPlaceholder="Cari kode, pelanggan, produk, referensi QRIS..."
-            filters={filters}
-            filterValues={filterValues}
-            onFilterChange={onFilterChange}
-            onRowClick={openDetail}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="min-h-0 min-w-0 flex-1">
+            <DataTable
+              columns={columns}
+              scrollInside
+              paginated={false}
+              data={displayRows}
+              getRowId={getTransaksiId}
+              loading={loading}
+              error={error}
+              onRetry={() => load()}
+              emptyTitle="Belum ada transaksi"
+              emptyDescription="Transaksi yang sesuai filter akan muncul di sini."
+              search={searchInput}
+              onSearchChange={setSearchInput}
+              searchPlaceholder="Cari kode, pelanggan, produk, referensi QRIS..."
+              filters={filters}
+              filterValues={filterValues}
+              onFilterChange={onFilterChange}
+              onRowClick={openDetail}
+              noun="transaksi"
+            />
+          </div>
+          <Pagination
+            page={page}
+            totalPages={meta.totalPages}
+            totalItems={meta.total}
+            pageSize={PAGE_SIZE}
             noun="transaksi"
+            onChange={setPage}
           />
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { apiFetch, ApiError } from "@/lib/api-client";
+import { pelangganApi } from "@/features/pelanggan/api";
+import { ApiError } from "@/lib/api-client";
 import { formatAngka } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
@@ -180,9 +181,13 @@ export function AddPelangganForm({
       if (onCreate) {
         await onCreate(payload);
       } else {
-        await apiFetch("/pelanggan", {
-          method: "POST",
-          body: JSON.stringify(payload),
+        await pelangganApi.create({
+          nama: payload.nama,
+          telepon: payload.telepon,
+          alamat: payload.alamat ?? null,
+          limitPiutang: payload.limitPiutang,
+          catatan: payload.catatan ?? null,
+          anggota: payload.anggota,
         });
       }
       toast.success("Pelanggan berhasil ditambahkan.");

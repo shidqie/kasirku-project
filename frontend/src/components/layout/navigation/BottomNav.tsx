@@ -3,16 +3,20 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { NavIcon } from "@/components/ui/NavIcon";
 import {
   BOTTOM_NAV_ITEMS,
+  canAccessMenuItem,
   getMenuItem,
   QUICK_ACTION_ITEMS,
+  type NavRef,
 } from "@/app/menu.config";
 import { BottomNavItem } from "./BottomNavItem";
 import { QuickActionFab, QuickActionMenuItem } from "../quickaction/QuickActionFab";
-import { useSafeBottom } from "../useSafeBottom";
+import { useSafeBottom } from "@/hooks/useSafeBottom";
 import { QuickQRISContainer } from "@/components/quick-qris/QuickQRISContainer";
 import { useToast } from "@/hooks/useToast";
 import { transaksiApi } from "@/features/transaksi/api";
 import { uploadQuickQrisProof } from "@/features/qris/upload-proof";
+import { useAuthStore } from "@/stores/auth.store";
+import { hasPermission } from "@/lib/permissions";
 
 /*
   Lekukan bulat (potongan lingkaran) dengan bahu membulat, seperti referensi.
@@ -39,13 +43,22 @@ export function BottomNav() {
   const location = useLocation();
   const safeBottom = useSafeBottom();
   const toast = useToast();
+  const user = useAuthStore((s) => s.user);
 
   const bottomItems = BOTTOM_NAV_ITEMS.map((ref) => ({
     ref,
     item: getMenuItem(ref.path),
-  }));
-  const leftItems = bottomItems.slice(0, 2);
-  const rightItems = bottomItems.slice(2, 4);
+  })).filter(({ item }) => canAccessMenuItem(item, user));
+  const half = Math.ceil(bottomItems.length / 2);
+  const leftItems = bottomItems.slice(0, half);
+  const rightItems = bottomItems.slice(half);
+
+  const quickAllowed = (ref: NavRef) => {
+    if (ref.access?.permissions?.length) {
+      return ref.access.permissions.every((perm) => hasPermission(user, perm));
+    }
+    return canAccessMenuItem(getMenuItem(ref.path), user);
+  };
 
   useEffect(() => {
     setOpen(false);
@@ -72,35 +85,35 @@ export function BottomNav() {
 
   // Posisi tiap item diambil dari index-nya, termasuk Quick QRIS,
   // supaya tidak bertumpuk dengan item lain.
-  const menuItems: QuickActionMenuItem[] = QUICK_ACTION_ITEMS.map(
-    (ref, index) => {
-      const position = QUICK_ACTION_POSITIONS[index];
+  const menuItems: QuickActionMenuItem[] = QUICK_ACTION_ITEMS.filter(
+    quickAllowed
+  ).map((ref, index) => {
+    const position = QUICK_ACTION_POSITIONS[index] ?? QUICK_ACTION_POSITIONS[0];
+    const item = getMenuItem(ref.path);
 
-      if (ref.label === "Quick\nQRIS") {
-        return {
-          id: "quick-qris",
-          label: ref.label,
-          icon: <NavIcon name="qris" className="h-6 w-6" />,
-          x: position.x,
-          y: position.y,
-          onSelect: () => {
-            setOpen(false); // tutup speed dial dulu
-            setQuickQrisOpen(true);
-          },
-        };
-      }
-
-      const item = getMenuItem(ref.path);
+    if (ref.id === "quick-qris" || ref.path === "/qris") {
       return {
-        id: item.id,
+        id: "quick-qris",
         label: ref.label,
-        icon: <NavIcon name={item.icon} className="h-6 w-6" />,
+        icon: <NavIcon name="qrisCepat" className="h-6 w-6" />,
         x: position.x,
         y: position.y,
-        onSelect: go(item.path),
+        onSelect: () => {
+          setOpen(false); // tutup speed dial dulu
+          setQuickQrisOpen(true);
+        },
       };
     }
-  );
+
+    return {
+      id: ref.id ?? item.id,
+      label: ref.label,
+      icon: <NavIcon name={item.icon} className="h-6 w-6" />,
+      x: position.x,
+      y: position.y,
+      onSelect: go(item.path),
+    };
+  });
 
   return (
     <>

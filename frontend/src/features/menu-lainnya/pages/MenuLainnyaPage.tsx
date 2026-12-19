@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { ChevronRight, LogOut } from "lucide-react";
 import { Avatar, Badge, DisabledMenuItem, NavIcon } from "@/components/ui";
-import { canAccessMenuItem, MENU_GROUPS } from "@/app/menu.config";
+import { getVisibleMenuGroups } from "@/app/menu.config";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { useAuthStore } from "@/stores/auth.store";
 import { usePendingVerifikasiCount } from "@/features/verifikasi";
 
@@ -16,7 +17,10 @@ const rowCls =
 
 export function MenuLainnyaPage() {
   const { user, logout } = useAuthStore();
-  const pendingVerifikasi = usePendingVerifikasiCount(user?.role === "ADMIN");
+  const pendingVerifikasi = usePendingVerifikasiCount(
+    hasPermission(user, PERMISSIONS.penggunaRead)
+  );
+  const visibleGroups = getVisibleMenuGroups(user);
   const nama = user?.nama ?? "Pengguna";
   const peran = user ? ROLE_LABEL[user.role] : "";
 
@@ -38,13 +42,8 @@ export function MenuLainnyaPage() {
 
       {/* Grup menu polos tanpa border */}
       <div className="space-y-6">
-        {MENU_GROUPS.map((group) => {
-          const items = group.items.filter(
-            (item) =>
-              !item.hiddenInMenu &&
-              item.id !== "profil" &&
-              canAccessMenuItem(item, user)
-          );
+        {visibleGroups.map((group) => {
+          const items = group.items.filter((item) => item.id !== "profil");
           const isPengaturan = group.title.toLowerCase() === "pengaturan";
           if (items.length === 0 && !isPengaturan) return null;
 

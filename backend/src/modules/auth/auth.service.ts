@@ -11,6 +11,7 @@ import {
   UnauthorizedError,
 } from "../../shared/errors.js";
 import { sendPasswordResetEmail } from "../../shared/mail.js";
+import { permissionsForRole } from "../../shared/permissions.js";
 import { LoginInput, RegisterInput } from "./auth.schema.js";
 
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
@@ -24,18 +25,26 @@ const DUMMY_PASSWORD_HASH = bcrypt.hashSync(
   BCRYPT_ROUNDS
 );
 
-/* Hak akses default akun kasir baru (dipakai register biasa dan Google) */
-const DEFAULT_KASIR_PERMISSIONS = [
-  "pos:create",
-  "piutang:read",
-  "piutang:pay",
-  "produk:read",
-];
+/* Hak akses diambil dari matriks terpusat di shared/permissions.ts. */
 
-const DEFAULT_OWNER_PERMISSIONS = ["*"];
-
-function permissionsForRole(role: Role): string[] {
-  return role === Role.OWNER ? DEFAULT_OWNER_PERMISSIONS : DEFAULT_KASIR_PERMISSIONS;
+function toSessionUser(user: {
+  id: string;
+  email: string;
+  nama: string;
+  role: Role;
+  status: StatusAkun;
+  tokenVersion: number;
+}) {
+  return {
+    id: user.id,
+    email: user.email,
+    nama: user.nama,
+    role: user.role,
+    status: user.status,
+    // Selalu pakai izin peran terbaru agar sesi lama tidak membawa izin basi.
+    permissions: permissionsForRole(user.role),
+    tokenVersion: user.tokenVersion,
+  };
 }
 
 /* ---------- Konfigurasi opsional login Google ----------
@@ -70,26 +79,6 @@ function sanitizeName(raw: string | undefined, email: string): string {
     .replace(/\s+/g, " ")
     .trim();
   return (cleaned || email.split("@")[0]).slice(0, 100);
-}
-
-function toSessionUser(user: {
-  id: string;
-  email: string;
-  nama: string;
-  role: Role;
-  status: StatusAkun;
-  permissions: string[];
-  tokenVersion: number;
-}) {
-  return {
-    id: user.id,
-    email: user.email,
-    nama: user.nama,
-    role: user.role,
-    status: user.status,
-    permissions: user.permissions,
-    tokenVersion: user.tokenVersion,
-  };
 }
 
 /** Error status akun dengan alasan penolakan (jika ada) agar bisa ditampilkan di UI. */
@@ -338,7 +327,7 @@ export async function loginWithGoogle(idToken: string) {
           role: Role.KASIR,
           // Login Google bukan registrasi publik, jadi akun langsung aktif.
           status: StatusAkun.ACTIVE,
-          permissions: DEFAULT_KASIR_PERMISSIONS,
+          permissions: permissionsForRole(Role.KASIR),
         },
       });
       return { user: toSessionUser(created), isNew: true };

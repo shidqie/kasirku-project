@@ -1,6 +1,7 @@
 import { FastifyInstance } from "fastify";
 import { authenticate } from "../../middleware/authenticate.js";
-import { authorizeRole } from "../../middleware/authorize-role.js";
+import { requirePermissions } from "../../middleware/authorize.js";
+import { PERMISSIONS } from "../../shared/permissions.js";
 import {
   approveRegistrationController,
   detailRegistrationController,
@@ -10,16 +11,21 @@ import {
 
 export async function adminRegistrationsRoutes(app: FastifyInstance) {
   app.addHook("preHandler", authenticate);
-  app.addHook("preHandler", authorizeRole("ADMIN"));
 
-  app.get("/", listRegistrationsController);
-  app.get<{ Params: { id: string } }>("/:id", detailRegistrationController);
+  app.get<{ Querystring: { status?: string } }>(
+    "/",
+    { preHandler: [requirePermissions(PERMISSIONS.penggunaRead)] },
+    listRegistrationsController
+  );
+  app.get<{ Params: { id: string } }>("/:id", { preHandler: [requirePermissions(PERMISSIONS.penggunaRead)] }, detailRegistrationController);
   app.post<{ Params: { id: string } }>(
     "/:id/approve",
+    { preHandler: [requirePermissions(PERMISSIONS.penggunaUpdate)] },
     approveRegistrationController
   );
   app.post<{ Params: { id: string } }>(
     "/:id/reject",
+    { preHandler: [requirePermissions(PERMISSIONS.penggunaUpdate)] },
     rejectRegistrationController
   );
 }

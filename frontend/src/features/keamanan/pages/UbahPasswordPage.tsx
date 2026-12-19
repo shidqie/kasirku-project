@@ -6,7 +6,6 @@ import { Check, Eye, EyeOff } from "lucide-react";
 import { Button, Field, IconButton, Input } from "@/components/ui";
 import { useToast } from "@/hooks/useToast";
 import { changePasswordApi } from "@/features/keamanan/api";
-import { PageShell } from "@/features/keamanan/components/PageShell";
 
 type FieldKey = "lama" | "baru" | "konfirmasi";
 
@@ -140,11 +139,14 @@ export function UbahPasswordPage() {
   };
 
   return (
-    <PageShell
-      title="Ubah password"
-      description="Perbarui password untuk menjaga keamanan akunmu."
-    >
-      <div className="mx-auto w-full max-w-md">
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold text-app-text">Ubah password</h1>
+        <p className="text-sm text-app-muted">
+          Perbarui password untuk menjaga keamanan akunmu.
+        </p>
+      </div>
+      <div className="w-full max-w-md">
       <form
         onSubmit={handleSubmit(onSubmit)}
         className="space-y-4 md:space-y-5"
@@ -192,6 +194,6 @@ export function UbahPasswordPage() {
         </div>
       </form>
       </div>
-    </PageShell>
+    </div>
   );
 }

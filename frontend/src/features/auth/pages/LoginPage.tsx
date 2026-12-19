@@ -4,13 +4,11 @@ import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { Eye, EyeOff, Moon, Store, Sun } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
 import { Alert, Button, Field, IconButton, Input } from "@/components/ui";
-import { apiFetch, ApiError } from "@/lib/api-client";
+import { authApi, type AuthResponse } from "@/features/auth/api";
+import { ApiError } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth.store";
 import { useToast } from "@/hooks/useToast";
 import { useTheme } from "@/hooks/useTheme";
-import { User } from "@/types";
-
-type AuthResponse = { token: string; user: User; isNew?: boolean };
 
 type LoginError = {
   tone: "warning" | "danger";
@@ -66,15 +64,15 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [loginError, setLoginError] = useState<LoginError | null>(null);
 
-  const { token, setAuth } = useAuthStore();
+  const { token, user, hydrated, setAuth } = useAuthStore();
   const navigate = useNavigate();
   const toast = useToast();
   const uid = useId();
   const { dark, toggle } = useTheme();
 
   useEffect(() => {
-    if (token) navigate("/", { replace: true });
-  }, [token, navigate]);
+    if (token && user && hydrated) navigate("/", { replace: true });
+  }, [token, user, hydrated, navigate]);
 
   const onAuthSuccess = (res: AuthResponse, pesan: string) => {
     setAuth(res.token, res.user);
@@ -110,9 +108,9 @@ export function LoginPage() {
     setLoginError(null);
 
     try {
-      const res = await apiFetch<AuthResponse>("/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ identifier: email.trim(), password }),
+      const res = await authApi.login({
+        identifier: email.trim(),
+        password,
       });
 
       onAuthSuccess(res, `Selamat datang, ${namaDepan(res.user.nama)}`);
@@ -134,10 +132,7 @@ export function LoginPage() {
 
     try {
       // Backend memverifikasi idToken lalu mencocokkan email dengan user terdaftar
-      const res = await apiFetch<AuthResponse>("/auth/google", {
-        method: "POST",
-        body: JSON.stringify({ idToken }),
-      });
+      const res = (await authApi.google({ idToken })) as AuthResponse;
       onAuthSuccess(
         res,
         res.isNew

@@ -1,6 +1,8 @@
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { authenticate } from "../../middleware/authenticate.js";
+import { requirePermissions } from "../../middleware/authorize.js";
+import { PERMISSIONS } from "../../shared/permissions.js";
 import { AppError } from "../../shared/errors.js";
 import {
   getPresignedObjectUrl,
@@ -18,7 +20,7 @@ const uploadSchema = z.object({
 export async function storageRoutes(app: FastifyInstance) {
   app.addHook("preHandler", authenticate);
 
-  app.post("/upload", async (request, reply) => {
+  app.post("/upload", { preHandler: [requirePermissions(PERMISSIONS.pengaturanUpdate)] }, async (request, reply) => {
     if (!isObjectStorageConfigured()) {
       throw new AppError("Object Storage belum dikonfigurasi", 503, "STORAGE_NOT_CONFIGURED");
     }
@@ -30,13 +32,13 @@ export async function storageRoutes(app: FastifyInstance) {
     return reply.status(201).send({ ok: true, data: result });
   });
 
-  app.get("/url", async (request, reply) => {
+  app.get("/url", { preHandler: [requirePermissions(PERMISSIONS.pengaturanRead)] }, async (request, reply) => {
     const { key } = z.object({ key: z.string().min(1) }).parse(request.query);
     const url = await getPresignedObjectUrl(key, 3600);
     return reply.send({ ok: true, data: { key, url } });
   });
 
-  app.get("/list", async (request, reply) => {
+  app.get("/list", { preHandler: [requirePermissions(PERMISSIONS.pengaturanRead)] }, async (request, reply) => {
     const { prefix } = (request.query as { prefix?: string }) ?? {};
     const files = getStorageClient();
     const list = await files.list({ prefix });

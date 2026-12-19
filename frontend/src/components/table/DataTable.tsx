@@ -29,6 +29,7 @@ import { Pagination } from "./Pagination";
  *  - loading, empty, dan error state
  *  - sticky header & fixed table layout
  *  - baris yang bisa dibuka sebagai dropdown (`expandedRowId` + `renderExpanded`)
+ *  - pagination per kelompok (`getRowGroupId`), mis. produk induk + variannya
  *
  * Data yang masuk diasumsikan sudah difilter oleh halaman. Saat `search` atau
  * `filterValues` berubah, halaman aktif otomatis kembali ke halaman pertama.
@@ -71,6 +72,13 @@ export interface DataTableProps<T> {
   columns: DataTableColumn<T>[];
   data: readonly T[];
   getRowId: (row: T) => string | number;
+  /**
+   * Opsional. Baris yang berurutan dan punya id kelompok sama (mis. produk induk
+   * + variannya) tidak akan dipisah antar halaman. Jika diisi, pagination menghitung
+   * kelompok, bukan baris: `pageSize` = jumlah kelompok per halaman, dan teks
+   * "x–y dari n" juga menghitung kelompok. Baris dalam satu kelompok harus berurutan.
+   */
+  getRowGroupId?: (row: T) => string | number;
 
   // Status
   loading?: boolean;
@@ -83,6 +91,8 @@ export interface DataTableProps<T> {
   search?: string;
   onSearchChange?: (q: string) => void;
   searchPlaceholder?: string;
+  /** Aksi di ujung kanan kolom pencarian (mis. tombol scan barcode). */
+  searchTrailing?: ReactNode;
   filters?: FilterConfig[];
   filterValues?: FilterValues;
   onFilterChange?: (values: FilterValues) => void;
@@ -373,6 +383,7 @@ export function DataTable<T>({
   columns,
   data,
   getRowId,
+  getRowGroupId,
   loading = false,
   error = null,
   onRetry,
@@ -381,6 +392,7 @@ export function DataTable<T>({
   search,
   onSearchChange,
   searchPlaceholder,
+  searchTrailing,
   filters,
   filterValues,
   onFilterChange,
@@ -468,7 +480,23 @@ export function DataTable<T>({
     });
   }, [data, getRowId]);
 
-  const totalItems = rows.length;
+  // Pengelompokan (opsional): baris berurutan dengan id kelompok sama jadi satu unit
+  // pagination, sehingga induk dan variannya tidak terpisah antar halaman.
+  const groupedRows = useMemo<T[][] | null>(() => {
+    if (!getRowGroupId) return null;
+    const out: T[][] = [];
+    let last: string | number | undefined;
+    for (const r of rows) {
+      const gid = getRowGroupId(r);
+      if (out.length > 0 && gid === last) out[out.length - 1].push(r);
+      else out.push([r]);
+      last = gid;
+    }
+    return out;
+  }, [rows, getRowGroupId]);
+
+  // Satuan pagination: kelompok (jika ada) atau baris.
+  const totalItems = groupedRows ? groupedRows.length : rows.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const currentPage = Math.min(page, totalPages);
 
@@ -489,7 +517,9 @@ export function DataTable<T>({
   // Dideklarasikan setelah efek reset di atas supaya hasilnya yang dipakai.
   useEffect(() => {
     if (expandedRowId === null || expandedRowId === undefined || !paginated) return;
-    const idx = rows.findIndex((r) => getRowId(r) === expandedRowId);
+    const idx = groupedRows
+      ? groupedRows.findIndex((g) => g.some((r) => getRowId(r) === expandedRowId))
+      : rows.findIndex((r) => getRowId(r) === expandedRowId);
     if (idx >= 0) setPage(Math.floor(idx / pageSize) + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandedRowId]);
@@ -497,8 +527,10 @@ export function DataTable<T>({
   const visible = useMemo(() => {
     if (!paginated) return rows;
     const start = (currentPage - 1) * pageSize;
-    return rows.slice(start, start + pageSize);
-  }, [rows, paginated, currentPage, pageSize]);
+    return groupedRows
+      ? groupedRows.slice(start, start + pageSize).flat()
+      : rows.slice(start, start + pageSize);
+  }, [rows, groupedRows, paginated, currentPage, pageSize]);
 
   const hasRows = rows.length > 0;
 
@@ -553,6 +585,7 @@ export function DataTable<T>({
             search={search}
             onSearchChange={onSearchChange}
             searchPlaceholder={searchPlaceholder}
+            searchTrailing={searchTrailing}
           />
         </div>
       )}

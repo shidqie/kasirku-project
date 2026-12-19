@@ -1,11 +1,11 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useAuthStore } from "@/stores/auth.store";
-import { apiFetch, ApiError } from "@/lib/api-client";
+import { profilApi } from "@/features/profil/api";
+import { ApiError } from "@/lib/api-client";
 import { useToast } from "@/hooks/useToast";
 import { Section } from "@/components/ui/Section";
 import { cn } from "@/lib/cn";
-import type { User } from "@/types";
 
 function ambilInisial(nama: string) {
   return (
@@ -89,9 +89,9 @@ export function ProfilSayaPage() {
 
     setMenyimpan(true);
     try {
-      const updated = await apiFetch<User>("/users/me", {
-        method: "PATCH",
-        body: JSON.stringify({ nama: namaBersih, email: emailBersih }),
+      const updated = await profilApi.update({
+        nama: namaBersih,
+        email: emailBersih,
       });
       // Perbarui store + localStorage agar Header/Sidebar ikut berubah.
       setAuth(token ?? "", { ...user!, ...updated });
@@ -107,8 +107,14 @@ export function ProfilSayaPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-8 pb-6">
-      <h1 className="text-xl font-semibold text-app-text">Profil Saya</h1>
+    <div className="space-y-4">
+      {/* Header */}
+      <div>
+        <h1 className="text-xl font-semibold text-app-text">Profil Saya</h1>
+        <p className="text-sm text-app-muted">
+          Kelola informasi akun dan sesi Anda.
+        </p>
+      </div>
 
       {/* Ringkasan akun */}
       <div className="flex items-center gap-4">

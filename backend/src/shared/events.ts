@@ -15,6 +15,10 @@ export interface TransaksiUpdatedEvent {
   perluVerifikasi?: boolean;
 }
 
+export interface ProdukUpdatedEvent {
+  id?: string;
+}
+
 const bus = new EventEmitter();
 bus.setMaxListeners(10_000);
 
@@ -27,4 +31,16 @@ export function onTransaksiUpdated(
 ): () => void {
   bus.on("transaksi.updated", listener);
   return () => bus.off("transaksi.updated", listener);
+}
+
+/** Beri tahu semua klien bahwa data produk/harga/stok berubah. */
+export function emitProdukUpdated(payload: ProdukUpdatedEvent = {}) {
+  bus.emit("produk.updated", payload);
+}
+
+export function onProdukUpdated(
+  listener: (event: ProdukUpdatedEvent) => void
+): () => void {
+  bus.on("produk.updated", listener);
+  return () => bus.off("produk.updated", listener);
 }

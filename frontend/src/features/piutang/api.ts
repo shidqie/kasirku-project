@@ -1,10 +1,14 @@
 import { apiFetch } from "@/lib/api-client";
+import { beritahuPelangganBerubah } from "@/features/pelanggan/api";
 import type { PiutangDetailResponse, PiutangListResponse } from "./types";
+import type { EncodedImagePayload } from "@/lib/image-upload";
 
 export interface CreateKasbonItemPayload {
+  produkId?: string;
   namaItem: string;
   qty: number;
   satuan?: string;
+  satuanJualId?: string;
   harga: number;
 }
 
@@ -13,6 +17,8 @@ export interface CreateKasbonPayload {
   namaPengambil: string;
   diambilOleh?: string;
   catatan?: string;
+  /** ISO string UTC; server memakainya sebagai createdAt agar masuk hari WIB yang dipilih. */
+  tanggal?: string;
   items: CreateKasbonItemPayload[];
 }
 
@@ -28,6 +34,9 @@ export const piutangApi = {
     return apiFetch("/piutang", {
       method: "POST",
       body: JSON.stringify(payload),
+    }).then((res) => {
+      beritahuPelangganBerubah();
+      return res;
     });
   },
   pay(
@@ -38,11 +47,24 @@ export const piutangApi = {
       itemIds?: string[];
       jumlah?: number;
       metode: "TUNAI" | "QRIS";
+      bukti?: EncodedImagePayload;
     }
   ) {
     return apiFetch(`/piutang/${pelangganId}/bayar`, {
       method: "POST",
       body: JSON.stringify(payload),
+    }).then((res) => {
+      beritahuPelangganBerubah();
+      return res;
     });
+  },
+  uploadBukti(pembayaranId: string, payload: EncodedImagePayload) {
+    return apiFetch<{ id: string; buktiUrl: string | null }>(
+      `/piutang/pembayaran/${pembayaranId}/bukti`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
   },
 };

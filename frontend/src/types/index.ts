@@ -11,6 +11,26 @@ export interface User {
   status?: StatusAkun;
 }
 
+export interface Pelanggan {
+  id: string;
+  nama: string;
+  telepon?: string | null;
+  alamat?: string | null;
+  limitPiutang: number;
+}
+
+export interface SatuanJual {
+  id: string;
+  produkId: string;
+  nama: string;
+  faktorKonversi: number;
+  hargaJual: number;
+  barcode?: string | null;
+  isDasar: boolean;
+  aktif: boolean;
+  urutan: number;
+}
+
 export interface Produk {
   id: string;
   sku: string;
@@ -22,12 +42,11 @@ export interface Produk {
   hargaJual: number;
   stok: number;
   stokMin: number;
-}
-
-export interface Pelanggan {
-  id: string;
-  nama: string;
-  telepon?: string | null;
-  alamat?: string | null;
-  limitPiutang: number;
+  aktif?: boolean;
+  gambar?: string | null;
+  foto?: string | null;
+  merek?: string | null;
+  atribut?: string | null;
+  indukId?: string | null;
+  satuanJual?: SatuanJual[];
 }

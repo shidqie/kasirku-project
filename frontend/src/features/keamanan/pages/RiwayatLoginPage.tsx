@@ -3,7 +3,6 @@ import { RefreshCw } from "lucide-react";
 import { Alert, Badge, Button, Empty, Skeleton } from "@/components/ui";
 import { useApi } from "@/hooks/useApi";
 import { useToast } from "@/hooks/useToast";
-import { PageShell } from "@/features/keamanan/components/PageShell";
 type LoginHistoryItem = {
   id: string;
   nama: string;
@@ -50,13 +49,14 @@ export function RiwayatLoginPage() {
   const history = data?.loginHistory ?? [];
 
   return (
-    <PageShell
-      title="Riwayat login"
-      description="Pantau aktivitas masuk ke akun ini untuk menjaga keamanan."
-      width="lg"
-      align="left"
-    >
-      <div className="mb-2 flex justify-end">
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-app-text">Riwayat login</h1>
+          <p className="text-sm text-app-muted">
+            Pantau aktivitas masuk ke akun ini untuk menjaga keamanan.
+          </p>
+        </div>
         <Button variant="ghost" size="sm" onClick={() => refetch()}>
           <RefreshCw className="h-4 w-4" strokeWidth={1.75} />
           Muat ulang
@@ -127,6 +127,6 @@ export function RiwayatLoginPage() {
           ))}
         </ul>
       )}
-    </PageShell>
+    </div>
   );
 }

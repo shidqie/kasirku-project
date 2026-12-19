@@ -1,191 +1,1121 @@
-import { useCallback, useEffect, useState, useMemo } from "react";
-import { Input } from "@/components/ui/Input";
-import type { SealedLiveQuery } from "@neon/realtime/client";
-import { useLiveQuery } from "@neon/realtime-react";
-import { apiFetch } from "@/lib/api-client";
-import { realtimeClient } from "@/lib/realtime";
-import { Produk } from "@/types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import type { MouseEvent, RefObject, UIEvent } from "react";
+import { createPortal } from "react-dom";
+import {
+  ChevronDown,
+  ChevronRight,
+  CornerDownRight,
+  Image as ImageIcon,
+  MoreHorizontal,
+  PackageSearch,
+  ScanLine,
+  Tag,
+  ToggleRight,
+} from "lucide-react";
+import {
+  AddButton,
+  CancelButton,
+  ExportButton,
+  ImportButton,
+} from "@/components/ui/AppButtons";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { IconButton } from "@/components/ui";
 import {
   DataTable,
   currencyColumn,
   type DataTableColumn,
 } from "@/components/table/DataTable";
+import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
+import { ScannerDrawer } from "@/features/transaksi/components/scanner/ScannerDrawer";
 import {
-  normalisasiBarcode,
-  ekstrakBarcodeDariTeks,
-} from "@/lib/barcode";
+  ProdukDrawer,
+  type ProdukDrawerMode,
+  type ProdukSubmitPayload,
+  type VarianSubmitPayload,
+} from "@/features/produk/components/ProdukDrawer";
+import { ImportProdukModal, type HasilImport } from "@/features/produk/components/ImportProdukModal";
+import {
+  INITIAL_KATEGORI,
+  type ProdukItem,
+} from "@/features/produk/types/produk-menu.types";
+import { useToast } from "@/hooks/useToast";
+import { useProdukCrud } from "@/features/produk/hooks/useProdukCrud";
+import { readProdukCols } from "@/features/preferensi/storage";
+import { cekKondisi } from "@/features/produk/lib/produk-mapper";
+import { MODE_CONTOH_VARIAN, SEED_CONTOH, sedangContoh } from "@/features/produk/lib/produk-contoh";
+import {
+  buatCsvProduk,
+  namaFileProduk,
+  payloadInduk,
+  payloadTunggal,
+  unduhCsv,
+  type KelompokImport,
+} from "@/features/produk/lib/produk-csv";
+import type {
+  AksiLanjutan,
+  ProdukGroup,
+  ProdukRow,
+  StatusFilter,
+  StokKey,
+} from "@/features/produk/types/produk-row.types";
+import { cn } from "@/lib/cn";
+import { useAuthStore } from "@/stores/auth.store";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 
-interface ProdukRow {
-  id: string;
-  sku: string;
-  nama: string;
-  kategori?: string;
-  satuan: string;
-  hargaJual: number;
-  stok: number;
+/* ---------------------------------------------------------------------------
+ * KONTRAK API YANG DIBUTUHKAN HALAMAN INI (backend harus menyediakannya)
+ *
+ * GET /produk?status=aktif|nonaktif|semua
+ *   -> array produk. Produk tunggal: seperti sekarang.
+ *      Produk induk: sama, ditambah  merek?: string  dan  varian: ApiVarian[]
+ *      (induk TIDAK dijual langsung; hanya pengelompokan).
+ *
+ * ApiVarian = Produk + { atribut?: string }
+ *   - id unik, sku otomatis (mis. PRD-000002-V01), barcode opsional,
+ *     satuan dasar, stok, stokMin, hargaBeli, hargaJual, aktif.
+ *   - nama boleh berisi nama lengkap ("Cimory Yogurt Strawberry") atau hanya
+ *     atribut ("Strawberry"); buatNamaLengkapVarian() menyeragamkannya.
+ *
+ * POST /produk
+ *   -> produk tunggal, atau induk bila body memuat  varian: VarianBaru[]
+ *      (atribut, barcode?, hargaBeli, hargaJual, stok, stokMin). Backend membuat
+ *      SKU, mis. PRD-000002 untuk induk dan PRD-000002-V01 untuk varian pertama.
+ * POST /produk/:indukId/varian   { varian: VarianBaru[] }   <- ENDPOINT BARU
+ * PATCH/DELETE /produk/:id (induk maupun varian) sudah dipakai sebelumnya.
+ * Menonaktifkan induk harus menonaktifkan seluruh variannya di backend.
+ *
+ * Impor CSV memakai POST /produk di atas, satu pemanggilan per produk tunggal
+ * atau per induk (beserta variannya). Untuk file besar, sebaiknya sediakan
+ * endpoint bulk (mis. POST /produk/bulk) lalu pakai itu di handleImport.
+ * ------------------------------------------------------------------------- */
+
+/* ---------------------------------------------------------------------------
+ * Kunci scroll halaman di mobile (sama persis dengan halaman Pelanggan)
+ * ------------------------------------------------------------------------- */
+
+const MOBILE_QUERY = "(max-width: 639.98px)";
+
+function usePageScrollLockOnMobile(pageRef: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const mql = window.matchMedia(MOBILE_QUERY);
+    let unlock: (() => void) | null = null;
+
+    const lock = () => {
+      const start = pageRef.current;
+      if (!start) return;
+
+      const targets = new Set<HTMLElement>([document.documentElement, document.body]);
+      for (let el = start.parentElement; el; el = el.parentElement) {
+        const { overflowY } = getComputedStyle(el);
+        if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
+          targets.add(el);
+        }
+      }
+
+      const saved = Array.from(targets).map((el) => ({
+        el,
+        overflow: el.style.overflow,
+        overscroll: el.style.overscrollBehavior,
+      }));
+      for (const el of targets) {
+        el.style.overflow = "hidden";
+        el.style.overscrollBehavior = "none";
+        el.scrollTop = 0;
+      }
+
+      unlock = () => {
+        for (const { el, overflow, overscroll } of saved) {
+          el.style.overflow = overflow;
+          el.style.overscrollBehavior = overscroll;
+        }
+        unlock = null;
+      };
+    };
+
+    const sync = () => {
+      unlock?.();
+      if (mql.matches) lock();
+    };
+
+    sync();
+    mql.addEventListener("change", sync);
+    return () => {
+      mql.removeEventListener("change", sync);
+      unlock?.();
+    };
+  }, [pageRef]);
 }
 
-interface LiveProdukRow extends ProdukRow {
-  kategori: string;
+/** true di HP (< sm). Dipakai untuk mengganti pagination dengan muat otomatis saat menggulir. */
+function useIsMobile() {
+  const [mobile, setMobile] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(MOBILE_QUERY).matches
+  );
+  useEffect(() => {
+    const mql = window.matchMedia(MOBILE_QUERY);
+    const sync = () => setMobile(mql.matches);
+    sync();
+    mql.addEventListener("change", sync);
+    return () => mql.removeEventListener("change", sync);
+  }, []);
+  return mobile;
 }
 
-const columns: DataTableColumn<ProdukRow>[] = [
-  {
-    id: "nama",
-    header: "Nama produk",
-    width: "30%",
-    className: "font-semibold",
-    cell: (p) => <div className="min-w-0 break-words">{p.nama}</div>,
-  },
-  {
-    id: "sku",
-    header: "SKU",
-    width: "18%",
-    hideBelow: "sm",
-    nowrap: true,
-    className: "font-mono-label text-xs text-app-muted",
-    cell: (p) => p.sku,
-  },
-  {
-    id: "kategori",
-    header: "Kategori",
-    width: "16%",
-    hideBelow: "md",
-    cell: (p) => p.kategori || <span className="text-app-muted/60">-</span>,
-  },
-  {
-    id: "stok",
-    header: "Stok",
-    width: "15%",
-    align: "right",
-    nowrap: true,
-    className: "tabular-nums",
-    cell: (p) => `${p.stok} ${p.satuan}`,
-    mobileCell: (p) => `Stok ${p.stok} ${p.satuan}`,
-  },
-  currencyColumn<ProdukRow>("hargaJual", "Harga jual", (p) => p.hargaJual, {
-    width: "21%",
-  }),
-];
+/** Jumlah produk (kelompok) yang ditambahkan tiap kali pengguna mendekati dasar daftar di HP. */
+const LANGKAH_MUAT = 30;
 
-function ProdukTable({
-  items,
-  loading,
-}: {
-  items: readonly ProdukRow[];
-  loading?: boolean;
-}) {
-  return (
-    <DataTable
-      columns={columns}
-      data={items}
-      getRowId={(p) => p.id}
-      loading={loading}
-      noun="produk"
-      emptyTitle="Belum ada produk"
-      emptyDescription="Tambahkan produk melalui seed atau API /produk."
-    />
-  );
-}
+/* ---------------------------------------------------------------------------
+ * Menu aksi per baris (portal, posisi fixed agar tidak terpotong scrollInside)
+ * Tiga jenis: produk tunggal, produk induk, varian. Semua aksi memakai id baris
+ * itu sendiri.
+ * ------------------------------------------------------------------------- */
 
-function LiveProdukList({
-  initialSealed,
-}: {
-  initialSealed: SealedLiveQuery<LiveProdukRow>;
-}) {
-  const refreshQuery = useCallback(
-    () => apiFetch<SealedLiveQuery<LiveProdukRow>>("/realtime/produk/live", { method: "POST" }),
-    []
-  );
-  const { data, status } = useLiveQuery(initialSealed, { refreshQuery });
+type ProdukActionsProps = {
+  produk: ProdukRow;
+  onDetail: (p: ProdukRow) => void;
+  onEdit: (p: ProdukRow) => void;
+  onDeactivate: (p: ProdukRow) => void;
+  onReactivate: (p: ProdukRow) => void;
+  onDelete: (p: ProdukRow) => void;
+  onLanjutan: (aksi: AksiLanjutan, p: ProdukRow) => void;
+  canCreate: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
+  canActivate: boolean;
+};
 
-  return (
-    <div className="space-y-2.5">
-      <div className="flex items-center justify-end">
-        <Badge tone="success">Realtime ({status})</Badge>
-      </div>
-      <ProdukTable items={data ?? []} loading={!data} />
-    </div>
-  );
-}
+type MenuPos = { right: number; top?: number; bottom?: number };
 
-function ProdukSearch() {
-  const [search, setSearch] = useState("");
-  const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return [];
-    return [];
-  }, [search]);
+const MENU_HEIGHT = 268;
 
-  return (
-    <div className="mb-4">
-      <Input
-        type="text"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Cari produk berdasarkan nama, SKU, atau barcode..."
-        aria-label="Cari produk"
-      />
-    </div>
-  );
-}
-
-export function ProdukPage() {
-  const [sealed, setSealed] = useState<SealedLiveQuery<LiveProdukRow> | null>(null);
-  const [fallbackItems, setFallbackItems] = useState<Produk[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-
-  const filtered = useMemo(
-    () => fallbackItems.filter(
-      (p) =>
-        p.nama.toLowerCase().includes(search.trim().toLowerCase()) ||
-        (p.sku && p.sku.toLowerCase().includes(search.trim().toLowerCase())) ||
-        (p.barcode && normalisasiBarcode(p.barcode).toLowerCase().includes(search.trim().toLowerCase()))
-    ),
-    [fallbackItems, search]
-  );
+function ProdukActions({
+  produk,
+  onDetail,
+  onEdit,
+  onDeactivate,
+  onReactivate,
+  onDelete,
+  onLanjutan,
+  canCreate,
+  canUpdate,
+  canDelete,
+  canActivate,
+}: ProdukActionsProps) {
+  const [pos, setPos] = useState<MenuPos | null>(null);
+  const btnRef = useRef<HTMLSpanElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const isInduk = Boolean(produk.varianCount);
 
   useEffect(() => {
-    let active = true;
-
-    const loadFallback = () =>
-      apiFetch<Produk[]>("/produk")
-        .then((items) => {
-          if (active) setFallbackItems(items);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-
-    if (realtimeClient) {
-      apiFetch<SealedLiveQuery<LiveProdukRow>>("/realtime/produk/live", { method: "POST" })
-        .then((result) => {
-          if (active) setSealed(result);
-        })
-        .catch(() => loadFallback())
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    } else {
-      loadFallback();
-    }
-
-    return () => {
-      active = false;
+    if (!pos) return;
+    const close = () => setPos(null);
+    const onDown = (e: globalThis.MouseEvent) => {
+      const t = e.target as Node;
+      if (menuRef.current?.contains(t) || btnRef.current?.contains(t)) return;
+      close();
     };
-  }, []);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        close();
+        btnRef.current?.querySelector("button")?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [pos]);
 
-  if (realtimeClient && sealed) {
-    return <LiveProdukList initialSealed={sealed} />;
+  function toggle() {
+    if (pos) {
+      setPos(null);
+      return;
+    }
+    const rect = btnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const right = window.innerWidth - rect.right;
+    const flipUp = rect.bottom + MENU_HEIGHT > window.innerHeight;
+    setPos(
+      flipUp
+        ? { right, bottom: window.innerHeight - rect.top + 4 }
+        : { right, top: rect.bottom + 4 }
+    );
   }
 
+  function run(fn: () => void) {
+    setPos(null);
+    fn();
+  }
+
+  const itemClass =
+    "block w-full px-3.5 py-2 text-left text-sm hover:bg-app-subtle focus-visible:bg-app-subtle focus-visible:outline-none";
+
+  const Item = ({
+    label,
+    onClick,
+    tone = "text-app-text",
+  }: {
+    label: string;
+    onClick: () => void;
+    tone?: string;
+  }) => (
+    <Button
+      type="button"
+      variant="outline"
+      role="menuitem"
+      className={cn(
+        "justify-start rounded-none border-0 bg-transparent shadow-none",
+        itemClass,
+        tone
+      )}
+      onClick={() => run(onClick)}
+    >
+      {label}
+    </Button>
+  );
+
   return (
-    <div className="space-y-4">
-      <ProdukSearch />
-      <ProdukTable items={filtered} loading={loading} />
+    <>
+      <span ref={btnRef} className="inline-flex">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={toggle}
+          aria-label={`Aksi ${produk.nama}`}
+          aria-haspopup="menu"
+          aria-expanded={pos !== null}
+          className="rounded-lg border-0 p-1.5 text-app-muted hover:bg-app-subtle hover:text-app-text"
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </span>
+      {pos &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{ position: "fixed", right: pos.right, top: pos.top, bottom: pos.bottom }}
+            className="z-50 w-52 rounded-xl border border-app-border bg-app-surface py-1 shadow-lg"
+          >
+            <Item label="Lihat Detail" onClick={() => onDetail(produk)} />
+            {canUpdate && (
+              <Item
+                label={isInduk ? "Edit Produk Induk" : "Edit Produk"}
+                onClick={() => onEdit(produk)}
+              />
+            )}
+            {isInduk ? (
+              <>
+                {canCreate && (
+                  <Item label="Tambah Varian" onClick={() => onLanjutan("tambah_varian", produk)} />
+                )}
+                {canUpdate && (
+                  <Item label="Kelola Varian" onClick={() => onLanjutan("kelola_varian", produk)} />
+                )}
+              </>
+            ) : (
+              <Item label="Riwayat Stok" onClick={() => onLanjutan("riwayat_stok", produk)} />
+            )}
+            {(canActivate || canDelete) && <div className="my-1 border-t border-app-border/60" />}
+            {canActivate &&
+              (produk.aktif ? (
+                <Item
+                  label="Nonaktifkan Produk"
+                  tone="text-warning"
+                  onClick={() => onDeactivate(produk)}
+                />
+              ) : (
+                <Item
+                  label="Aktifkan Produk"
+                  tone="text-success"
+                  onClick={() => onReactivate(produk)}
+                />
+              ))}
+            {canDelete && (
+              <>
+                <div className="my-1 border-t border-app-border/60" />
+                <Item
+                  label="Hapus Produk"
+                  tone="text-danger"
+                  onClick={() => onDelete(produk)}
+                />
+              </>
+            )}
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Helper tampilan
+ * ------------------------------------------------------------------------- */
+
+const Dash = () => <span className="text-app-muted/50">—</span>;
+
+function hitungMargin(beli: number, jual: number): { text: string; positif: boolean } {
+  if (jual <= 0) return { text: "0%", positif: true };
+  const pct = ((jual - beli) / jual) * 100;
+  return { text: `${pct.toFixed(1)}%`, positif: jual - beli >= 0 };
+}
+
+function FotoProduk({ produk, size = "h-10 w-10" }: { produk: ProdukItem; size?: string }) {
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-lg bg-app-subtle text-app-muted",
+        size
+      )}
+    >
+      {produk.foto ? (
+        <img src={produk.foto} alt={produk.nama} className={cn("rounded-lg object-cover", size)} />
+      ) : (
+        <ImageIcon className="h-4 w-4" />
+      )}
     </div>
+  );
+}
+
+/** Harga induk tidak bermakna (dimiliki tiap varian): tampilkan tanda — */
+function dashUntukInduk(col: DataTableColumn<ProdukRow>): DataTableColumn<ProdukRow> {
+  const original = col.cell;
+  return {
+    ...col,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    cell: ((p: ProdukRow, ...rest: any[]) =>
+      p.varianCount ? <Dash /> : (original as any)(p, ...rest)) as DataTableColumn<ProdukRow>["cell"],
+  };
+}
+
+const getProdukId = (p: ProdukRow) => p.id;
+/** Induk dan variannya satu kelompok: pagination tidak boleh memisahkannya. */
+const getKelompokId = (p: ProdukRow) => p.varianOf ?? p.id;
+
+export function ProdukPage() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  usePageScrollLockOnMobile(pageRef);
+  const toast = useToast();
+  const user = useAuthStore((s) => s.user);
+  const canCreate = hasPermission(user, PERMISSIONS.produkCreate);
+  const canUpdate = hasPermission(user, PERMISSIONS.produkUpdate);
+  const canDelete = hasPermission(user, PERMISSIONS.produkDelete);
+  const canActivate = hasPermission(user, PERMISSIONS.produkActivate);
+  const canUpdateHarga = hasPermission(user, PERMISSIONS.hargaUpdate);
+
+  const isMobile = useIsMobile();
+  const [batas, setBatas] = useState(LANGKAH_MUAT);
+
+  const [query, setQuery] = useState("");
+  const [filterValues, setFilterValues] = useState<FilterValues>({ status: "aktif" });
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<ProdukDrawerMode>("create");
+  const [selectedProduk, setSelectedProduk] = useState<ProdukRow | null>(null);
+  const [drawerError, setDrawerError] = useState("");
+
+  const [deactivating, setDeactivating] = useState<ProdukRow | null>(null);
+  const [deactivatingBusy, setDeactivatingBusy] = useState(false);
+  const [deleting, setDeleting] = useState<ProdukRow | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(
+    MODE_CONTOH_VARIAN ? Object.fromEntries(SEED_CONTOH.map((p) => [p.id, true])) : {}
+  );
+
+  // TODO(backend): kategori sebaiknya dari API (mis. GET /kategori), bukan localStorage.
+  const kategoriOptions = useMemo(() => {
+    try {
+      const raw = localStorage.getItem("kasirku_kategori_list");
+      const list = raw ? (JSON.parse(raw) as typeof INITIAL_KATEGORI) : INITIAL_KATEGORI;
+      return list.filter((k) => k.aktif).sort((a, b) => a.urutan - b.urutan);
+    } catch {
+      return INITIAL_KATEGORI;
+    }
+  }, []);
+
+  const colPrefs = useMemo(readProdukCols, []);
+
+  const filters = useMemo<FilterConfig[]>(
+    () => [
+      {
+        key: "kategori",
+        label: "Kategori",
+        icon: <Tag />,
+        options: kategoriOptions.map((k) => ({ value: k.nama, label: k.nama })),
+      },
+      {
+        key: "kondisi",
+        label: "Kondisi produk",
+        icon: <PackageSearch />,
+        options: [
+          { value: "menipis", label: "Stok menipis" },
+          { value: "habis", label: "Stok habis" },
+          { value: "tanpa_barcode", label: "Tanpa barcode" },
+        ],
+      },
+      {
+        key: "status",
+        label: "Status",
+        icon: <ToggleRight />,
+        options: [
+          { value: "aktif", label: "Aktif" },
+          { value: "nonaktif", label: "Nonaktif" },
+        ],
+      },
+    ],
+    [kategoriOptions]
+  );
+
+  const kategoriNama = useMemo(() => kategoriOptions.map((k) => k.nama), [kategoriOptions]);
+
+  const statusFilter = (filterValues.status || "semua") as StatusFilter;
+
+  const {
+    groups,
+    loading,
+    error,
+    saving,
+    reload,
+    simpanProduk,
+    simpanVarian,
+    nonaktifkan,
+    aktifkan,
+    hapus,
+  } = useProdukCrud(statusFilter);
+
+  /* ----- filter + pencarian, per induk ----- */
+
+  const q = query.trim().toLowerCase();
+  const kategoriFilter = filterValues.kategori?.toLowerCase();
+  const kondisi = (filterValues.kondisi || undefined) as StokKey | undefined;
+  const autoBuka = Boolean(q || kondisi);
+
+  const filteredGroups = useMemo(() => {
+    const textMatch = (p: ProdukRow) =>
+      [p.nama, p.sku, p.barcode, p.kategori, p.merek ?? ""].some((v) =>
+        (v ?? "").toLowerCase().includes(q)
+      );
+
+    const result: ProdukGroup[] = [];
+    for (const g of groups) {
+      if (kategoriFilter && g.induk.kategori.toLowerCase() !== kategoriFilter) continue;
+
+      // Data contoh tidak lewat server, jadi filter status dikerjakan di sini
+      const contohGroup = sedangContoh(g.induk.id);
+      const statusOk = (aktif: boolean) =>
+        !contohGroup || !filterValues.status || (filterValues.status === "aktif") === aktif;
+
+      // Produk tunggal
+      if (!g.induk.varianCount) {
+        if (!statusOk(g.induk.aktif) || !cekKondisi(g.induk, kondisi)) continue;
+        if (q && !textMatch(g.induk)) continue;
+        result.push(g);
+        continue;
+      }
+
+      // Produk induk: kondisi stok diperiksa pada tiap varian, bukan stok agregat
+      const indukCocok = !q || textMatch(g.induk);
+      const varian = g.varian.filter(
+        (v) => statusOk(v.aktif) && cekKondisi(v, kondisi) && (indukCocok || textMatch(v))
+      );
+      if (varian.length > 0 || (!kondisi && indukCocok && g.varian.length === 0)) {
+        result.push({ induk: g.induk, varian });
+      }
+    }
+    return result;
+  }, [groups, q, kategoriFilter, kondisi, filterValues.status]);
+
+  // Desktop/tablet: pagination ditangani DataTable (sama seperti Pelanggan dan Piutang).
+  // HP: tanpa pagination, daftar dimuat bertahap saat menggulir (lihat muatLagi).
+  const tampilGroups = useMemo(
+    () => (isMobile ? filteredGroups.slice(0, batas) : filteredGroups),
+    [isMobile, filteredGroups, batas]
+  );
+
+  // Pencarian atau filter berubah: mulai lagi dari batch pertama.
+  useEffect(() => {
+    setBatas(LANGKAH_MUAT);
+  }, [query, filterValues]);
+
+  // Varian disisipkan tepat di bawah induknya yang sedang terbuka.
+  const rows = useMemo<ProdukRow[]>(
+    () =>
+      tampilGroups.flatMap<ProdukRow>((g) => {
+        const terbuka = g.varian.length > 0 && (autoBuka || expandedIds[g.induk.id]);
+        return terbuka ? [g.induk, ...g.varian] : [g.induk];
+      }),
+    [tampilGroups, autoBuka, expandedIds]
+  );
+
+  // Dengarkan scroll area tabel (scroll tidak bubbling, jadi pakai capture) dan
+  // tambah batch berikutnya sebelum pengguna sampai di dasar.
+  function muatLagi(e: UIEvent<HTMLDivElement>) {
+    if (!isMobile || batas >= filteredGroups.length) return;
+    const el = e.target as HTMLElement;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) {
+      setBatas((n) => n + LANGKAH_MUAT);
+    }
+  }
+
+  const rowById = useMemo(() => {
+    const map = new Map<string, ProdukRow>();
+    for (const g of groups) {
+      map.set(g.induk.id, g.induk);
+      for (const v of g.varian) map.set(v.id, v);
+    }
+    return map;
+  }, [groups]);
+
+  const selectedVarian = useMemo<ProdukItem[]>(
+    () => groups.find((g) => g.induk.id === selectedProduk?.id)?.varian ?? [],
+    [groups, selectedProduk]
+  );
+
+  // Hanya produk yang bisa dijual (tunggal + varian), induk tidak ikut
+  const produkTerjual = useMemo<ProdukItem[]>(
+    () => groups.flatMap((g) => (g.induk.varianCount ? g.varian : [g.induk])),
+    [groups]
+  );
+
+  // Barcode yang sudah ada (sesuai filter status yang sedang dimuat), untuk cek bentrok sebelum impor.
+  const barcodeTerpakai = useMemo(
+    () => new Set(produkTerjual.map((p) => p.barcode).filter((b): b is string => Boolean(b))),
+    [produkTerjual]
+  );
+
+  /* ----- aksi ----- */
+
+  function openCreate() {
+    if (!canCreate) return;
+    setSelectedProduk(null);
+    setDrawerMode("create");
+    setDrawerError("");
+    setDrawerOpen(true);
+  }
+
+  function openDetail(p: ProdukRow) {
+    setSelectedProduk(p);
+    setDrawerMode("detail");
+    setDrawerError("");
+    setDrawerOpen(true);
+  }
+
+  function openEdit(p: ProdukRow) {
+    if (!canUpdate) return;
+    setSelectedProduk(p);
+    setDrawerMode("edit");
+    setDrawerError("");
+    setDrawerOpen(true);
+  }
+
+  const navigate = useNavigate();
+
+  // Riwayat stok membuka detail mutasi di menu Stok Barang. Cetak barcode tidak ada di menu.
+  function aksiLanjutan(aksi: AksiLanjutan, p: ProdukRow) {
+    if (aksi === "tambah_varian" || aksi === "kelola_varian") {
+      if (aksi === "tambah_varian" && !canCreate) return;
+      if (aksi === "kelola_varian" && !canUpdate) return;
+      setSelectedProduk(p);
+      setDrawerMode(aksi === "tambah_varian" ? "tambah-varian" : "kelola-varian");
+      setDrawerError("");
+      setDrawerOpen(true);
+      return;
+    }
+    if (aksi === "riwayat_stok") {
+      navigate(`/persediaan/stok?produk=${p.id}`);
+      return;
+    }
+    toast.error(`Cetak barcode untuk "${p.nama}" belum tersedia.`);
+  }
+
+  // Klik baris: induk -> buka/tutup varian, selain itu -> detail
+  function openRow(e: MouseEvent<HTMLDivElement>) {
+    const target = e.target as HTMLElement;
+    if (target.closest("a, button, input, [role='menu']")) return;
+    const cell = target.closest("tr")?.querySelector("[data-produk-id]");
+    const id = cell?.getAttribute("data-produk-id");
+    if (!id) return;
+    if (cell?.hasAttribute("data-has-varian")) {
+      setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+      return;
+    }
+    const row = rowById.get(id);
+    if (row) openDetail(row);
+  }
+
+  const handleDrawerSubmit = async (payload: ProdukSubmitPayload) => {
+    setDrawerError("");
+    const res = await simpanProduk(payload, { mode: drawerMode, selected: selectedProduk });
+    if (!res.ok) {
+      setDrawerError(res.message);
+      return;
+    }
+    const { expandId } = res;
+    if (expandId) setExpandedIds((prev) => ({ ...prev, [expandId]: true }));
+    setDrawerOpen(false);
+  };
+
+  const handleVarianSubmit = async (indukId: string, payload: VarianSubmitPayload) => {
+    setDrawerError("");
+    const res = await simpanVarian(indukId, payload);
+    if (!res.ok) {
+      setDrawerError(res.message);
+      return;
+    }
+    const { expandId } = res;
+    if (expandId) setExpandedIds((prev) => ({ ...prev, [expandId]: true }));
+    setDrawerOpen(false);
+  };
+
+  async function handleDeactivate() {
+    if (!deactivating || deactivatingBusy) return;
+    setDeactivatingBusy(true);
+    const ok = await nonaktifkan(deactivating);
+    setDeactivatingBusy(false);
+    if (ok) setDeactivating(null);
+  }
+
+  async function handleDelete() {
+    if (!deleting || deletingBusy) return;
+    setDeletingBusy(true);
+    const ok = await hapus(deleting);
+    setDeletingBusy(false);
+    if (ok) setDeleting(null);
+  }
+
+  /* ----- ekspor / impor CSV ----- */
+
+  // Mengekspor hasil pencarian + filter yang sedang aktif, semua halaman (bukan hanya yang tampil).
+  // Mengembalikan Promise hanya saat berhasil, supaya ExportButton menampilkan
+  // status "Mengekspor" lalu "Terekspor". Saat kosong, tombol tidak berubah status.
+  function handleExport(): Promise<void> | void {
+    if (filteredGroups.length === 0) {
+      toast.error("Tidak ada produk untuk diekspor.");
+      return;
+    }
+    unduhCsv(namaFileProduk(), buatCsvProduk(filteredGroups));
+    return Promise.resolve();
+  }
+
+  // Impor hanya menambah produk baru. Satu pemanggilan simpanProduk per produk tunggal
+  // atau per induk (varian ikut di dalam body induk).
+  async function handleImport(k: KelompokImport): Promise<HasilImport> {
+    const hasil: HasilImport = { berhasil: 0, gagal: [] };
+    const kirim = async (label: string, payload: Record<string, unknown>) => {
+      try {
+        const res = await simpanProduk(payload as unknown as ProdukSubmitPayload, {
+          mode: "create",
+          selected: null,
+        });
+        if (res.ok) hasil.berhasil++;
+        else hasil.gagal.push({ label, pesan: res.message });
+      } catch (err) {
+        hasil.gagal.push({
+          label,
+          pesan: err instanceof Error ? err.message : "Gagal menyimpan.",
+        });
+      }
+    };
+    for (const t of k.tunggal) await kirim(t.nama, payloadTunggal(t));
+    for (const g of k.induk) await kirim(g.nama, payloadInduk(g));
+    await reload(true);
+    return hasil;
+  }
+
+  // Urutan kolom: Produk, SKU / Barcode, Satuan, Stok, Harga Beli, Harga Jual, Margin, Aksi
+  //  < sm : Produk (+ info bertumpuk), Harga jual, Aksi
+  //  sm   : + Stok
+  //  md   : + Satuan
+  //  lg   : + SKU / Barcode
+  //  xl   : + Harga beli, Margin
+  const columns: DataTableColumn<ProdukRow>[] = [
+    {
+      id: "produk",
+      header: "Produk",
+      className: "min-w-[140px] text-sm",
+      cell: (p) => {
+        // Baris varian: nama lengkap + SKU / barcode bertumpuk bila kolomnya belum tampil
+        if (p.varianOf) {
+          return (
+            <div className="flex min-w-0 items-center gap-2 pl-6" data-produk-id={p.id}>
+              <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-app-muted" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="truncate text-sm font-medium text-app-text">{p.nama}</p>
+                  {!p.aktif && <Badge tone="neutral">Nonaktif</Badge>}
+                </div>
+                <p className="truncate text-xs text-app-muted">
+                  {p.kategori}
+                  <span className="lg:hidden">
+                    {p.sku && ` · ${p.sku}`}
+                    {p.barcode && ` · ${p.barcode}`}
+                  </span>
+                </p>
+              </div>
+            </div>
+          );
+        }
+        const expanded = Boolean(p.varianCount && (autoBuka || expandedIds[p.id]));
+        return (
+          <div
+            className="flex min-w-0 items-center gap-3"
+            data-produk-id={p.id}
+            {...(p.varianCount ? { "data-has-varian": "" } : {})}
+          >
+            {colPrefs.foto && <FotoProduk produk={p} />}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <p className="truncate font-medium text-app-text">{p.nama}</p>
+                {!p.aktif && <Badge tone="neutral">Nonaktif</Badge>}
+              </div>
+              <p className="truncate text-xs text-app-muted">
+                {p.kategori}
+                {p.merek && ` · ${p.merek}`}
+                <span className="lg:hidden">{p.sku && ` · ${p.sku}`}</span>
+                {!p.varianCount && p.barcode && (
+                  <span className="lg:hidden">{` · ${p.barcode}`}</span>
+                )}
+              </p>
+              {p.varianCount ? (
+                <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-app-text/80">
+                  {p.varianCount} varian
+                  {expanded ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        );
+      },
+    },
+    ...(colPrefs.barcode
+      ? [
+          {
+            id: "sku_barcode",
+            header: "SKU / Barcode",
+            width: "11rem",
+            hideBelow: "lg" as const,
+            className: "text-xs",
+            cell: (p: ProdukRow) => (
+              <div className="min-w-0">
+                <p className="truncate font-medium text-app-text">{p.sku || <Dash />}</p>
+                {!p.varianCount && (
+                  <p className="truncate font-mono-label text-app-muted">
+                    {p.barcode || <Dash />}
+                  </p>
+                )}
+              </div>
+            ),
+            mobileCell: () => null,
+          },
+        ]
+      : []),
+    {
+      id: "satuan",
+      header: "Satuan",
+      width: "5rem",
+      hideBelow: "md" as const,
+      nowrap: true,
+      className: "text-sm capitalize text-app-muted",
+      cell: (p: ProdukRow) => p.satuan || <Dash />,
+      mobileCell: () => null,
+    },
+    ...(colPrefs.stok
+      ? [
+          {
+            id: "stok",
+            header: "Stok",
+            width: "5rem",
+            hideBelow: "sm" as const,
+            align: "right" as const,
+            nowrap: true,
+            className: "text-sm tabular-nums",
+            cell: (p: ProdukRow) =>
+              p.stokCampur ? (
+                <Dash />
+              ) : (
+                <span
+                  className={cn(
+                    p.stok <= 0
+                      ? "font-medium text-danger"
+                      : p.stok <= p.stokMin
+                        ? "font-medium text-warning"
+                        : "text-app-text"
+                  )}
+                >
+                  {p.stok <= 0 ? "Habis" : p.stok}
+                </span>
+              ),
+            // tampilan bertumpuk di HP (kolom satuan disembunyikan di sana)
+            mobileCell: (p: ProdukRow) =>
+              p.stokCampur
+                ? null
+                : p.stok <= 0
+                  ? "Stok habis"
+                  : `Stok ${p.stok} ${p.satuan.toLowerCase()}`,
+          },
+        ]
+      : []),
+    ...(colPrefs.hargaBeli
+      ? [
+          dashUntukInduk({
+            ...currencyColumn<ProdukRow>("hargaBeli", "Harga beli", (p) => p.hargaBeli, {
+              className: "whitespace-nowrap text-sm tabular-nums text-app-muted",
+            }),
+            width: "8rem",
+            hideBelow: "xl" as const,
+            nowrap: true,
+            mobileCell: () => null,
+          }),
+        ]
+      : []),
+    dashUntukInduk({
+      ...currencyColumn<ProdukRow>("hargaJual", "Harga jual", (p) => p.hargaJual, {
+        className: "whitespace-nowrap text-xs font-medium tabular-nums sm:text-sm",
+      }),
+      width: undefined,
+      nowrap: true,
+      headerClassName: "w-28 lg:w-32",
+    }),
+    ...(colPrefs.margin
+      ? [
+          {
+            id: "margin",
+            header: "Margin",
+            width: "6rem",
+            hideBelow: "xl" as const,
+            align: "right" as const,
+            nowrap: true,
+            className: "text-sm font-medium tabular-nums",
+            cell: (p: ProdukRow) => {
+              if (p.varianCount) return <Dash />;
+              const m = hitungMargin(p.hargaBeli, p.hargaJual);
+              return <span className={m.positif ? "text-success" : "text-danger"}>{m.text}</span>;
+            },
+            mobileCell: () => null,
+          },
+        ]
+      : []),
+    {
+      id: "aksi",
+      header: "Aksi",
+      align: "center",
+      headerClassName: "w-12",
+      cell: (p) => (
+        <ProdukActions
+          produk={p}
+          onDetail={openDetail}
+          onEdit={openEdit}
+          onDeactivate={setDeactivating}
+          onReactivate={aktifkan}
+          onDelete={setDeleting}
+          onLanjutan={aksiLanjutan}
+          canCreate={canCreate}
+          canUpdate={canUpdate}
+          canDelete={canDelete}
+          canActivate={canActivate}
+        />
+      ),
+    },
+  ];
+
+  const isEmpty = !loading && !error && groups.length === 0;
+  const hasFilter =
+    Boolean(filterValues.kategori) ||
+    Boolean(filterValues.kondisi) ||
+    filterValues.status !== "aktif";
+
+  // Tombol scan di ujung kolom pencarian (di toolbar tabel).
+  const scanButton = (
+    <IconButton
+      size="sm"
+      label="Scan barcode"
+      icon={<ScanLine className="h-4 w-4" />}
+      onClick={() => setScannerOpen(true)}
+      className="-mr-2 text-app-muted"
+    />
+  );
+
+  return (
+    <>
+      <div
+        ref={pageRef}
+        className="mx-auto flex h-[calc(100dvh-var(--page-offset,7rem))] w-full min-w-0 max-w-7xl flex-col space-y-3 sm:space-y-6 lg:space-y-4"
+      >
+        <header className="flex shrink-0 items-center justify-between gap-3">
+          <h1 className="min-w-0 truncate text-lg font-semibold leading-tight tracking-tight sm:text-xl lg:text-2xl">
+            Produk &amp; Harga
+          </h1>
+          <div className="flex shrink-0 items-center gap-2">
+            <ExportButton responsive onClick={handleExport} disabled={loading}>
+              Export CSV
+            </ExportButton>
+            {canCreate && (
+              <>
+                <ImportButton responsive onClick={() => setImportOpen(true)}>
+                  Import
+                </ImportButton>
+                <Tooltip content="Tambah Produk" side="bottom" align="end" hideFrom="md">
+                  <AddButton variant="primary" onClick={openCreate} className="shrink-0">
+                    Tambah produk
+                  </AddButton>
+                </Tooltip>
+              </>
+            )}
+          </div>
+        </header>
+
+        {/* Satu tabel untuk semua ukuran layar (sama seperti Piutang): di HP kolom disusun
+            bertumpuk lewat mobileCell, pencarian + tombol filter satu baris di toolbar. */}
+        <div className="produk-table-area min-h-0 min-w-0 flex-1 [&_tbody_tr]:cursor-pointer" onClick={openRow} onScrollCapture={muatLagi}>
+          <style>{`
+            .produk-table-area, .produk-table-area * {
+              scrollbar-width: none;
+              -ms-overflow-style: none;
+            }
+            .produk-table-area::-webkit-scrollbar,
+            .produk-table-area *::-webkit-scrollbar {
+              display: none;
+              width: 0;
+              height: 0;
+            }
+          `}</style>
+          <DataTable
+            columns={columns}
+            scrollInside
+            paginated={!isMobile}
+            data={rows}
+            getRowId={getProdukId}
+            getRowGroupId={getKelompokId}
+            loading={loading}
+            error={error}
+            onRetry={() => reload()}
+            search={query}
+            onSearchChange={setQuery}
+            searchPlaceholder="Cari barang, merek, atau scan barcode"
+            searchTrailing={scanButton}
+            filters={filters}
+            filterValues={filterValues}
+            onFilterChange={(v) =>
+              setFilterValues(Object.keys(v).length === 0 ? { status: "aktif" } : v)
+            }
+            noun="produk"
+            emptyTitle={isEmpty ? "Belum ada produk" : "Produk tidak ditemukan"}
+            emptyDescription={
+              isEmpty
+                ? undefined
+                : query.trim()
+                  ? `Tidak ada hasil untuk "${query.trim()}"${hasFilter ? " dengan filter yang dipilih" : ""}.`
+                  : "Tidak ada produk yang cocok dengan filter yang dipilih."
+            }
+          />
+        </div>
+      </div>
+
+      <ProdukDrawer
+        open={drawerOpen}
+        mode={drawerMode}
+        produk={selectedProduk}
+        varian={selectedVarian}
+        saving={saving}
+        serverError={drawerError}
+        onClose={() => !saving && setDrawerOpen(false)}
+        onSwitchMode={(nextMode) => {
+          setDrawerError("");
+          setDrawerMode(nextMode);
+        }}
+        onSubmit={handleDrawerSubmit}
+        onSubmitVarian={handleVarianSubmit}
+        canUpdate={canUpdate}
+        canUpdateHarga={canUpdateHarga}
+      />
+
+      <Modal
+        open={deactivating !== null}
+        onClose={() => !deactivatingBusy && setDeactivating(null)}
+        title="Nonaktifkan Produk"
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-app-muted">
+            Nonaktifkan produk{" "}
+            <strong className="font-semibold text-app-text">{deactivating?.nama}</strong>?
+            {deactivating?.varianCount
+              ? ` Seluruh ${deactivating.varianCount} variannya ikut dinonaktifkan dan tidak bisa dijual di kasir.`
+              : " Produk ini tidak akan ditampilkan pada halaman kasir."}{" "}
+            Riwayat transaksi dan persediaan tetap tersimpan.
+          </p>
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <CancelButton onClick={() => setDeactivating(null)} disabled={deactivatingBusy} />
+            <Button
+              type="button"
+              variant="danger"
+              onClick={handleDeactivate}
+              disabled={deactivatingBusy}
+            >
+              Nonaktifkan
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={deleting !== null}
+        onClose={() => !deletingBusy && setDeleting(null)}
+        title="Hapus Produk"
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-app-muted">
+            Yakin ingin menghapus{" "}
+            <strong className="font-semibold text-app-text">{deleting?.nama}</strong>? Produk
+            tidak akan tersedia lagi di POS.
+          </p>
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <CancelButton onClick={() => setDeleting(null)} disabled={deletingBusy} />
+            <Button
+              type="button"
+              variant="danger"
+              onClick={handleDelete}
+              disabled={deletingBusy}
+            >
+              Hapus Produk
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <ImportProdukModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        kategoriValid={kategoriNama}
+        barcodeTerpakai={barcodeTerpakai}
+        onImport={handleImport}
+      />
+
+      <ScannerDrawer
+        open={scannerOpen}
+        produkList={produkTerjual}
+        onClose={() => setScannerOpen(false)}
+        onAddToCart={(p) => {
+          setQuery(p.barcode || p.sku || p.nama);
+          setScannerOpen(false);
+        }}
+        onProdukUpdated={() => reload(true)}
+      />
+    </>
   );
 }

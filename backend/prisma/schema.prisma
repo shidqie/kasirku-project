@@ -38,6 +38,7 @@ enum StatusPiutang {
   BELUM_LUNAS
   SEBAGIAN
   LUNAS
+  DIBATALKAN
 }
 
 enum StatusPelanggan {
@@ -78,6 +79,44 @@ enum SumberKas {
   PEMBAYARAN_PIUTANG
 }
 
+enum TipePergerakanStok {
+  SALDO_AWAL
+  MASUK
+  KELUAR
+  RETUR
+  PENYESUAIAN
+}
+
+enum TipeDokumenStok {
+  MASUK
+  KELUAR
+  OPNAME
+}
+
+enum AlasanKeluar {
+  RUSAK
+  KADALUARSA
+  HILANG
+  RETUR
+  PAKAI_SENDIRI
+  LAINNYA
+}
+
+enum StatusDokumenStok {
+  SELESAI
+  DIBATALKAN
+  DRAFT
+}
+
+enum TipeMutasiStok {
+  AWAL
+  MASUK
+  KELUAR
+  OPNAME
+  PENJUALAN
+  PEMBATALAN
+}
+
 // ======================================================
 // USER & AUTHENTICATION
 // ======================================================
@@ -93,7 +132,12 @@ model User {
   googleSub    String?  @unique @map("google_sub")
   tokenVersion Int      @default(0) @map("token_version")
   aktif        Boolean  @default(true)
-  status          StatusAkun @default(PENDING)
+  status       StatusAkun @default(PENDING)
+
+  verifiedBy      String?   @map("verified_by")
+  verifiedAt      DateTime? @map("verified_at")
+  rejectionReason String?   @map("rejection_reason")
+
   permissions  String[] @default([])
 
   createdAt DateTime @default(now())
@@ -108,8 +152,59 @@ model User {
   pembayaranPiutangDiterima PembayaranPiutang[] @relation("PenerimaPembayaranPiutang")
   piutangDibuat             Piutang[]           @relation("PiutangDibuatOleh")
 
+  verifiedByUser User?  @relation("VerifikasiUser", fields: [verifiedBy], references: [id])
+  memverifikasi  User[] @relation("VerifikasiUser")
+
+  notifications     Notification[]   @relation("NotifikasiPenerima")
+  notifikasiTerkait Notification[]   @relation("NotifikasiTerkait")
+  idempotencyKeys   IdempotencyKey[]
+
   mutasiKas    MutasiKas[]
   riwayatHarga RiwayatHarga[]
+
+  @@index([status])
+}
+
+// ======================================================
+// NOTIFIKASI IN-APP
+// ======================================================
+
+/// Notifikasi in-app, mis. pendaftaran baru yang menunggu verifikasi admin.
+model Notification {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  type          String
+  message       String
+  relatedUserId String?  @map("related_user_id")
+  isRead        Boolean  @default(false) @map("is_read")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user        User  @relation("NotifikasiPenerima", fields: [userId], references: [id], onDelete: Cascade)
+  relatedUser User? @relation("NotifikasiTerkait", fields: [relatedUserId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+// ======================================================
+// IDEMPOTENCY KEY (OFFLINE WRITE SYNC)
+// ======================================================
+
+/// Cache respons per kunci idempotensi agar request tulis dari klien
+/// offline tidak diproses dua kali saat disinkronkan ulang.
+model IdempotencyKey {
+  key            String
+  userId         String   @map("user_id")
+  requestHash    String   @map("request_hash")
+  responseStatus Int      @map("response_status")
+  responseBody   String?  @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([key, userId])
+  @@index([userId])
+  @@map("idempotency_keys")
 }
 
 // ======================================================
@@ -140,6 +235,15 @@ model Produk {
   sku       String  @unique
   barcode   String? @unique
   nama      String
+  merek     String?
+  /// Atribut pembeda untuk baris varian (mis. "Strawberry").
+  atribut   String?
+  /// Terisi bila baris ini varian dari produk induk.
+  indukId   String?
+  /// Foto produk (URL atau data URI). Disinkronkan ke halaman Kasir.
+  foto      String? @db.Text
+  /// Penghapusan logis: produk dengan riwayat transaksi disembunyikan dari daftar operasional.
+  dihapus   Boolean @default(false)
   kategori  String  @default("Umum")
   satuan    String  @default("pcs")
   hargaBeli Int     @default(0)
@@ -151,9 +255,44 @@ model Produk {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  induk      Produk?        @relation("ProdukVarian", fields: [indukId], references: [id], onDelete: Cascade)
+  varian     Produk[]       @relation("ProdukVarian")
+  satuanJual ProdukSatuan[]
+
   items        TransaksiItem[]
   piutangItems PiutangItem[]
   riwayatHarga RiwayatHarga[]
+  pergerakanStok PergerakanStok[]
+  mutasiStok   MutasiStok[]
+  dokumenStokItems DokumenStokItem[]
+
+  @@index([indukId])
+  @@index([nama])
+  @@index([kategori])
+  @@index([stok])
+}
+
+/// Satuan jual per produk/varian. Stok produk selalu disimpan dalam satuan dasar
+/// (baris dengan isDasar=true, faktorKonversi=1). `faktorKonversi` adalah jumlah
+/// satuan dasar yang terkandung dalam satu satuan ini.
+model ProdukSatuan {
+  id             String  @id @default(cuid())
+  produkId       String
+  nama           String
+  faktorKonversi Int     @default(1)
+  hargaJual      Int
+  barcode        String?
+  isDasar        Boolean @default(false)
+  aktif          Boolean @default(true)
+  urutan         Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  produk Produk @relation(fields: [produkId], references: [id], onDelete: Cascade)
+
+  @@unique([produkId, nama])
+  @@index([produkId])
 }
 
 // ======================================================
@@ -167,6 +306,8 @@ model RiwayatHarga {
   produkId String?
 
   namaProduk    String
+  /// Nama satuan jual bila perubahan hanya pada satuan tertentu (mis. "Renceng").
+  namaSatuan    String?
   hargaJualLama Int
   hargaJualBaru Int
   hargaBeliLama Int?
@@ -254,6 +395,11 @@ model Transaksi {
 
   clientRef String? @unique
 
+  /// Waktu transaksi sebenarnya terjadi di klien (offline-first sync).
+  occurredAt DateTime? @map("occurred_at") @db.Timestamptz
+  /// Identifier perangkat/klien untuk deduplikasi sinkronisasi offline.
+  clientId String? @map("client_id")
+
   createdAt DateTime @default(now())
 
   user      User       @relation(fields: [userId], references: [id])
@@ -272,11 +418,26 @@ model TransaksiItem {
   id          String @id @default(cuid())
   transaksiId String
   produkId    String
+  /// Snapshot id produk induk bila yang dijual adalah varian.
+  produkIndukId String?
 
   namaProduk String
+  /// Jumlah jual dalam satuan yang dipilih (mis. 2 renceng).
   qty        Int
+  /// Harga per satuan jual saat transaksi.
   harga      Int
   subtotal   Int
+
+  /// Snapshot HPP per satuan dasar saat transaksi; null bila belum tercatat.
+  hargaBeli Int?
+
+  /// Snapshot satuan jual saat transaksi.
+  satuanJualId   String?
+  satuan         String?
+  jumlahJual     Int?
+  faktorKonversi Int?
+  hargaSatuan    Int?
+  qtyDasar       Int?
 
   transaksi Transaksi @relation(fields: [transaksiId], references: [id], onDelete: Cascade)
   produk    Produk    @relation(fields: [produkId], references: [id])
@@ -391,6 +552,12 @@ model PiutangItem {
   harga    Int
   subtotal Int
 
+  /// Snapshot satuan saat kasbon dibuat; riwayat tidak berubah bila konversi diedit.
+  satuanJualId   String?
+  satuan         String  @default("pcs")
+  faktorKonversi Int     @default(1)
+  qtyDasar       Int     @default(0)
+
   terbayar Int     @default(0)
   lunas    Boolean @default(false)
 
@@ -440,11 +607,18 @@ model PembayaranPiutang {
 // ======================================================
 
 model Promo {
-  id    String  @id @default(cuid())
-  kode  String  @unique
-  nama  String
-  tipe  String  @default("NOMINAL")
-  nilai Int
+  id   String  @id @default(cuid())
+  kode String? @unique
+  nama String
+  tipe String  @default("NOMINAL")
+
+  /// Jenis promo yang dipakai UI: DISKON_PERSEN, DISKON_NOMINAL, GROSIR_QTY.
+  jenis        String    @default("DISKON_PERSEN")
+  nilai        Int
+  minBelanja   Int       @default(0)
+  berlakuDari  DateTime  @default(now())
+  berlakuSampai DateTime?
+
   aktif Boolean @default(true)
 
   createdAt DateTime @default(now())
@@ -469,6 +643,8 @@ model PengaturanToko {
 
   cashEnabled   Boolean @default(true)
   kasbonEnabled Boolean @default(true)
+  /// Bila true, penjualan ditolak saat stok tidak mencukupi. Default false: hanya peringatan.
+  blokirStokKurang Boolean @default(false)
 
   updatedAt DateTime @updatedAt
 }
@@ -525,4 +701,128 @@ model MutasiKas {
   @@index([sumber])
   @@index([createdAt])
   @@index([referensiId])
+}
+
+// ======================================================
+// RIWAYAT PERGERAKAN STOK (SATUAN DASAR)
+// ======================================================
+
+/// `jumlah` positif menambah stok, negatif mengurangi stok (dalam satuan dasar).
+model PergerakanStok {
+  id          String             @id @default(cuid())
+  produkId    String
+  tipe        TipePergerakanStok
+  jumlah      Int
+  referensiId String?
+  keterangan  String?
+
+  createdAt DateTime @default(now())
+
+  produk Produk @relation(fields: [produkId], references: [id], onDelete: Cascade)
+
+  @@index([produkId, createdAt])
+  @@index([createdAt])
+}
+
+// ======================================================
+// PERSEDIAAN
+// ======================================================
+
+model Supplier {
+  id        String   @id @default(cuid())
+  nama      String   @unique
+  telepon   String?
+  aktif     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  kategori SupplierKategori[]
+  hari     SupplierHari[]
+  dokumen  DokumenStok[]
+
+  @@index([nama])
+}
+
+/// Kategori produk yang dipasok supplier. `kategoriId` berisi nama kategori
+/// yang sama dengan `Produk.kategori` (Kategori Produk di aplikasi ini disimpan
+/// sebagai nama pada produk dan preferensi lokal frontend).
+model SupplierKategori {
+  id         String @id @default(cuid())
+  supplierId String
+  kategoriId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@unique([supplierId, kategoriId])
+  @@index([kategoriId])
+}
+
+/// Hari datang supplier: 0 = Senin ... 6 = Minggu.
+model SupplierHari {
+  id         String @id @default(cuid())
+  supplierId String
+  hari       Int
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@unique([supplierId, hari])
+  @@index([hari])
+}
+
+model DokumenStok {
+  id             String            @id @default(cuid())
+  kode           String            @unique
+  tipe           TipeDokumenStok
+  tanggal        DateTime          @default(now())
+  supplierId     String?
+  alasan         AlasanKeluar?
+  nomorFaktur    String?
+  catatan        String?
+  status         StatusDokumenStok @default(SELESAI)
+  idempotencyKey String?           @unique
+  dibuatOlehId   String
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  supplier Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  items    DokumenStokItem[]
+
+  @@index([tipe, tanggal])
+  @@index([supplierId])
+  @@index([status])
+}
+
+model DokumenStokItem {
+  id             String @id @default(cuid())
+  dokumenId      String
+  produkId       String
+  satuan         String
+  qty            Int
+  faktorKonversi Int    @default(1)
+  qtyDasar       Int
+  hargaBeli      Int?
+  stokSistem     Int?
+  stokFisik      Int?
+
+  dokumen DokumenStok @relation(fields: [dokumenId], references: [id], onDelete: Cascade)
+  produk  Produk      @relation(fields: [produkId], references: [id], onDelete: Cascade)
+
+  @@index([dokumenId])
+  @@index([produkId])
+}
+
+/// Kartu stok dalam satuan dasar. `qtyDasar` bertanda (positif menambah stok).
+model MutasiStok {
+  id            String         @id @default(cuid())
+  produkId      String
+  tipe          TipeMutasiStok
+  qtyDasar      Int
+  stokSesudah   Int
+  referensiTipe String?
+  referensiId   String?
+  keterangan    String?
+  createdAt     DateTime       @default(now())
+
+  produk Produk @relation(fields: [produkId], references: [id], onDelete: Cascade)
+
+  @@index([produkId, createdAt])
+  @@index([referensiTipe, referensiId])
 }

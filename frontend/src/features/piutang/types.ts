@@ -27,6 +27,9 @@ export interface PiutangItemDetail {
   qty: number;
   harga: number;
   subtotal: number;
+  satuan?: string;
+  faktorKonversi?: number;
+  qtyDasar?: number;
   terbayar: number;
   lunas: boolean;
 }
@@ -48,6 +51,7 @@ export interface PiutangBon {
 }
 
 export interface PiutangPembayaran {
+  id?: string;
   bonId: string;
   kodeBon: string;
   nomorPembayaran: string;

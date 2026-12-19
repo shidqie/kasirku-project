@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, MouseEvent, RefObject } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { CalendarDays, ShoppingBag, Wallet } from "lucide-react";
-import { pelangganApi } from "@/features/pelanggan/api";
-import type { PelangganRow } from "@/features/pelanggan/types";
+import { ArrowUpDown, Star, Wallet } from "lucide-react";
+import { PELANGGAN_BERUBAH_EVENT, pelangganApi } from "@/features/pelanggan/api";
+import {
+  PELANGGAN_THRESHOLDS,
+  type PelangganRow,
+} from "@/features/pelanggan/types";
 import {
   AddButton,
   CancelButton,
@@ -19,11 +22,11 @@ import { Textarea } from "@/components/ui/Textarea";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
   DataTable,
-  currencyColumn,
   type DataTableColumn,
 } from "@/components/table/DataTable";
 import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
-import { formatTanggalSingkat } from "@/lib/format";
+import { formatRupiah, formatTanggalSingkat } from "@/lib/format";
+import { Stat, StatGroup } from "@/components/ui/Stat";
 import { AddPelangganForm } from "@/features/pelanggan/components/AddPelangganForm";
 import { AnggotaFields } from "@/features/pelanggan/components/AnggotaFields";
 import { PelangganActions } from "@/features/pelanggan/components/PelangganActions";
@@ -116,102 +119,94 @@ function usePageScrollLockOnMobile(pageRef: RefObject<HTMLElement | null>) {
  * Opsi "Semua" sudah disediakan otomatis oleh DataTableToolbar, jadi tidak ada di sini.
  * ------------------------------------------------------------------------- */
 
-type PeriodeKey = "7d" | "30d" | "90d" | "thisYear" | "over1y";
-type AktivitasKey = "never" | "1-4" | "5+";
-type BelanjaKey = "zero" | "lt100k" | "100k-500k" | "500k-1m" | "gt1m";
-
-const DAY = 24 * 60 * 60 * 1000;
+type PiutangKey = "aktif" | "tanpa";
+type AktivitasKey = "setia" | "sesekali" | "tidak-aktif" | "never";
+type UrutanKey = "kunjungan" | "belanja" | "terbaru";
 
 const FILTERS: FilterConfig[] = [
   {
-    key: "periode",
-    label: "Periode bergabung",
-    icon: <CalendarDays />,
+    key: "piutang",
+    label: "Piutang",
+    icon: <Wallet />,
     options: [
-      { value: "7d", label: "7 hari terakhir" },
-      { value: "30d", label: "30 hari terakhir" },
-      { value: "90d", label: "90 hari terakhir" },
-      { value: "thisYear", label: "Tahun ini" },
-      { value: "over1y", label: "Lebih dari 1 tahun" },
+      { value: "aktif", label: "Punya piutang aktif" },
+      { value: "tanpa", label: "Tanpa piutang" },
     ],
   },
   {
     key: "aktivitas",
-    label: "Aktivitas pembelian",
-    icon: <ShoppingBag />,
+    label: "Aktivitas",
+    icon: <Star />,
     options: [
+      {
+        value: "setia",
+        label: `Pelanggan setia (≥${PELANGGAN_THRESHOLDS.setiaMinKunjungan30} kunjungan/30 hari)`,
+      },
+      {
+        value: "sesekali",
+        label: `Sesekali (${PELANGGAN_THRESHOLDS.sesekaliMinKunjungan30}–${
+          PELANGGAN_THRESHOLDS.setiaMinKunjungan30 - 1
+        } kunjungan/30 hari)`,
+      },
+      {
+        value: "tidak-aktif",
+        label: `Tidak aktif (0 dalam ${PELANGGAN_THRESHOLDS.tidakAktifHari} hari)`,
+      },
       { value: "never", label: "Belum pernah belanja" },
-      { value: "1-4", label: "1–4 transaksi" },
-      { value: "5+", label: "5+ transaksi (langganan)" },
     ],
   },
   {
-    key: "belanja",
-    label: "Total belanja",
-    icon: <Wallet />,
+    key: "urutan",
+    label: "Urutkan",
+    icon: <ArrowUpDown />,
     options: [
-      { value: "zero", label: "Belum ada belanja" },
-      { value: "lt100k", label: "< Rp 100.000" },
-      { value: "100k-500k", label: "Rp 100.000 – 500.000" },
-      { value: "500k-1m", label: "Rp 500.000 – 1.000.000" },
-      { value: "gt1m", label: "> Rp 1.000.000" },
+      { value: "kunjungan", label: "Kunjungan terbanyak" },
+      { value: "belanja", label: "Total belanja terbesar" },
+      { value: "terbaru", label: "Terbaru bergabung" },
     ],
   },
 ];
 
-function matchPeriode(createdAt: string | Date | undefined, key?: string) {
+function matchPiutang(p: PelangganRow, key?: string) {
   if (!key) return true;
-  if (!createdAt) return false;
-  const t = new Date(createdAt).getTime();
-  if (Number.isNaN(t)) return false;
-  const now = Date.now();
-  switch (key as PeriodeKey) {
-    case "7d":
-      return now - t <= 7 * DAY;
-    case "30d":
-      return now - t <= 30 * DAY;
-    case "90d":
-      return now - t <= 90 * DAY;
-    case "thisYear":
-      return new Date(t).getFullYear() === new Date().getFullYear();
-    case "over1y":
-      return now - t > 365 * DAY;
+  const aktif = (p.sisaPiutang ?? 0) > 0;
+  switch (key as PiutangKey) {
+    case "aktif":
+      return aktif;
+    case "tanpa":
+      return !aktif;
     default:
       return true;
   }
 }
 
-function matchAktivitas(total: number, key?: string) {
+function matchAktivitas(p: PelangganRow, key?: string) {
   if (!key) return true;
+  const total = p.jumlahTotal ?? p.totalTransaksi ?? 0;
+  const f30 = p.frekuensi30 ?? 0;
   switch (key as AktivitasKey) {
+    case "setia":
+      return f30 >= PELANGGAN_THRESHOLDS.setiaMinKunjungan30;
+    case "sesekali":
+      return (
+        f30 >= PELANGGAN_THRESHOLDS.sesekaliMinKunjungan30 &&
+        f30 < PELANGGAN_THRESHOLDS.setiaMinKunjungan30
+      );
+    case "tidak-aktif":
+      // Pernah belanja, tetapi sepi dalam 90 hari terakhir
+      return total > 0 && (p.frekuensi90 ?? 0) === 0;
     case "never":
       return total === 0;
-    case "1-4":
-      return total >= 1 && total <= 4;
-    case "5+":
-      return total >= 5;
     default:
       return true;
   }
 }
 
-function matchBelanja(total: number, key?: string) {
-  if (!key) return true;
-  switch (key as BelanjaKey) {
-    case "zero":
-      return total === 0;
-    case "lt100k":
-      return total > 0 && total < 100_000;
-    case "100k-500k":
-      return total >= 100_000 && total <= 500_000;
-    case "500k-1m":
-      return total > 500_000 && total <= 1_000_000;
-    case "gt1m":
-      return total > 1_000_000;
-    default:
-      return true;
-  }
-}
+const waktuBergabung = (p: PelangganRow) => {
+  if (!p.createdAt) return 0;
+  const t = new Date(p.createdAt).getTime();
+  return Number.isNaN(t) ? 0 : t;
+};
 
 const Dash = () => <span className="text-app-muted/50">–</span>;
 
@@ -266,9 +261,16 @@ export function PelangganPage() {
     load();
   }, [load]);
 
+  // Segarkan data saat kasbon manual disimpan/dibayar di tab yang sama.
+  useEffect(() => {
+    const onChanged = () => void load(true);
+    window.addEventListener(PELANGGAN_BERUBAH_EVENT, onChanged);
+    return () => window.removeEventListener(PELANGGAN_BERUBAH_EVENT, onChanged);
+  }, [load]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return items.filter((p) => {
+    const list = items.filter((p) => {
       if (
         q &&
         !(
@@ -280,12 +282,45 @@ export function PelangganPage() {
         return false;
       }
       return (
-        matchPeriode(p.createdAt, filterValues.periode) &&
-        matchAktivitas(p.totalTransaksi ?? 0, filterValues.aktivitas) &&
-        matchBelanja(p.totalBelanja ?? 0, filterValues.belanja)
+        matchPiutang(p, filterValues.piutang) &&
+        matchAktivitas(p, filterValues.aktivitas)
       );
     });
+
+    const urutan = filterValues.urutan as UrutanKey | undefined;
+    if (!urutan) return list;
+
+    const sorted = [...list];
+    switch (urutan) {
+      case "kunjungan":
+        sorted.sort(
+          (a, b) =>
+            (b.jumlahTotal ?? b.totalTransaksi ?? 0) -
+            (a.jumlahTotal ?? a.totalTransaksi ?? 0)
+        );
+        break;
+      case "belanja":
+        sorted.sort((a, b) => (b.totalBelanja ?? 0) - (a.totalBelanja ?? 0));
+        break;
+      case "terbaru":
+        sorted.sort((a, b) => waktuBergabung(b) - waktuBergabung(a));
+        break;
+    }
+    return sorted;
   }, [items, query, filterValues]);
+
+  const pelangganSetia = useMemo(
+    () =>
+      items.filter(
+        (p) =>
+          (p.frekuensi30 ?? 0) >= PELANGGAN_THRESHOLDS.setiaMinKunjungan30
+      ).length,
+    [items]
+  );
+  const pelangganPiutangAktif = useMemo(
+    () => items.filter((p) => (p.sisaPiutang ?? 0) > 0).length,
+    [items]
+  );
 
   // Klik baris tabel membuka profil pelanggan
   function openProfile(e: MouseEvent<HTMLDivElement>) {
@@ -387,8 +422,7 @@ export function PelangganPage() {
 
   // Breakpoint kolom (mobile-first):
   //  < sm  : Nama (+ info bertumpuk), Total belanja, Aksi
-  //  sm    : + No. HP
-  //  lg    : + Transaksi
+  //  sm    : + No. HP, Transaksi, Sisa piutang
   //  xl    : + Alamat
   //  2xl   : + Bergabung sejak
   // Breakpoint digeser satu tingkat supaya total lebar kolom tidak melebihi
@@ -424,26 +458,46 @@ export function PelangganPage() {
     {
       id: "transaksi",
       header: "Transaksi",
-      width: "5.5rem",
-      hideBelow: "lg",
+      width: "7rem",
+      hideBelow: "sm",
       align: "right",
-      className: "text-sm tabular-nums text-app-muted",
-      cell: (p) => p.totalTransaksi ?? 0,
-      mobileCell: (p) => `${p.totalTransaksi ?? 0} transaksi`,
+      className: "text-sm tabular-nums",
+      cell: (p) => p.jumlahTotal ?? p.totalTransaksi ?? 0,
+      mobileCell: (p) => `${p.jumlahTotal ?? p.totalTransaksi ?? 0} transaksi`,
     },
     {
-      ...currencyColumn<PelangganRow>(
-        "belanja",
-        "Total belanja",
-        (p) => p.totalBelanja ?? 0,
-        {
-          className:
-            "whitespace-nowrap text-xs font-medium tabular-nums sm:text-sm",
-        }
+      id: "belanja",
+      header: "Total belanja",
+      align: "right",
+      width: "9rem",
+      className: "text-xs tabular-nums sm:text-sm",
+      cell: (p) => (
+        <span className="whitespace-nowrap font-medium">
+          {formatRupiah(p.totalBelanja ?? 0)}
+        </span>
       ),
-      width: undefined, // matikan inline style supaya class di bawah yang dipakai
-      nowrap: true,
-      headerClassName: "w-24 lg:w-32",
+    },
+    {
+      id: "sisa",
+      header: "Sisa piutang",
+      align: "right",
+      width: "9rem",
+      hideBelow: "sm",
+      className: "text-sm tabular-nums",
+      cell: (p) =>
+        (p.sisaPiutang ?? 0) > 0 ? (
+          <span className="whitespace-nowrap font-medium">
+            {formatRupiah(p.sisaPiutang ?? 0)}
+          </span>
+        ) : (
+          <Dash />
+        ),
+      // di HP hanya tampil kalau memang ada piutang
+      mobileCell: (p) =>
+        (p.sisaPiutang ?? 0) > 0 ? (
+          <span className="whitespace-nowrap">{formatRupiah(p.sisaPiutang ?? 0)}</span>
+        ) : null,
+      mobileLabel: "Piutang",
     },
     {
       id: "alamat",
@@ -513,6 +567,21 @@ export function PelangganPage() {
             </AddButton>
           </Tooltip>
         </header>
+
+        <div className="shrink-0 [@media(max-height:520px)]:hidden">
+          <StatGroup cols={2} variant="cards" aria-label="Ringkasan pelanggan">
+            <Stat
+              label="Pelanggan setia bulan ini"
+              value={pelangganSetia.toLocaleString("id-ID")}
+              suffix="pelanggan"
+            />
+            <Stat
+              label="Pelanggan dengan piutang aktif"
+              value={pelangganPiutangAktif.toLocaleString("id-ID")}
+              suffix="pelanggan"
+            />
+          </StatGroup>
+        </div>
 
         <div className="min-h-0 min-w-0 flex-1 [&_tbody_tr]:cursor-pointer" onClick={openProfile}>
           <DataTable

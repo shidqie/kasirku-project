@@ -1,5 +1,4 @@
-
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { Role, User } from "@/types";
 import { NavIconName } from "@/components/ui/nav-icons";
 
@@ -51,19 +50,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Dashboard",
         path: "/",
         icon: "home",
-      },
-    ],
-  },
-  {
-    title: "Admin",
-    items: [
-      {
-        id: "verifikasi-registrasi",
-        label: "Verifikasi Registrasi",
-        title: "Verifikasi Registrasi",
-        path: "/admin/verifikasi",
-        icon: "pengguna",
-        access: { roles: ["ADMIN"] },
+        access: { permissions: [PERMISSIONS.dashboardRead] },
       },
     ],
   },
@@ -76,20 +63,23 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Kasir",
         path: "/kasir",
         icon: "pos",
+        access: { permissions: [PERMISSIONS.transaksiCreate] },
       },
       {
         id: "qris",
         label: "Quick QRIS",
         title: "Quick QRIS",
         path: "/qris",
-        icon: "qris",
+        icon: "qrisCepat",
+        access: { permissions: [PERMISSIONS.qrisCreate] },
       },
       {
         id: "verifikasi-pembayaran",
         label: "Verifikasi Pembayaran",
         title: "Verifikasi Pembayaran",
         path: "/verifikasi-pembayaran",
-        icon: "qris",
+        icon: "verifikasiPembayaran",
+        access: { permissions: [PERMISSIONS.qrisVerify] },
       },
       {
         id: "riwayat",
@@ -97,6 +87,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Riwayat Transaksi",
         path: "/riwayat",
         icon: "riwayat",
+        access: { permissions: [PERMISSIONS.transaksiRead] },
       },
       {
         id: "tutup-kasir",
@@ -104,6 +95,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Tutup Kasir",
         path: "/tutup-kasir",
         icon: "tutupKasir",
+        access: { permissions: [PERMISSIONS.kasirClose] },
       },
     ],
   },
@@ -116,6 +108,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Daftar Pelanggan",
         path: "/pelanggan",
         icon: "pelanggan",
+        access: { permissions: [PERMISSIONS.pelangganRead] },
       },
       {
         id: "piutang",
@@ -123,6 +116,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Piutang",
         path: "/piutang",
         icon: "piutang",
+        access: { permissions: [PERMISSIONS.piutangRead] },
       },
     ],
   },
@@ -135,6 +129,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Produk & Harga",
         path: "/produk",
         icon: "produk",
+        access: { permissions: [PERMISSIONS.produkRead] },
       },
       {
         id: "harga",
@@ -142,6 +137,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Perubahan Harga",
         path: "/harga",
         icon: "harga",
+        access: { permissions: [PERMISSIONS.hargaRead] },
       },
       {
         id: "satuan",
@@ -149,6 +145,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Satuan & Konversi",
         path: "/satuan",
         icon: "satuan",
+        access: { permissions: [PERMISSIONS.satuanRead] },
       },
       {
         id: "kategori",
@@ -156,6 +153,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Kategori Produk",
         path: "/kategori",
         icon: "kategori",
+        access: { permissions: [PERMISSIONS.kategoriRead] },
       },
       {
         id: "promo",
@@ -163,6 +161,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Aturan Promo",
         path: "/promo",
         icon: "promo",
+        access: { permissions: [PERMISSIONS.produkRead] },
       },
     ],
   },
@@ -173,36 +172,33 @@ export const MENU_GROUPS: MenuGroup[] = [
         id: "stok",
         label: "Stok Barang",
         title: "Stok Barang",
-        path: "/stok",
+        path: "/persediaan/stok",
         icon: "stok",
+        access: { permissions: [PERMISSIONS.stokRead] },
       },
       {
         id: "stok-opname",
         label: "Stok Opname",
         title: "Stok Opname",
-        path: "/stok/opname",
+        path: "/persediaan/stok-opname",
         icon: "stokOpname",
+        access: { permissions: [PERMISSIONS.stokOpname] },
       },
       {
-        id: "barang-masuk",
-        label: "Barang Masuk",
-        title: "Barang Masuk",
-        path: "/stok/masuk",
+        id: "barang-masuk-keluar",
+        label: "Barang Masuk & Keluar",
+        title: "Barang Masuk & Keluar",
+        path: "/persediaan/barang-masuk-keluar",
         icon: "barangMasuk",
-      },
-      {
-        id: "barang-keluar",
-        label: "Barang Keluar",
-        title: "Barang Keluar",
-        path: "/stok/keluar",
-        icon: "barangKeluar",
+        access: { permissions: [PERMISSIONS.dokumenStokRead] },
       },
       {
         id: "supplier",
         label: "Supplier",
         title: "Supplier",
-        path: "/supplier",
+        path: "/persediaan/supplier",
         icon: "supplier",
+        access: { permissions: [PERMISSIONS.supplierRead] },
       },
     ],
   },
@@ -215,6 +211,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Laporan Penjualan",
         path: "/laporan/penjualan",
         icon: "laporan",
+        access: { permissions: [PERMISSIONS.laporanPenjualanRead] },
       },
       {
         id: "laporan-keuangan",
@@ -222,6 +219,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Laporan Keuangan",
         path: "/laporan/keuangan",
         icon: "laporanKeuangan",
+        access: { permissions: [PERMISSIONS.laporanKeuanganRead] },
       },
       {
         id: "laporan-persediaan",
@@ -229,6 +227,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Laporan Persediaan",
         path: "/laporan/persediaan",
         icon: "laporanPersediaan",
+        access: { permissions: [PERMISSIONS.laporanPersediaanRead] },
       },
       {
         id: "laporan-piutang",
@@ -236,6 +235,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Laporan Piutang",
         path: "/laporan/piutang",
         icon: "laporanPiutang",
+        access: { permissions: [PERMISSIONS.laporanPiutangRead] },
       },
     ],
   },
@@ -269,11 +269,21 @@ export const MENU_GROUPS: MenuGroup[] = [
     title: "Pengaturan",
     items: [
       {
+        id: "verifikasi-registrasi",
+        label: "Verifikasi Registrasi",
+        title: "Verifikasi Registrasi",
+        path: "/admin/verifikasi",
+        icon: "pengguna",
+        hiddenInMenu: true,
+        access: { permissions: [PERMISSIONS.penggunaRead] },
+      },
+      {
         id: "pengguna-peran",
         label: "Pengguna & Peran",
         title: "Pengguna & Peran",
         path: "/pengaturan/pengguna",
         icon: "pengguna",
+        access: { permissions: [PERMISSIONS.penggunaRead] },
       },
       {
         id: "profil-toko",
@@ -281,6 +291,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Profil Toko",
         path: "/pengaturan/toko",
         icon: "toko",
+        access: { permissions: [PERMISSIONS.pengaturanRead] },
       },
       {
         id: "metode-pembayaran",
@@ -288,6 +299,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Metode Pembayaran",
         path: "/pengaturan/pembayaran",
         icon: "pembayaran",
+        access: { permissions: [PERMISSIONS.pengaturanRead] },
       },
       {
         id: "perangkat",
@@ -295,6 +307,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Perangkat & Printer",
         path: "/pengaturan/perangkat",
         icon: "perangkat",
+        access: { permissions: [PERMISSIONS.pengaturanRead] },
       },
       {
         id: "preferensi",
@@ -302,13 +315,7 @@ export const MENU_GROUPS: MenuGroup[] = [
         title: "Preferensi Sistem",
         path: "/pengaturan/preferensi",
         icon: "preferensi",
-      },
-      {
-        id: "backup",
-        label: "Backup & Restore",
-        title: "Backup & Restore",
-        path: "/pengaturan/backup",
-        icon: "backup",
+        access: { permissions: [PERMISSIONS.pengaturanRead] },
       },
     ],
   },
@@ -349,6 +356,9 @@ export function resolvePageTitle(pathname: string): string {
   if (pathname.startsWith("/piutang/")) {
     return "Detail Bon Pelanggan";
   }
+  if (pathname === "/admin/verifikasi") {
+    return "Verifikasi Registrasi";
+  }
   if (pathname.startsWith("/admin/verifikasi/")) {
     return "Detail Pendaftar";
   }
@@ -360,41 +370,75 @@ export function canAccessMenuItem(
   item: MenuItem,
   user: User | null
 ): boolean {
-  if (!item.access) return true;
   if (!user) return false;
-  // OWNER boleh semua menu, kecuali menu yang secara eksplisit membatasi peran.
-  if (user.role === "OWNER") {
-    return item.access.roles?.includes(user.role) ?? true;
+  if (!item.access) return true;
+  // OWNER selalu punya akses penuh (wildcard `*`).
+  if (user.role === "OWNER") return true;
+
+  const roleRule = item.access.roles?.length
+    ? item.access.roles.includes(user.role)
+    : null;
+  const permissionRule = item.access.permissions?.length
+    ? item.access.permissions.every((perm) => hasPermission(user, perm))
+    : null;
+
+  if (roleRule !== null && permissionRule !== null) {
+    return roleRule || permissionRule;
   }
+  if (roleRule !== null) return roleRule;
+  if (permissionRule !== null) return permissionRule;
+  return true;
+}
 
-  const roleAllowed =
-    item.access.roles?.includes(user.role) ?? false;
-
-  const permissionsAllowed =
-    item.access.permissions?.every((perm) =>
-      hasPermission(user, perm)
-    ) ?? false;
-
-  return roleAllowed || permissionsAllowed;
+/** Daftar grup menu yang boleh diakses pengguna (menu tersembunyi tidak ikut). */
+export function getVisibleMenuGroups(user: User | null): MenuGroup[] {
+  return MENU_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter(
+      (item) => !item.hiddenInMenu && canAccessMenuItem(item, user)
+    ),
+  })).filter((group) => group.items.length > 0);
 }
 
 export interface NavRef {
   path: string;
   label: string;
+  /** ID stabil untuk aksi navigasi (hindari pencocokan label). */
+  id?: string;
+  access?: MenuAccess;
 }
 
 /** Empat item tetap di kiri/kanan tombol Quick Action. */
 export const BOTTOM_NAV_ITEMS: NavRef[] = [
-  { path: "/", label: "Beranda" },
-  { path: "/riwayat", label: "Riwayat" },
-  { path: "/piutang", label: "Piutang" },
-  { path: "/menu-lainnya", label: "Menu Lainnya" },
+  { id: "beranda", path: "/", label: "Beranda" },
+  { id: "riwayat", path: "/riwayat", label: "Riwayat" },
+  { id: "piutang", path: "/piutang", label: "Piutang" },
+  { id: "menu-lainnya", path: "/menu-lainnya", label: "Menu Lainnya" },
 ];
 
-/** Item yang muncul melengkung dari tombol Quick Action. */
 export const QUICK_ACTION_ITEMS: NavRef[] = [
-  { path: "/qris", label: "Quick\nQRIS" },
-  { path: "/piutang", label: "Tambah\nPiutang" },
-  { path: "/harga", label: "Cek\nHarga" },
-  { path: "/kasir", label: "POS\nKasir" },
+  {
+    id: "quick-qris",
+    path: "/qris",
+    label: "Quick\nQRIS",
+    access: { permissions: [PERMISSIONS.qrisCreate] },
+  },
+  {
+    id: "tambah-piutang",
+    path: "/piutang",
+    label: "Tambah\nPiutang",
+    access: { permissions: [PERMISSIONS.piutangCreate] },
+  },
+  {
+    id: "cek-harga",
+    path: "/produk",
+    label: "Cek\nHarga",
+    access: { permissions: [PERMISSIONS.produkRead] },
+  },
+  {
+    id: "pos-kasir",
+    path: "/kasir",
+    label: "POS\nKasir",
+    access: { permissions: [PERMISSIONS.transaksiCreate] },
+  },
 ];

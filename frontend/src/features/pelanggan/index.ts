@@ -1,5 +1,12 @@
 // Public API fitur pelanggan, dipakai kasir/POS dan fitur lain.
-export { pelangganApi } from "./api";
+export {
+  pelangganApi,
+  PELANGGAN_BERUBAH_EVENT,
+  beritahuPelangganBerubah,
+  type PelangganPeriode,
+} from "./api";
+export { CustomerSelector } from "./components/CustomerSelector";
+export { CustomerFormModal } from "./components/CustomerFormModal";
 export type {
   Pelanggan,
   PelangganRow,
@@ -7,6 +14,7 @@ export type {
   PelangganAnggota,
   PelangganAnggotaPayload,
 } from "./types";
+export { PELANGGAN_THRESHOLDS } from "./types";
 
 // Utility format nomor telepon Indonesia.
 export const formatTeleponLokal = (telepon: string): string => {

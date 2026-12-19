@@ -9,7 +9,6 @@ import {
   CardTitle,
   Field,
   Input,
-  PageHeader,
   Skeleton,
   Switch,
   Tabs,
@@ -20,6 +19,7 @@ import {
 } from "@/components/shared/ImageUploadField";
 import { useToast } from "@/hooks/useToast";
 import { useAuthStore } from "@/stores/auth.store";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { qrisApi, type PaymentSettingsConfig } from "@/features/qris";
 import {
   decodeQrisFromImage,
@@ -34,7 +34,7 @@ const toDataUrl = (file: EncodedImageFile) =>
 
 export function MetodePembayaranPage() {
   const user = useAuthStore((state) => state.user);
-  const canEdit = user?.role === "OWNER" || user?.role === "ADMIN";
+  const canEdit = hasPermission(user, PERMISSIONS.pengaturanUpdate);
   const toast = useToast();
 
   const [tab, setTab] = useState("qris");
@@ -262,7 +262,7 @@ export function MetodePembayaranPage() {
 
   if (loading || !config) {
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="space-y-4">
         <Skeleton className="h-8 w-56" />
         <Skeleton className="h-12 w-full" />
         <Skeleton className="h-64 w-full" />
@@ -434,59 +434,40 @@ export function MetodePembayaranPage() {
   // =========================================================
 
   return (
-    <div className="flex min-h-0 w-full flex-col gap-4 px-4 pb-4 sm:px-6 lg:h-full lg:overflow-hidden lg:px-6 lg:pb-3">
+    <div className="space-y-4">
       {/* Header */}
-      <div className="flex shrink-0 items-center justify-between gap-3">
-        <div className="min-w-0">
-          <PageHeader title="Pengaturan Pembayaran" />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-app-text">
+            Pengaturan Pembayaran
+          </h1>
+          <p className="text-sm text-app-muted">
+            Atur metode pembayaran yang tersedia di kasir.
+          </p>
         </div>
 
-        <Badge
-          tone={
-            config.qrisConfigured
-              ? "success"
-              : "default"
-          }
-        >
-          {config.qrisConfigured
-            ? "QRIS Aktif"
-            : "QRIS Belum Aktif"}
+        <Badge tone={config.qrisConfigured ? "success" : "default"}>
+          {config.qrisConfigured ? "QRIS Aktif" : "QRIS Belum Aktif"}
         </Badge>
       </div>
 
       {/* Permission Warning */}
       {!canEdit && (
-        <div className="shrink-0">
-          <Alert tone="warning">
-            Hanya Owner atau Admin yang dapat mengubah pengaturan ini.
-          </Alert>
-        </div>
+        <Alert tone="warning">
+          Hanya Owner atau Admin yang dapat mengubah pengaturan ini.
+        </Alert>
       )}
 
       {/* Payment Settings Tabs */}
-      <div className="min-h-0 flex-1 lg:overflow-hidden">
-        <Tabs
-          value={tab}
-          onValueChange={setTab}
-          items={[
-            {
-              id: "qris",
-              label: "QRIS",
-              content: qrisTabContent,
-            },
-            {
-              id: "tunai",
-              label: "Tunai",
-              content: tunaiTabContent,
-            },
-            {
-              id: "piutang",
-              label: "Piutang",
-              content: piutangTabContent,
-            },
-          ]}
-        />
-      </div>
+      <Tabs
+        value={tab}
+        onValueChange={setTab}
+        items={[
+          { id: "qris", label: "QRIS", content: qrisTabContent },
+          { id: "tunai", label: "Tunai", content: tunaiTabContent },
+          { id: "piutang", label: "Piutang", content: piutangTabContent },
+        ]}
+      />
     </div>
   );
 }

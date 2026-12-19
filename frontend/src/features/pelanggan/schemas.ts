@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const NAMA_MAX = 120;
-export const ALAMAT_MAX = 300;
+export const ALAMAT_MAX = 255;
 export const CATATAN_MAX = 500;
 export const LIMIT_MAX_DIGITS = 10;
 
@@ -24,7 +24,8 @@ export function formatTeleponInput(digits: string): string {
 }
 
 // Form mengirim telepon sebagai "+62" + digit nasional (atau "" bila kosong).
-const teleponRegex = /^\+628\d{7,11}$/;
+// Harus sama dengan backend/src/shared/phone.ts.
+const teleponRegex = /^\+628\d{8,11}$/;
 
 export const pelangganFormSchema = z.object({
   nama: z
@@ -46,6 +47,31 @@ export const pelangganFormSchema = z.object({
 
 export type PelangganFormInput = z.infer<typeof pelangganFormSchema>;
 export type PelangganFormField = keyof PelangganFormInput;
+
+// Form ringkas dari halaman Kasir: nomor HP wajib diisi.
+export const pelangganCepatSchema = z.object({
+  nama: z
+    .string()
+    .trim()
+    .min(1, "Nama pelanggan wajib diisi")
+    .max(NAMA_MAX, `Nama maksimal ${NAMA_MAX} karakter`),
+  telepon: z
+    .string()
+    .trim()
+    .min(1, "Nomor HP wajib diisi")
+    .regex(teleponRegex, "Nomor tidak valid. Contoh: 812 3456 7890"),
+  alamat: z.string().trim().max(ALAMAT_MAX, `Alamat maksimal ${ALAMAT_MAX} karakter`),
+  catatan: z.string().trim().max(CATATAN_MAX, `Catatan maksimal ${CATATAN_MAX} karakter`),
+});
+
+export type PelangganCepatInput = z.infer<typeof pelangganCepatSchema>;
+export type PelangganCepatField = keyof PelangganCepatInput;
+
+/** Samakan bentuk nomor HP untuk pencarian/duplikasi: "0812..." dan "+62812..." -> "812...". */
+export function normalisasiTeleponKunci(value: string | null | undefined): string {
+  if (!value) return "";
+  return toTeleponDigits(value);
+}
 
 /* -------------------------------------------------------------------------- */
 /* Anggota                                                                    */

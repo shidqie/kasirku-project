@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, FileDown, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowUpDown, ChevronDown, FileDown, Wallet } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 import { Badge, Button } from "@/components/ui";
@@ -26,6 +26,10 @@ import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
 import { AddKasbonForm } from "../components/AddKasbonForm";
 import { buatPdfPiutang } from "../utils/buatPdfPiutang";
 import { PaymentTable, BuktiPembayaran, isQris, type PaymentRow } from "../components/PaymentTable";
+import { piutangApi } from "../api";
+import { encodeImageFromUrl } from "@/lib/image-upload";
+import { useAuthStore } from "@/stores/auth.store";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import {
   STATUS_TONE,
   hari,
@@ -284,6 +288,9 @@ const STAT_COMPACT = "!p-3 sm:!gap-0.5 sm:!px-4 sm:!py-2.5";
 const STAT_VALUE_COMPACT = "sm:!text-xl";
 const getHariId = (h: HariBon) => h.id;
 
+/** Waktu baris (ms) untuk pengurutan; baris tanpa tanggal dianggap 0. */
+const waktuHari = (h: HariBon) => (h.view.tanggal ? new Date(h.view.tanggal).getTime() : 0);
+
 /* ------------------------------ Tab ------------------------------- */
 type TabKey = "bon" | "pembayaran";
 
@@ -342,6 +349,9 @@ function PiutangDetailContent({
   const navigate = useNavigate();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const user = useAuthStore((s) => s.user);
+  const canCreatePiutang = hasPermission(user, PERMISSIONS.piutangCreate);
+  const canPayPiutang = hasPermission(user, PERMISSIONS.piutangPay);
 
   // Halaman setinggi layar, body tidak scroll: hanya baris tabel yang scroll
   const pageRef = useRef<HTMLDivElement>(null);
@@ -409,7 +419,7 @@ function PiutangDetailContent({
 
   const hariTersaring = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return hariList.filter((h) => {
+    const hasil = hariList.filter((h) => {
       if (filterValues.status === "belum" && h.view.sisa <= 0) return false;
       if (filterValues.status === "lunas" && h.view.sisa > 0) return false;
       if (!q) return true;
@@ -418,6 +428,12 @@ function PiutangDetailContent({
         `${hari(h.view.tanggal)} ${tgl(h.view.tanggal)}`.toLowerCase().includes(q)
       );
     });
+
+    // Default (dan "Terbaru"): tanggal terbaru di atas. "Terlama": sebaliknya.
+    const terlama = filterValues.urutan === "terlama";
+    return [...hasil].sort((a, b) =>
+      terlama ? waktuHari(a) - waktuHari(b) : waktuHari(b) - waktuHari(a),
+    );
   }, [hariList, filterValues, query]);
 
   // Salinan terurut (tidak mengubah array asli dari data)
@@ -436,7 +452,7 @@ function PiutangDetailContent({
       pembayaranTerurut.map((p) => {
         const x = p as unknown as Loose;
         return {
-          id: String(p.nomorPembayaran),
+          id: String(p.id ?? p.nomorPembayaran),
           kodeBon: String(p.kodeBon),
           nomor: String(p.nomorPembayaran),
           tanggal: (p.tanggal ?? null) as string | null,
@@ -478,6 +494,15 @@ function PiutangDetailContent({
       options: [
         { value: "belum", label: `Belum lunas (${hitungFilter.belum})` },
         { value: "lunas", label: `Lunas (${hitungFilter.lunas})` },
+      ],
+    },
+    {
+      key: "urutan",
+      label: "Urutan tanggal",
+      icon: <ArrowUpDown />,
+      options: [
+        { value: "terbaru", label: "Terbaru" },
+        { value: "terlama", label: "Terlama" },
       ],
     },
   ];
@@ -628,11 +653,18 @@ function PiutangDetailContent({
   };
 
   const headerMenuItems = [
-    {
-      label: totalSisa > 0 ? `Bayar semua (${formatRupiah(totalSisa)})` : "Bayar Semua Bon",
-      icon: <Wallet className="h-4 w-4" />,
-      onClick: bayarSemua,
-    },
+    ...(canPayPiutang
+      ? [
+          {
+            label:
+              totalSisa > 0
+                ? `Bayar semua (${formatRupiah(totalSisa)})`
+                : "Bayar Semua Bon",
+            icon: <Wallet className="h-4 w-4" />,
+            onClick: bayarSemua,
+          },
+        ]
+      : []),
     {
       label: pdfLoading ? "Menyiapkan PDF..." : "Unduh PDF",
       icon: <FileDown className="h-4 w-4" />,
@@ -662,11 +694,13 @@ function PiutangDetailContent({
           </Button>
           <div className="flex shrink-0 items-center gap-2">
             <PiutangHeaderMenu items={headerMenuItems} />
-            <Tooltip content="Tambah Kasbon" side="bottom" align="end" hideFrom="md">
-              <AddButton variant="primary" onClick={() => setOpenAdd(true)} className="shrink-0">
-                Tambah kasbon
-              </AddButton>
-            </Tooltip>
+            {canCreatePiutang && (
+              <Tooltip content="Tambah Kasbon" side="bottom" align="end" hideFrom="md">
+                <AddButton variant="primary" onClick={() => setOpenAdd(true)} className="shrink-0">
+                  Tambah kasbon
+                </AddButton>
+              </Tooltip>
+            )}
           </div>
         </div>
 
@@ -750,7 +784,10 @@ function PiutangDetailContent({
                       h.bons.some((x) => x.kode === p.kodeBon),
                     )}
                     paying={paying}
-                    onBayar={(list) => setActiveBons(list)}
+                    canPay={canPayPiutang}
+                    onBayar={(list) => {
+                      if (canPayPiutang) setActiveBons(list);
+                    }}
                     onEdit={() => toast.info("Edit bon segera hadir.")}
                   />
                 </div>
@@ -776,6 +813,14 @@ function PiutangDetailContent({
           ) : (
             <PaymentTable
               rows={pembayaranRows}
+              onUploadBukti={
+                canPayPiutang
+                  ? async (pembayaranId, payload) => {
+                      await piutangApi.uploadBukti(pembayaranId, payload);
+                      silentReload();
+                    }
+                  : undefined
+              }
               onOpenKode={(kode) => {
                 const h = hariList.find((x) => x.bons.some((y) => y.kode === kode));
                 if (h) openBonInList(h.id);
@@ -787,14 +832,30 @@ function PiutangDetailContent({
 
       {/* Drawer bayar: per item (activeBon) atau lunasi semua (openSemua) */}
       <PayItemModal
-        open={Boolean(activeBon) || openSemua}
+        open={(Boolean(activeBon) || openSemua) && canPayPiutang}
         onClose={tutupBayar}
         bon={activeBon}
         semua={openSemua ? { nama: pelanggan.nama, total: totalSisa } : null}
         loading={paying}
-        onConfirm={async (itemIds, metode) => {
+        onConfirm={async (itemIds, metode, bukti) => {
+          let buktiPayload: Awaited<ReturnType<typeof encodeImageFromUrl>> | undefined;
+          try {
+            buktiPayload = bukti
+              ? await encodeImageFromUrl(bukti.url, bukti.name)
+              : undefined;
+          } catch (err) {
+            toast.error(
+              err instanceof Error ? err.message : "Gagal memproses bukti pembayaran.",
+            );
+            return;
+          }
+
           if (openSemua) {
-            const berhasil = await pay(pelangganId, { mode: "SEMUA", metode });
+            const berhasil = await pay(pelangganId, {
+              mode: "SEMUA",
+              metode,
+              ...(buktiPayload ? { bukti: buktiPayload } : {}),
+            });
             if (berhasil) tutupBayar();
             return;
           }
@@ -802,15 +863,17 @@ function PiutangDetailContent({
 
           // Backend PER_ITEM hanya menerima barang dari satu bon,
           // jadi barang yang dipilih dipisah per bon asalnya.
-          for (const b of activeBons) {
+          for (const [i, b] of activeBons.entries()) {
             const raw = b.raw as PiutangBon;
-            const ids = itemIds.filter((id) => rawItems(raw).some((i) => i.id === id));
+            const ids = itemIds.filter((id) => rawItems(raw).some((x) => x.id === id));
             if (ids.length === 0) continue;
             const berhasil = await pay(pelangganId, {
               mode: "PER_ITEM",
               piutangId: raw.id,
               itemIds: ids,
               metode,
+              // Bukti dilampirkan sekali pada pembayaran pertama.
+              ...(i === 0 && buktiPayload ? { bukti: buktiPayload } : {}),
             });
             // Kalau gagal, drawer tetap terbuka supaya bisa dicoba lagi
             if (!berhasil) return;
@@ -820,7 +883,7 @@ function PiutangDetailContent({
       />
 
       <AddKasbonForm
-        open={openAdd}
+        open={openAdd && canCreatePiutang}
         onClose={() => setOpenAdd(false)}
         onSuccess={silentReload}
         defaultPelangganId={pelangganId}
@@ -836,6 +899,7 @@ function BonDetailPanel({
   bons,
   pembayaran,
   paying,
+  canPay,
   onBayar,
   onEdit,
 }: {
@@ -845,6 +909,7 @@ function BonDetailPanel({
   bons: BonView[];
   pembayaran: Pembayaran[];
   paying: boolean;
+  canPay: boolean;
   /** Dipanggil dengan semua bon yang belum lunas pada hari itu. */
   onBayar: (bons: BonView[]) => void;
   onEdit: () => void;
@@ -955,7 +1020,7 @@ function BonDetailPanel({
             Edit Bon
           </Button>
           {/* Satu tombol untuk semua bon belum lunas pada hari ini */}
-          {adaSisa && (
+          {adaSisa && canPay && (
             <Button
               size="sm"
               variant="primary"

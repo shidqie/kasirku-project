@@ -23,6 +23,9 @@ import { AddKasbonForm } from "../components/AddKasbonForm";
 import { PayItemModal } from "../components/PayItemModal";
 import { usePiutang } from "../hooks/usePiutang";
 import { usePayKasbon } from "../hooks/usePayKasbon";
+import { encodeImageFromUrl } from "@/lib/image-upload";
+import { useAuthStore } from "@/stores/auth.store";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { buatPdfDaftarPiutang } from "../utils/buatPdfDaftarPiutang";
 
 /* ---------------------------------------------------------------------------
@@ -113,6 +116,9 @@ function buildMatcher(rawQuery: string): ((p: PiutangSummaryItem) => boolean) | 
 export function PiutangPage() {
   const navigate = useNavigate();
   const toast = useToast();
+  const user = useAuthStore((s) => s.user);
+  const canCreatePiutang = hasPermission(user, PERMISSIONS.piutangCreate);
+  const canPayPiutang = hasPermission(user, PERMISSIONS.piutangPay);
 
   const pageRef = useRef<HTMLDivElement>(null);
   usePageScrollLockOnMobile(pageRef);
@@ -292,8 +298,10 @@ export function PiutangPage() {
       cell: (p) => (
         <PiutangRowMenu
           onViewDetail={() => navigate(`/piutang/${p.pelangganId}`)}
-          canPayAll={p.totalSisa > 0}
-          onPayAll={() => setPayTarget(p)}
+          canPayAll={canPayPiutang && p.totalSisa > 0}
+          onPayAll={() => {
+            if (canPayPiutang) setPayTarget(p);
+          }}
         />
       ),
     },
@@ -316,20 +324,29 @@ export function PiutangPage() {
           </h1>
           <div className="flex shrink-0 items-center gap-2">
             <PiutangHeaderMenu items={headerMenuItems} />
-            <Tooltip content="Tambah Kasbon" side="bottom" align="end" hideFrom="md">
-              <AddButton variant="primary" onClick={() => setOpenAdd(true)} className="shrink-0">
-                Tambah kasbon
-              </AddButton>
-            </Tooltip>
+            {canCreatePiutang && (
+              <Tooltip content="Tambah Kasbon" side="bottom" align="end" hideFrom="md">
+                <AddButton variant="primary" onClick={() => setOpenAdd(true)} className="shrink-0">
+                  Tambah kasbon
+                </AddButton>
+              </Tooltip>
+            )}
           </div>
         </header>
 
         {/* Ringkasan disembunyikan di layar pendek (HP landscape) supaya area tabel
             dan pagination tidak terjepit, sama seperti Riwayat. */}
         <div className="shrink-0 [@media(max-height:520px)]:hidden">
-          <StatGroup cols={2}>
-            <Stat label="Total Piutang" value={formatRupiah(data?.ringkasan.totalSisa ?? 0)} />
-            <Stat label="Pelanggan Berhutang" value={pelangganBerhutang.toLocaleString("id-ID")} />
+          <StatGroup cols={2} variant="cards" aria-label="Ringkasan piutang">
+            <Stat
+              label="Total piutang"
+              value={formatRupiah(data?.ringkasan.totalSisa ?? 0)}
+            />
+            <Stat
+              label="Pelanggan berhutang"
+              value={pelangganBerhutang.toLocaleString("id-ID")}
+              suffix="pelanggan"
+            />
           </StatGroup>
         </div>
 
@@ -364,17 +381,32 @@ export function PiutangPage() {
         </div>
       </div>
 
-      <AddKasbonForm open={openAdd} onClose={() => setOpenAdd(false)} onSuccess={silentReload} />
+      <AddKasbonForm open={openAdd && canCreatePiutang} onClose={() => setOpenAdd(false)} onSuccess={silentReload} />
 
       <PayItemModal
-        open={Boolean(payTarget)}
+        open={Boolean(payTarget) && canPayPiutang}
         onClose={() => setPayTarget(null)}
         bon={null}
         semua={payTarget ? { nama: payTarget.nama, total: payTarget.totalSisa } : null}
         loading={paying}
-        onConfirm={async (_itemIds, metode) => {
+        onConfirm={async (_itemIds, metode, bukti) => {
           if (!payTarget) return;
-          const berhasil = await pay(payTarget.pelangganId, { mode: "SEMUA", metode });
+          let buktiPayload: Awaited<ReturnType<typeof encodeImageFromUrl>> | undefined;
+          try {
+            buktiPayload = bukti
+              ? await encodeImageFromUrl(bukti.url, bukti.name)
+              : undefined;
+          } catch (err) {
+            toast.error(
+              err instanceof Error ? err.message : "Gagal memproses bukti pembayaran.",
+            );
+            return;
+          }
+          const berhasil = await pay(payTarget.pelangganId, {
+            mode: "SEMUA",
+            metode,
+            ...(buktiPayload ? { bukti: buktiPayload } : {}),
+          });
           // Kalau gagal, drawer tetap terbuka supaya bisa dicoba lagi
           if (berhasil) setPayTarget(null);
         }}

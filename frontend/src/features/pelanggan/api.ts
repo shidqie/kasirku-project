@@ -7,9 +7,9 @@ import type {
 
 export interface PelangganPayload {
   nama: string;
-  telepon: string | null;
+  telepon?: string | null;
   alamat: string | null;
-  limitPiutang: number;
+  limitPiutang?: number;
   catatan?: string | null;
   /** Opsional: hanya dikirim saat daftar anggota ikut diubah. */
   anggota?: PelangganAnggotaPayload[];
@@ -31,9 +31,29 @@ function ambilDaftar<T>(res: unknown): T[] {
   return r?.items ?? r?.data ?? [];
 }
 
+/** Event lokal agar daftar/profil pelanggan memuat ulang setelah kasbon berubah. */
+export const PELANGGAN_BERUBAH_EVENT = "kasirku:pelanggan-berubah";
+
+export function beritahuPelangganBerubah() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(PELANGGAN_BERUBAH_EVENT));
+  }
+}
+
+export type PelangganPeriode = "30d" | "90d" | "all";
+
 export const pelangganApi = {
-  list: async (): Promise<PelangganRow[]> =>
-    ambilDaftar<PelangganRow>(await kirim<unknown>("/pelanggan")),
+  list: async (
+    params?: { periode?: PelangganPeriode; search?: string }
+  ): Promise<PelangganRow[]> => {
+    const qs = new URLSearchParams();
+    if (params?.periode) qs.set("periode", params.periode);
+    if (params?.search) qs.set("search", params.search);
+    const query = qs.toString();
+    return ambilDaftar<PelangganRow>(
+      await kirim<unknown>(`/pelanggan${query ? `?${query}` : ""}`)
+    );
+  },
   get: (id: string) => kirim<PelangganDetail>(`/pelanggan/${id}`),
   create: (body: PelangganPayload) => kirim<PelangganRow>("/pelanggan", "POST", body),
   update: (id: string, body: PelangganPayload) =>

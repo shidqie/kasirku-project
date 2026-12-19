@@ -2,6 +2,8 @@ import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../../shared/db.js";
 import { authenticate } from "../../middleware/authenticate.js";
+import { requirePermissions } from "../../middleware/authorize.js";
+import { PERMISSIONS } from "../../shared/permissions.js";
 import { rentangHariIni } from "../../shared/tanggal.js";
 
 /**
@@ -14,10 +16,11 @@ import { rentangHariIni } from "../../shared/tanggal.js";
 export async function dashboardRoutes(app: FastifyInstance) {
   app.addHook("preHandler", authenticate);
 
-  app.get("/summary", async (request, reply) => {
+  app.get("/summary", { preHandler: [requirePermissions(PERMISSIONS.dashboardRead)] }, async (request, reply) => {
     const { start, end } = rentangHariIni();
 
-    const [trxHariIni, piutangAktif, produkStokRendah, waitingVerificationQris] =
+    const hariIni = (new Date(Date.now() + 7 * 3600e3).getUTCDay() + 6) % 7;
+    const [trxHariIni, piutangAktif, produkStokRendah, waitingVerificationQris, produkAktif, supplierDatangHariIni] =
       await Promise.all([
         prisma.transaksi.findMany({
           where: {
@@ -37,7 +40,16 @@ export async function dashboardRoutes(app: FastifyInstance) {
         prisma.payment.count({
           where: { method: "QRIS", status: "WAITING_VERIFICATION" },
         }),
+        prisma.produk.findMany({
+          where: { aktif: true, dihapus: false, OR: [{ indukId: { not: null } }, { varian: { none: {} } }] },
+          select: { stok: true, stokMin: true },
+        }),
+        prisma.supplier.count({
+          where: { aktif: true, hari: { some: { hari: hariIni } } },
+        }),
       ]);
+    const stokMenipis = produkAktif.filter((p) => p.stok > 0 && p.stok <= p.stokMin).length;
+    const stokHabis = produkAktif.filter((p) => p.stok <= 0).length;
 
     const totalHariIni = trxHariIni.reduce((acc, t) => acc + t.total, 0);
     const tunai = trxHariIni
@@ -75,12 +87,15 @@ export async function dashboardRoutes(app: FastifyInstance) {
         totalPiutangAktif: piutangAktif._sum.sisa ?? 0,
         jumlahBonAktif: piutangAktif._count.id,
         produkStokRendah,
+        stokMenipis,
+        stokHabis,
+        supplierDatangHariIni,
         waitingVerificationQris,
       },
     });
   });
 
-  app.get("/price-changes", async (request, reply) => {
+  app.get("/price-changes", { preHandler: [requirePermissions(PERMISSIONS.hargaHistoryRead)] }, async (request, reply) => {
     const { limit } = z
       .object({
         limit: z.coerce.number().int().min(1).max(50).default(10),

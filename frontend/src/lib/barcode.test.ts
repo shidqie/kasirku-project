@@ -11,7 +11,6 @@ import {
 describe("Barcode Detection Library", () => {
   describe("isBarcodeDetectorSupported", () => {
     it("returns false when window is undefined (SSR)", () => {
-      // @ts-expect-error - testing SSR scenario
       expect(isBarcodeDetectorSupported()).toBe(false);
     });
 

@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import {
   BadgeDollarSign,
   BarChart3,
@@ -22,6 +23,7 @@ import {
   ReceiptText,
   Scale,
   Settings,
+  ShieldCheck,
   ShoppingCart,
   SlidersHorizontal,
   Store,
@@ -31,7 +33,20 @@ import {
   Users,
   Wallet,
   Warehouse,
+  Zap,
 } from "lucide-react";
+
+/** QRIS cepat: ikon QR dengan aksen petir agar beda dari ikon scan biasa. */
+function QrisCepatIcon({ className }: { className?: string }) {
+  return createElement(
+    "span",
+    { className: `relative inline-flex shrink-0 ${className ?? ""}` },
+    createElement(QrCode, { className: "h-full w-full" }),
+    createElement(Zap, {
+      className: "absolute -right-1 -top-1 h-[55%] w-[55%] fill-current",
+    })
+  );
+}
 
 export const NAV_ICONS = {
   home: Home,
@@ -44,6 +59,8 @@ export const NAV_ICONS = {
   riwayat: History,
   pengaturan: Settings,
   qris: QrCode,
+  qrisCepat: QrisCepatIcon as unknown as typeof QrCode,
+  verifikasiPembayaran: ShieldCheck,
   promo: Tag,
   stok: Boxes,
   harga: BadgeDollarSign,

@@ -19,13 +19,15 @@ describe("Riwayat Perubahan Harga", () => {
   beforeAll(async () => {
     app = await buildApp();
 
-    const user = await prisma.user.findFirst({ where: { aktif: true } });
-    if (!user) throw new Error("Test butuh user aktif dari database.");
+    const user = await prisma.user.findFirst({
+      where: { role: "OWNER", aktif: true, status: "ACTIVE" },
+    });
+    if (!user) throw new Error("Test butuh user OWNER aktif dari database.");
     token = app.jwt.sign({
       id: user.id,
       email: user.email,
       nama: user.nama,
-      role: "OWNER",
+      role: user.role,
       permissions: ["*"],
       tokenVersion: user.tokenVersion,
     });

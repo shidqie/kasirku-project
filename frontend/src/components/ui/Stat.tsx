@@ -1,12 +1,20 @@
+import { createContext, useContext } from "react";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { Card } from "@/components/ui/Card";
 
 /* ---------------------------------------------------------------------------
  * StatGroup
- * Container statistik berdampingan: border atas-bawah (Card "minimal"),
- * pemisah vertikal di antara item (divide-x), tanpa border kiri-kanan luar.
+ * Container statistik berdampingan. Dua varian:
+ *  - "joined" (default): satu Card "minimal" dengan border atas-bawah,
+ *    pemisah vertikal di antara item (divide-x), tanpa border kiri-kanan luar.
+ *  - "cards": tiap Stat jadi Card sendiri (label kecil muted, nilai tebal kecil,
+ *    rata kiri), dipisah gap. Sama dengan kartu ringkasan di halaman Pelanggan.
  * ------------------------------------------------------------------------- */
+
+type StatVariant = "joined" | "cards";
+
+const StatVariantContext = createContext<StatVariant>("joined");
 
 const COLS = {
   2: "grid-cols-2",
@@ -14,26 +22,50 @@ const COLS = {
   4: "grid-cols-4",
 } as const;
 
+/** Kolom responsif untuk varian "cards" (1 kolom di HP kalau kartunya lebar). */
+const CARD_COLS = {
+  2: "grid-cols-1 sm:grid-cols-2",
+  3: "grid-cols-1 sm:grid-cols-3",
+  4: "grid-cols-2 lg:grid-cols-4",
+} as const;
+
 type StatGroupProps = ComponentPropsWithRef<"div"> & {
-  /** Jumlah kolom (sama di semua ukuran layar). Default 3. */
+  /** Jumlah kolom. Default 3. Varian "joined": sama di semua layar; "cards": responsif. */
   cols?: keyof typeof COLS;
+  /** Gaya tampilan. Default "joined". */
+  variant?: StatVariant;
 };
 
-export function StatGroup({ cols = 3, className, ...props }: StatGroupProps) {
+export function StatGroup({
+  cols = 3,
+  variant = "joined",
+  className,
+  ...props
+}: StatGroupProps) {
+  if (variant === "cards") {
+    return (
+      <StatVariantContext.Provider value="cards">
+        <div className={cn("grid gap-3", CARD_COLS[cols], className)} {...props} />
+      </StatVariantContext.Provider>
+    );
+  }
   return (
-    <Card
-      variant="minimal"
-      className={cn("grid divide-x divide-app-border", COLS[cols], className)}
-      {...props}
-    />
+    <StatVariantContext.Provider value="joined">
+      <Card
+        variant="minimal"
+        className={cn("grid divide-x divide-app-border", COLS[cols], className)}
+        {...props}
+      />
+    </StatVariantContext.Provider>
   );
 }
 
 /* ---------------------------------------------------------------------------
  * Stat
  * Satu statistik: label di atas, nilai (+ suffix opsional) di bawah.
- * Mobile: teks & padding kecil; mulai sm: ukuran penuh.
- * `compact`: padding, jarak, dan ukuran angka lebih rapat (mulai sm).
+ * Varian "joined": mobile teks & padding kecil; mulai sm ukuran penuh.
+ *   `compact`: padding, jarak, dan ukuran angka lebih rapat (mulai sm).
+ * Varian "cards" (diambil dari StatGroup): Card p-4, label xs, nilai sm tebal.
  * ------------------------------------------------------------------------- */
 
 type StatProps = Omit<ComponentPropsWithRef<"div">, "children"> & {
@@ -42,7 +74,7 @@ type StatProps = Omit<ComponentPropsWithRef<"div">, "children"> & {
   suffix?: ReactNode;
   /** Class tambahan untuk nilai, mis. warna "text-danger". */
   valueClassName?: string;
-  /** Padding & ukuran angka lebih rapat. */
+  /** Padding & ukuran angka lebih rapat (hanya varian "joined"). */
   compact?: boolean;
 };
 
@@ -55,6 +87,25 @@ export function Stat({
   className,
   ...props
 }: StatProps) {
+  const variant = useContext(StatVariantContext);
+
+  if (variant === "cards") {
+    return (
+      <Card className={cn("min-w-0 p-4", className)} {...props}>
+        <div className="text-xs text-app-muted">{label}</div>
+        <div
+          className={cn(
+            "mt-0.5 text-sm font-semibold tabular-nums [overflow-wrap:anywhere]",
+            valueClassName
+          )}
+        >
+          {value}
+          {suffix != null && <span className="ml-1">{suffix}</span>}
+        </div>
+      </Card>
+    );
+  }
+
   return (
     <div
       className={cn(

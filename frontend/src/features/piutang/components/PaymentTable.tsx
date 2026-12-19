@@ -1,7 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
-import { CreditCard } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { CreditCard, ImagePlus } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
+import { useToast } from "@/hooks/useToast";
+import {
+  encodeImageFile,
+  type EncodedImagePayload,
+} from "@/lib/image-upload";
+import { Modal } from "@/components/ui";
 import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
 import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
 import { jam, tgl } from "./KasbonDetailDrawer";
@@ -24,14 +29,6 @@ export function BuktiPembayaran({
   size?: "sm" | "md";
 }) {
   const [open, setOpen] = useState(false);
-
-  // Esc menutup pratinjau
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
 
   if (!url) {
     if (isQris(metode)) {
@@ -62,24 +59,59 @@ export function BuktiPembayaran({
         />
       </button>
 
-      {/* Portal + z-[70]: harus di atas bottom nav (z-50) dan Drawer (z-60) */}
-      {open &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Bukti pembayaran"
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
-            onClick={() => setOpen(false)}
-          >
-            <img
-              src={url}
-              alt="Bukti pembayaran"
-              className="max-h-full max-w-full rounded-lg object-contain"
-            />
-          </div>,
-          document.body
-        )}
+      <Modal open={open} onClose={() => setOpen(false)} title="Bukti Pembayaran" size="lg">
+        <div className="flex items-center justify-center">
+          <img
+            src={url}
+            alt="Bukti pembayaran"
+            className="max-h-[70dvh] w-full rounded-lg object-contain"
+          />
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+/** Tombol unggah / ganti bukti untuk satu baris pembayaran. */
+export function UploadBuktiButton({
+  metode,
+  hasBukti,
+  uploading,
+  onPick,
+}: {
+  metode: unknown;
+  hasBukti: boolean;
+  uploading: boolean;
+  onPick: (file: File) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const label = hasBukti ? "Ganti bukti" : "Upload bukti";
+  if (!hasBukti && !isQris(metode)) {
+    // Tetap sediakan cara melampirkan bukti untuk metode apa pun.
+  }
+
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) onPick(file);
+        }}
+      />
+      <button
+        type="button"
+        disabled={uploading}
+        onClick={() => inputRef.current?.click()}
+        className="inline-flex items-center gap-1 rounded-md border border-app-border px-2 py-1 text-[11px] font-medium text-app-text transition-colors hover:bg-app-subtle disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <ImagePlus className="h-3.5 w-3.5" />
+        {uploading ? "Mengunggah..." : label}
+      </button>
     </>
   );
 }
@@ -113,12 +145,32 @@ const getRowId = (r: PaymentRow) => r.id;
 export function PaymentTable({
   rows,
   onOpenKode,
+  onUploadBukti,
 }: {
   rows: PaymentRow[];
   onOpenKode?: (kode: string) => void;
+  onUploadBukti?: (pembayaranId: string, payload: EncodedImagePayload) => Promise<void>;
 }) {
+  const toast = useToast();
   const [query, setQuery] = useState("");
   const [filterValues, setFilterValues] = useState<FilterValues>({});
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
+
+  const handleUpload = async (row: PaymentRow, file: File) => {
+    if (!onUploadBukti || uploadingId) return;
+    setUploadingId(row.id);
+    try {
+      const payload = await encodeImageFile(file);
+      await onUploadBukti(row.id, payload);
+      toast.success("Bukti pembayaran berhasil diunggah.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Gagal mengunggah bukti pembayaran.",
+      );
+    } finally {
+      setUploadingId(null);
+    }
+  };
 
   // Opsi filter diambil dari metode yang benar-benar ada; disembunyikan kalau cuma satu.
   const filters = useMemo<FilterConfig[]>(() => {
@@ -216,8 +268,20 @@ export function PaymentTable({
       id: "bukti",
       header: "Bukti",
       align: "center",
-      width: "4.5rem",
-      cell: (r) => <BuktiPembayaran url={r.buktiUrl} metode={r.metode} size="sm" />,
+      width: "7rem",
+      cell: (r) => (
+        <div className="flex flex-col items-center gap-1">
+          <BuktiPembayaran url={r.buktiUrl} metode={r.metode} size="sm" />
+          {onUploadBukti && !r.buktiUrl && (
+            <UploadBuktiButton
+              metode={r.metode}
+              hasBukti={false}
+              uploading={uploadingId === r.id}
+              onPick={(file) => void handleUpload(r, file)}
+            />
+          )}
+        </div>
+      ),
     },
   ];
 

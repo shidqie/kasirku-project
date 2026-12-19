@@ -1,11 +1,17 @@
 import { StatusPiutang } from "@prisma/client";
 import { FastifyReply, FastifyRequest } from "fastify";
-import { createKasbonSchema, payPiutangSchema } from "./piutang.schema.js";
 import {
+  buktiPembayaranSchema,
+  createKasbonSchema,
+  payPiutangSchema,
+} from "./piutang.schema.js";
+import {
+  batalKasbon,
   createKasbon,
   getPiutangDetail,
   listPiutangSummary,
   payPiutang,
+  uploadBuktiPembayaranPiutang,
 } from "./piutang.service.js";
 import {
   exportPiutangCsv,
@@ -64,4 +70,24 @@ export async function exportPiutangController(
     .header("Content-Disposition", `attachment; filename="bon-${request.params.pelangganId}.csv"`)
     .type("text/csv; charset=utf-8")
     .send(csv);
+}
+export async function uploadBuktiPembayaranController(
+  request: FastifyRequest<{ Params: { pembayaranId: string } }>,
+  reply: FastifyReply
+) {
+  const input = buktiPembayaranSchema.parse(request.body);
+  const data = await uploadBuktiPembayaranPiutang(
+    request.params.pembayaranId,
+    input,
+    request.user.id
+  );
+  return reply.send({ ok: true, data });
+}
+
+export async function batalKasbonController(
+  request: FastifyRequest<{ Params: { id: string }; Body: { alasan?: string } }>,
+  reply: FastifyReply
+) {
+  const data = await batalKasbon(request.params.id, request.user.id, request.body?.alasan);
+  return reply.send({ ok: true, data });
 }

@@ -134,7 +134,7 @@ export function ProfilTokoPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-8">
+    <div className="w-full max-w-2xl space-y-8">
       <PageHeader
         title="Profil toko"
         description="Kelola informasi dan identitas toko Anda."

@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 interface TooltipProps {
   content: string;
   children: ReactNode;
-  side?: "top" | "bottom";
+  side?: "top" | "bottom" | "right";
   /** Perataan gelembung. Pakai "end" untuk tombol di tepi kanan layar. */
   align?: "start" | "center" | "end";
   /** Sembunyikan tooltip mulai breakpoint ini (saat teks tombol sudah terlihat). */
@@ -15,6 +15,7 @@ interface TooltipProps {
 const sideClasses = {
   top: "bottom-full mb-2",
   bottom: "top-full mt-2",
+  right: "left-full top-1/2 ml-2 -translate-y-1/2",
 };
 
 const alignClasses = {
@@ -50,7 +51,7 @@ export function Tooltip({
           "group-focus-within:opacity-100 group-hover:opacity-100",
           "motion-reduce:transition-none",
           sideClasses[side],
-          alignClasses[align],
+          side !== "right" && alignClasses[align],
           hideFrom && hideClasses[hideFrom],
           className
         )}

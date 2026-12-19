@@ -3,6 +3,7 @@ import { cn } from "@/lib/cn";
 
 export type BadgeTone =
   | "default"
+  | "neutral"
   | "success"
   | "warning"
   | "danger"
@@ -10,6 +11,7 @@ export type BadgeTone =
 
 const toneClasses: Record<BadgeTone, string> = {
   default: "bg-app-subtle text-app-muted",
+  neutral: "bg-app-subtle text-app-muted",
   success: "bg-success/10 text-success",
   warning: "bg-warning/10 text-warning",
   danger: "bg-danger/10 text-danger",

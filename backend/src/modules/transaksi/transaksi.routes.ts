@@ -3,8 +3,10 @@ import { MetodeBayar, StatusPiutang } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../../shared/db.js";
 import { authenticate } from "../../middleware/authenticate.js";
-import { authorize } from "../../middleware/authorize.js";
+import { requirePermissions } from "../../middleware/authorize.js";
+import { PERMISSIONS } from "../../shared/permissions.js";
 import { AppError, NotFoundError } from "../../shared/errors.js";
+import { emitProdukUpdated } from "../../shared/events.js";
 import { validatePiutangLimit } from "../piutang/piutang.service.js";
 import { getOrCreatePengaturanToko } from "../pengaturan/pengaturan.service.js";
 import {
@@ -13,16 +15,20 @@ import {
   idParamSchema,
   listTransaksiQuerySchema,
 } from "./transaksi.schema.js";
+import { exportTransaksi } from "./transaksi.service.js";
 import {
-  batalTransaksi,
+  ambilSesiKasirAktif,
+  ambilSesiKasirRingkasan,
+  tutupSesiKasir,
+  listTransaksi,
+  getTransaksiDetail,
   buatQrisUlang,
   cekStatusQris,
-  exportTransaksi,
-  getTransaksiDetail,
-  listTransaksi,
+  batalTransaksi,
   refundTransaksi,
 } from "./transaksi.service.js";
 import { generateKodeBon } from "../../modules/piutang/piutang.service.js";
+import { kurangiStok } from "./stok.js";
 
 const createTransaksiSchema = z.object({
   pelangganId: z.string().optional(),
@@ -31,7 +37,6 @@ const createTransaksiSchema = z.object({
   bayar: z.number().int().nonnegative().default(0),
   catatan: z.string().optional(),
   clientRef: z.string().optional(),
-  /** QRIS cepat tanpa keranjang: nominal langsung + transaksi dengan items kosong. */
   qrisCepat: z.boolean().optional(),
   nominal: z.number().int().positive().optional(),
   items: z
@@ -39,6 +44,10 @@ const createTransaksiSchema = z.object({
       z.object({
         produkId: z.string().min(1),
         qty: z.number().int().positive(),
+        satuanJualId: z.string().min(1).optional(),
+        satuan: z.string().trim().min(1).optional(),
+        faktorKonversi: z.number().int().positive().optional(),
+        qtyDasar: z.number().int().positive().optional(),
       })
     )
     .default([]),
@@ -48,14 +57,14 @@ export async function transaksiRoutes(app: FastifyInstance) {
   app.addHook("preHandler", authenticate);
 
   // ---- List dengan filter & pagination server-side ----
-  app.get("/", async (request, reply) => {
+  app.get("/", { preHandler: [requirePermissions(PERMISSIONS.transaksiRead)] }, async (request, reply) => {
     const query = listTransaksiQuerySchema.parse(request.query);
     const result = await listTransaksi(query);
     return reply.send({ ok: true, ...result });
   });
 
   // ---- Export (harus mendahului /:id) ----
-  app.get("/export", async (request, reply) => {
+  app.get("/export", { preHandler: [requirePermissions(PERMISSIONS.transaksiRead)] }, async (request, reply) => {
     const { format } = exportQuerySchema.parse(request.query);
     const query = listTransaksiQuerySchema.parse(request.query);
     const result = await exportTransaksi(query, format);
@@ -74,20 +83,20 @@ export async function transaksiRoutes(app: FastifyInstance) {
   });
 
   // ---- Detail + items + percobaan pembayaran ----
-  app.get("/:id", async (request, reply) => {
+  app.get("/:id", { preHandler: [requirePermissions(PERMISSIONS.transaksiRead)] }, async (request, reply) => {
     const { id } = idParamSchema.parse(request.params);
     const data = await getTransaksiDetail(id);
     return reply.send({ ok: true, data });
   });
 
   // ---- QRIS dinamis: buat ulang, cek status ----
-  app.post("/:id/qris/ulang", async (request, reply) => {
+  app.post("/:id/qris/ulang", { preHandler: [requirePermissions(PERMISSIONS.qrisCreate)] }, async (request, reply) => {
     const { id } = idParamSchema.parse(request.params);
     const data = await buatQrisUlang(id, request.user.id);
     return reply.status(201).send({ ok: true, data });
   });
 
-  app.post("/:id/qris/cek", async (request, reply) => {
+  app.post("/:id/qris/cek", { preHandler: [requirePermissions(PERMISSIONS.qrisCreate)] }, async (request, reply) => {
     const { id } = idParamSchema.parse(request.params);
     const data = await cekStatusQris(id);
     return reply.send({ ok: true, data });
@@ -96,7 +105,7 @@ export async function transaksiRoutes(app: FastifyInstance) {
   // ---- Batal & refund (izin khusus) ----
   app.post(
     "/:id/batal",
-    { preHandler: [authorize(["transaksi:refund"])] },
+    { preHandler: [requirePermissions(PERMISSIONS.transaksiCancel)] },
     async (request, reply) => {
       const { id } = idParamSchema.parse(request.params);
       const body = aksiTransaksiSchema.parse(request.body);
@@ -107,7 +116,7 @@ export async function transaksiRoutes(app: FastifyInstance) {
 
   app.post(
     "/:id/refund",
-    { preHandler: [authorize(["transaksi:refund"])] },
+    { preHandler: [requirePermissions(PERMISSIONS.transaksiCancel)] },
     async (request, reply) => {
       const { id } = idParamSchema.parse(request.params);
       const body = aksiTransaksiSchema.parse(request.body);
@@ -116,8 +125,27 @@ export async function transaksiRoutes(app: FastifyInstance) {
     }
   );
 
+  // ---- Sesi Kasir ----
+  app.get("/sesi-kasir/aktif", { preHandler: [requirePermissions(PERMISSIONS.transaksiRead)] }, async (request, reply) => {
+    const data = await ambilSesiKasirAktif();
+    return reply.send({ ok: true, data });
+  });
+
+  app.get("/sesi-kasir/:id/ringkasan", { preHandler: [requirePermissions(PERMISSIONS.transaksiRead)] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const data = await ambilSesiKasirRingkasan(id);
+    return reply.send({ ok: true, data });
+  });
+
+  app.post("/sesi-kasir/:id/tutup", { preHandler: [requirePermissions(PERMISSIONS.kasirClose)] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = request.body as { kasFisik: number; catatan?: string };
+    const data = await tutupSesiKasir(id, body);
+    return reply.send({ ok: true, data });
+  });
+
   // ---- Create transaksi ----
-  app.post("/", async (request, reply) => {
+  app.post("/", { preHandler: [requirePermissions(PERMISSIONS.transaksiCreate)] }, async (request, reply) => {
     const body = createTransaksiSchema.parse(request.body);
     const qrisCepat = Boolean(body.qrisCepat);
 
@@ -160,10 +188,26 @@ export async function transaksiRoutes(app: FastifyInstance) {
       throw new AppError("Pembayaran piutang/kasbon sedang dinonaktifkan.", 400, "KASBON_DISABLED");
     }
 
+    const occurredAtHeader = request.headers["x-occurred-at"];
+    const occurredAt =
+      typeof occurredAtHeader === "string" &&
+      !Number.isNaN(Date.parse(occurredAtHeader))
+        ? new Date(occurredAtHeader)
+        : undefined;
+
     const result = await prisma.$transaction(async (tx) => {
-      const produkIds = body.items.map((i) => i.produkId);
+      const produkIds = Array.from(new Set(body.items.map((i) => i.produkId)));
       const produkList = produkIds.length
-        ? await tx.produk.findMany({ where: { id: { in: produkIds }, aktif: true } })
+        ? await tx.produk.findMany({
+            where: { id: { in: produkIds }, aktif: true },
+            include: {
+              satuanJual: {
+                where: { aktif: true },
+                orderBy: [{ urutan: "asc" }, { createdAt: "asc" }],
+              },
+              induk: { select: { id: true, nama: true } },
+            },
+          })
         : [];
       const produkMap = new Map(produkList.map((p) => [p.id, p]));
 
@@ -171,19 +215,67 @@ export async function transaksiRoutes(app: FastifyInstance) {
       const preparedItems = body.items.map((item) => {
         const produk = produkMap.get(item.produkId);
         if (!produk) {
-          throw new NotFoundError(`Produk ${item.produkId} tidak ditemukan`);
+          throw new AppError(
+            `Produk ${item.produkId} sudah dihapus atau tidak aktif`,
+            422,
+            "PRODUK_TIDAK_TERSEDIA"
+          );
         }
-        if (produk.stok < item.qty) {
-          throw new AppError(`Stok ${produk.nama} tidak mencukupi`, 422, "OUT_OF_STOCK");
+
+        let satuan = null;
+        if (item.satuanJualId) {
+          satuan = produk.satuanJual.find((s) => s.id === item.satuanJualId) ?? null;
+          if (!satuan) {
+            throw new AppError(
+              `Satuan tidak tersedia untuk produk ${produk.nama}`,
+              422,
+              "SATUAN_TIDAK_TERSEDIA"
+            );
+          }
+        } else if (item.satuan) {
+          const dicari = item.satuan.trim().toLowerCase();
+          satuan = produk.satuanJual.find((s) => s.nama.toLowerCase() === dicari) ?? null;
+          if (!satuan) {
+            throw new AppError(
+              `Satuan tidak tersedia untuk produk ${produk.nama}`,
+              422,
+              "SATUAN_TIDAK_TERSEDIA"
+            );
+          }
+        } else {
+          satuan =
+            produk.satuanJual.find((s) => s.isDasar) ??
+            produk.satuanJual[0] ??
+            null;
         }
-        const lineSubtotal = produk.hargaJual * item.qty;
+
+        const faktorKonversi = item.faktorKonversi ?? satuan?.faktorKonversi ?? 1;
+        const hargaSatuan = satuan?.hargaJual ?? produk.hargaJual;
+        const namaSatuan = item.satuan?.trim() || satuan?.nama || produk.satuan;
+        const qtyDasar = item.qty * faktorKonversi;
+
+        const namaProduk = produk.induk
+          ? produk.nama.toLowerCase().startsWith(produk.induk.nama.toLowerCase())
+            ? produk.nama
+            : `${produk.induk.nama} ${produk.nama}`
+          : produk.nama;
+
+        const lineSubtotal = hargaSatuan * item.qty;
         subtotal += lineSubtotal;
         return {
           produkId: produk.id,
-          namaProduk: produk.nama,
+          produkIndukId: produk.induk?.id ?? null,
+          namaProduk,
           qty: item.qty,
-          harga: produk.hargaJual,
+          harga: hargaSatuan,
           subtotal: lineSubtotal,
+          hargaBeli: produk.hargaBeli,
+          satuanJualId: satuan?.id ?? null,
+          satuan: namaSatuan,
+          jumlahJual: item.qty,
+          faktorKonversi,
+          hargaSatuan,
+          qtyDasar,
         };
       });
 
@@ -196,16 +288,6 @@ export async function transaksiRoutes(app: FastifyInstance) {
 
       if (body.metodeBayar === "TUNAI" && body.bayar < total) {
         throw new AppError("Nominal bayar tunai kurang dari total", 400, "INSUFFICIENT_PAYMENT");
-      }
-
-      // QRIS: stok baru dikurangi setelah pembayaran terkonfirmasi.
-      if (!isQris) {
-        for (const item of preparedItems) {
-          await tx.produk.update({
-            where: { id: item.produkId },
-            data: { stok: { decrement: item.qty } },
-          });
-        }
       }
 
       const kode = `TRX-${Date.now()}`;
@@ -225,10 +307,58 @@ export async function transaksiRoutes(app: FastifyInstance) {
           kembalian,
           catatan: qrisCepat ? body.catatan ?? "Pembayaran QRIS cepat" : body.catatan,
           clientRef: body.clientRef,
+          occurredAt,
           items: { create: preparedItems },
         },
         include: { items: true },
       });
+
+      let peringatanStok: { produkId: string; nama: string; stokSesudah: number }[] = [];
+      if (!isQris) {
+        peringatanStok = await kurangiStok(tx, preparedItems, {
+          referensiId: transaksi.id,
+          keterangan: `Penjualan ${transaksi.kode}`,
+          createdAt: now,
+        });
+      }
+
+      if (body.metodeBayar === "KASBON") {
+        const pelanggan = await tx.pelanggan.findUnique({
+          where: { id: body.pelangganId },
+          include: { piutang: { where: { status: { not: "LUNAS" } } } },
+        });
+        if (!pelanggan) {
+          throw new AppError("Pelanggan untuk kasbon tidak ditemukan", 404, "PELANGGAN_TIDAK_DITEMUKAN");
+        }
+        const sisaAktif = pelanggan.piutang.reduce((acc, p) => acc + p.sisa, 0);
+        validatePiutangLimit(sisaAktif, total, pelanggan.limitPiutang);
+        const kodeBon = await generateKodeBon();
+        await tx.piutang.create({
+          data: {
+            kodeBon,
+            pelangganId: pelanggan.id,
+            transaksiId: transaksi.id,
+            total,
+            terbayar: 0,
+            sisa: total,
+            status: StatusPiutang.BELUM_LUNAS,
+            dibuatOlehId: request.user.id,
+            items: {
+              create: preparedItems.map((item) => ({
+                produkId: item.produkId,
+                namaItem: item.namaProduk,
+                qty: item.qty,
+                harga: item.harga,
+                subtotal: item.subtotal,
+                satuanJualId: item.satuanJualId,
+                satuan: item.satuan ?? "pcs",
+                faktorKonversi: item.faktorKonversi,
+                qtyDasar: item.qtyDasar,
+              })),
+            },
+          },
+        });
+      }
 
       let payment = null;
       if (isQris) {
@@ -236,9 +366,6 @@ export async function transaksiRoutes(app: FastifyInstance) {
           ? `QRISD-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`
           : `QRIS-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
-        // Semua QRIS checkout memakai alur dinamis: referensi unik sebagai
-        // kunci idempotensi hasil provider. Verifikasi manual (unggah bukti)
-        // tetap berjalan berdampingan saat provider belum terpasang.
         payment = await tx.payment.create({
           data: {
             paymentReference: reference,
@@ -268,9 +395,10 @@ export async function transaksiRoutes(app: FastifyInstance) {
         });
       }
 
-      return { ...transaksi, payment };
+      return { ...transaksi, payment, peringatanStok };
     });
 
+    emitProdukUpdated();
     return reply.status(201).send({ ok: true, data: result });
   });
 }

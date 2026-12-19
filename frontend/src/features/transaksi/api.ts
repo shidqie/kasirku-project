@@ -26,7 +26,7 @@ export const transaksiApi = {
     clientRef?: string;
     qrisCepat?: boolean;
     nominal?: number;
-    items?: { produkId: string; qty: number }[];
+    items?: { produkId: string; satuanJualId?: string; qty: number }[];
   }) {
     return apiFetch<TransaksiDTO & { payment?: PaymentDTO | null }>("/transaksi", {
       method: "POST",

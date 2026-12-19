@@ -17,6 +17,7 @@ import {
   validateUserCredentials,
 } from "./auth.service.js";
 import { verifyOwnerPin } from "./pin-owner.service.js";
+import { permissionsForRole } from "../../shared/permissions.js";
 
 export async function loginController(request: FastifyRequest, reply: FastifyReply) {
   const parsed = loginSchema.parse(request.body);
@@ -137,9 +138,23 @@ export async function loginHistoryController(
 }
 
 export async function meController(request: FastifyRequest, reply: FastifyReply) {
+  const user = await prisma.user.findUnique({
+    where: { id: request.user.id },
+    select: { id: true, email: true, nama: true, role: true, status: true, aktif: true },
+  });
+  if (!user || !user.aktif || user.status !== "ACTIVE") {
+    return reply.status(401).send({ ok: false, message: "Sesi tidak aktif" });
+  }
   return reply.send({
     ok: true,
-    data: request.user,
+    data: {
+      id: user.id,
+      email: user.email,
+      nama: user.nama,
+      role: user.role,
+      status: user.status,
+      permissions: permissionsForRole(user.role),
+    },
   });
 }
 

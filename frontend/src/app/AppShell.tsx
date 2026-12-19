@@ -1,9 +1,8 @@
 import { Outlet, useLocation } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
-import { PageContainer } from "@/components/layout/PageContainer";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { useSidebarStore } from "@/components/layout/Sidebar.store";
 import { BottomNav } from "@/components/layout/navigation/BottomNav";
-import { useAuthStore } from "@/stores/auth.store";
 import { resolvePageTitle } from "./menu.config";
 
 /**
@@ -20,20 +19,22 @@ import { resolvePageTitle } from "./menu.config";
  */
 export function AppShell() {
   const location = useLocation();
-  const user = useAuthStore((s) => s.user);
+  const collapsed = useSidebarStore((s) => s.collapsed);
   const title = resolvePageTitle(location.pathname);
 
   return (
     <div className="min-h-screen bg-app-bg text-app-text transition-colors">
       <Sidebar />
 
-      <div className="lg:pl-64">
-        <Header title={title} role={user?.role} />
+      <div
+        className={`transition-[padding] duration-200 ease-out ${
+          collapsed ? "lg:pl-14" : "lg:pl-64"
+        }`}
+      >
+        <Header title={title} />
 
-        <main className="min-w-0 [--page-offset:10.75rem] lg:[--page-offset:7.25rem]">
-          <PageContainer>
-            <Outlet />
-          </PageContainer>
+        <main className="min-w-0 px-4 py-4 pb-24 [--page-offset:10.75rem] sm:px-6 sm:py-6 lg:pb-10 lg:[--page-offset:7.25rem]">
+          <Outlet />
         </main>
       </div>
 

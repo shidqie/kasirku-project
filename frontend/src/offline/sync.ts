@@ -1,81 +1,159 @@
 import { apiFetch } from "@/lib/api-client";
 import { offlineDb } from "./db";
-import { useToast } from "@/hooks/useToast";
-import { submitWrite } from "./submitWrite";
+import { enqueueOfflineOperation } from "./queue";
 
 let isSyncing = false;
 
-/**
- * Mulai proses sinkronisasi antrean.
- * Dipanggil ketika:
- * - Aplikasi dibuka
- * - Koneksi kembali (online event)
- * - Tab kembali visible
- * - Setiap 30 detik jika ada item pending
- */
-export async function startSyncEngine() {
-  // Jika sudah sinkron, jangan mulai lagi
-  if (isSyncing) return;
+const RETRY_BASE_MS = 60_000;
+const RETRY_MAX_MS = 30 * 60_000;
 
+function backoffFor(attempts: number): number {
+  return Math.min(RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1), RETRY_MAX_MS);
+}
+
+async function cekKesehatanBackend(): Promise<"ONLINE" | "OFFLINE" | "ERROR"> {
+  try {
+    const res = await fetch(`${import.meta.env.VITE_API_URL || "/api"}/sync/health`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem("kasirku_token")}`,
+      },
+    });
+    if (res.ok) return "ONLINE";
+    return "OFFLINE";
+  } catch {
+    return "OFFLINE";
+  }
+}
+
+async function bootstrapData(): Promise<void> {
+  try {
+    const apiBase = import.meta.env.VITE_API_URL || "/api";
+    const token = localStorage.getItem("kasirku_token");
+    try {
+      await fetch(`${apiBase}/sync/bootstrap`, {
+        method: "GET",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+    } catch {}
+  } catch {}
+}
+
+async function endpointForOperation(op: { type: string; payload: Record<string, unknown> }): Promise<string> {
+  if (op.type === "BAYAR_PIUTANG") {
+    return `/piutang/${String(op.payload.pelangganId ?? "")}/bayar`;
+  }
+  return "/transaksi";
+}
+
+export async function startSyncEngine(): Promise<{ processed: number; health: "ONLINE" | "OFFLINE" | "ERROR" }> {
+  if (isSyncing) return { processed: 0, health: "ONLINE" };
   isSyncing = true;
-  const toast = useToast();
 
   try {
-    // Ambil item pending dari outbox FIFO
-    const pending = await offlineDb.operations
-      .where("status")
-      .equals("pending")
-      .toArray();
-
-    if (pending.length === 0) {
-      isSyncing = false;
-      return { processed: 0 };
+    const health = await cekKesehatanBackend();
+    if (health === "ONLINE") {
+      await bootstrapData();
     }
 
-    // Process each item sequentially (FIFO)
-    for (const op of pending) {
-      if (typeof window !== "undefined" && navigator.onLine !== true) break;
+    // Ambil antrean operasi dari DB
+    const antrean: any[] = await offlineDb.operations.where("status").equals("pending").toArray();
+
+    let processed = 0;
+    for (const op of antrean) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) break;
+      if (op.id === undefined) continue;
+
+      await offlineDb.operations.update(op.id, { status: "syncing" } as const);
+
+      const payload: Record<string, unknown> = { ...op.payload };
+      if (op.type === "TRANSAKSI") {
+        if (!payload.clientRef && op.clientRef) {
+          payload.clientRef = op.clientRef;
+        }
+        if (!payload.idempotencyKey && op.clientRef) {
+          payload.idempotencyKey = op.clientRef;
+        }
+      }
 
       try {
-        // Kirim ke server menggunakan submitWrite
-        const result = await submitWrite({
-          url: "/api/transaksi",
+        const endpoint = op.type === "BAYAR_PIUTANG" ? `/piutang/${String(op.payload.pelangganId ?? "")}/bayar` : "/transaksi";
+        await apiFetch(endpoint, {
           method: "POST",
-          body: op.payload,
-          idempotencyKey: op.clientRef,
+          headers: {
+            "Idempotency-Key": op.clientRef || "",
+            "Content-Type": "application/json",
+            ...(localStorage.getItem("kasirku_token")
+              ? { Authorization: `Bearer ${localStorage.getItem("kasirku_token")}` }
+              : {}),
+          },
+          body: JSON.stringify(payload),
         });
 
-        if (result.sent) {
-          // Menghapus item yang berhasil dari outbox
-          await offlineDb.operations.delete(op.id);
-        }
+        await (offlineDb.operations.update as any)(op.id, { status: "synced" as any });
+        processed += 1;
       } catch (err) {
-        console.error("Sync error:", err);
-        // Item akan tetap "pending" dan akan di-retry di putaran berikutnya
+        const attempts = (op.attempts ?? 0) + 1;
+        const errorMsg = err instanceof Error ? err.message : "Gagal mengirim";
+        await (offlineDb.operations.update as any)(op.id, {
+          status: "failed" as any,
+          attempts,
+          lastError: errorMsg,
+          nextRetryAt: Date.now() + backoffFor(attempts),
+        });
       }
     }
 
-    return { processed: pending.length };
+    await offlineDb.syncMetadata.add({
+      lastSync: new Date().toISOString(),
+      version: 1,
+      deviceId: navigator.userAgent ?? "unknown",
+    });
+
+    return { processed, health };
+  } catch (err) {
+    console.error("Kritik sinkron engine:", err);
+    await offlineDb.syncMetadata.add({
+      lastSync: new Date().toISOString(),
+      version: 0,
+      deviceId: navigator.userAgent ?? "unknown",
+    });
+    return { processed: 0, health: "ERROR" as const };
   } finally {
     isSyncing = false;
   }
 }
 
-/**
- * Pemicu sinkronisasi saat online.
- * Dipanggil dari useOnlineStatus event handler.
- */
 export function triggerSyncOnOnline() {
-  if (typeof window !== "undefined") {
-    startSyncEngine().catch(console.error);
+  if (typeof navigator !== "undefined" && navigator.onLine) {
+    void startSyncEngine();
   }
 }
 
-/**
- * Sinkronisasi ketika tab muncul kembali (visibility change)
- */
 export function syncOnVisibilityChange() {
   if (document.visibilityState === "visible") {
-    startSyncEngine().catch(console.error);
+    void startSyncEngine();
   }
+}
+
+export interface ForceSyncResult {
+  localProcessed: number;
+  serverProcessed: number;
+}
+
+export async function forceSync(
+  options: { hanyaLocal?: boolean }
+): Promise<ForceSyncResult> {
+  if (options.hanyaLocal) {
+    const localTxList: any[] = await offlineDb.localTransactions.where("syncStatus").equals("pending").toArray();
+    let processed = 0;
+    for (const tx of localTxList) {
+      await offlineDb.localTransactions.update(tx.id, { syncStatus: "syncing" });
+      processed += 1;
+    }
+    return { localProcessed: processed, serverProcessed: 0 };
+  }
+
+  const result = await startSyncEngine();
+  return { localProcessed: result.processed, serverProcessed: 0 };
 }

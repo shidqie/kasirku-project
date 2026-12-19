@@ -38,6 +38,7 @@ beforeAll(async () => {
       email: adminEmail,
       passwordHash: hash,
       role: "ADMIN",
+      status: "ACTIVE",
       aktif: true,
       permissions: ["*"],
     },
@@ -58,6 +59,7 @@ beforeAll(async () => {
       email: kasirEmail,
       passwordHash: hash,
       role: "KASIR",
+      status: "ACTIVE",
       aktif: true,
       permissions: ["pos:create"],
     },
@@ -74,9 +76,28 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  try {
-    await app.close();
-  } catch {}
+  const users = await prisma.user.findMany({
+    where: {
+      email: { in: [adminEmail, kasirEmail, pendaftarEmail, pendaftarDitolakEmail] },
+    },
+    select: { id: true },
+  });
+  const ids = users.map((u) => u.id);
+
+  if (ids.length > 0) {
+    await prisma.notification.deleteMany({
+      where: { OR: [{ userId: { in: ids } }, { relatedUserId: { in: ids } }] },
+    });
+    await prisma.auditLog.deleteMany({
+      where: { OR: [{ userId: { in: ids } }, { entitasId: { in: ids } }] },
+    });
+    await prisma.passwordResetToken.deleteMany({
+      where: { userId: { in: ids } },
+    });
+    await prisma.user.deleteMany({ where: { id: { in: ids } } });
+  }
+
+  await app.close();
 });
 
 describe("Guard endpoint verifikasi & notifikasi", () => {

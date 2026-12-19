@@ -11,14 +11,12 @@ import {
   Input,
   Menu,
 } from "@/components/ui";
-import { apiFetch, ApiError } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-client";
+import { authApi, type DaftarRole } from "@/features/auth/api";
 import { useAuthStore } from "@/stores/auth.store";
 import { useOnlineStatus } from "@/offline/useOnlineStatus";
 import { useTheme } from "@/hooks/useTheme";
 import { useToast } from "@/hooks/useToast";
-import type { User } from "@/types";
-
-type DaftarRole = "kasir" | "owner";
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
@@ -57,14 +55,11 @@ export function DaftarPage() {
     setLoading(true);
     setError(null);
     try {
-      await apiFetch("/auth/register", {
-        method: "POST",
-        body: JSON.stringify({
-          nama: nama.trim(),
-          email: email.trim(),
-          password,
-          role,
-        }),
+      await authApi.register({
+        nama: nama.trim(),
+        email: email.trim(),
+        password,
+        role,
       });
       navigate("/daftar/menunggu", {
         replace: true,
@@ -95,13 +90,7 @@ export function DaftarPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await apiFetch<{ token?: string; user?: User; isNew?: boolean }>(
-        "/auth/google",
-        {
-          method: "POST",
-          body: JSON.stringify({ idToken, role }),
-        }
-      );
+      const res = await authApi.google({ idToken, role });
       if (res.token && res.user) {
         setAuth(res.token, res.user);
         toast.success(

@@ -34,8 +34,8 @@ import { useToast } from "@/hooks/useToast";
 import { useOnlineStatus } from "@/offline/useOnlineStatus";
 import { offlineDb, type OfflineOperation } from "@/offline/db";
 import { useAuthStore } from "@/stores/auth.store";
-import { hasPermission } from "@/lib/permissions";
-import { apiFetch } from "@/lib/api-client";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { penggunaApi } from "@/features/pengguna";
 import { formatRupiah, formatTanggal, formatTanggalWaktu } from "@/lib/format";
 import { subscribeTransaksi } from "@/lib/realtime";
 import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
@@ -138,7 +138,7 @@ function produkRingkas(t: TransaksiDTO): string {
   return t.items.length > 1 ? `${pertama} +${t.items.length - 1} lainnya` : pertama;
 }
 
-const jumlahItem = (t: TransaksiDTO) => t.items.reduce((n, i) => n + i.qty, 0);
+const jumlahItem = (t: TransaksiDTO) => t.items.reduce((n, i) => n + (i.jumlahJual ?? i.qty), 0);
 
 /** Baris sintetis dari antrean offline yang belum tersinkron. */
 function offlineToTransaksi(op: OfflineOperation): TransaksiDTO {
@@ -243,7 +243,7 @@ function printStruk(t: TransaksiDTO) {
   const rows = t.items
     .map(
       (i) =>
-        `<tr><td>${esc(i.namaProduk)}<br/><small>${i.qty} x ${formatRupiah(i.harga)}</small></td><td class="r">${formatRupiah(i.subtotal)}</td></tr>`
+        `<tr><td>${esc(i.namaProduk)}<br/><small>${i.jumlahJual ?? i.qty}${i.satuan ? ` ${esc(i.satuan)}` : ""} x ${formatRupiah(i.hargaSatuan ?? i.harga)}</small></td><td class="r">${formatRupiah(i.subtotal)}</td></tr>`
     )
     .join("");
 
@@ -303,7 +303,7 @@ export function RiwayatPage() {
   const toast = useToast();
   const online = useOnlineStatus();
   const user = useAuthStore((s) => s.user);
-  const canRefund = hasPermission(user, "transaksi:refund");
+  const canRefund = hasPermission(user, PERMISSIONS.transaksiCancel);
 
   const pageRef = useRef<HTMLDivElement>(null);
   usePageScrollLockOnMobile(pageRef);
@@ -472,8 +472,9 @@ export function RiwayatPage() {
   // Opsi kasir: gabungkan daftar pengguna (bila diizinkan) dengan kasir yang
   // muncul pada data yang sedang tampil.
   useEffect(() => {
-    if (!hasPermission(user, "users:read")) return;
-    apiFetch<Array<{ id: string; nama: string }>>("/users")
+    if (!hasPermission(user, PERMISSIONS.penggunaRead)) return;
+    penggunaApi
+      .list()
       .then((list) =>
         setKasirOptions((prev) => {
           // Gabung per id supaya kasir dari baris tabel tidak hilang atau dobel.
@@ -690,7 +691,7 @@ export function RiwayatPage() {
   // Responsif (mobile-first):
   //  < md  : Transaksi (kode + tanggal + pelanggan + metode + status bertumpuk), Total, Aksi
   //  md    : + Metode, Status
-  //  xl    : + Tanggal & Waktu, Pelanggan (tidak lagi bertumpuk di bawah kode)
+  //  xl    : + Tanggal & Waktu, Pelanggan, Kasir (tidak lagi bertumpuk di bawah kode)
 
   const HIDE_BELOW_MD = "hidden md:table-cell";
   const HIDE_BELOW_XL = "hidden xl:table-cell";
@@ -741,6 +742,18 @@ export function RiwayatPage() {
       headerClassName: HIDE_BELOW_XL,
       cell: (t) => (
         <span className="block max-w-[10rem] truncate">{t.pelanggan?.nama ?? "Umum"}</span>
+      ),
+    },
+    {
+      id: "kasir",
+      header: "Kasir",
+      width: "9rem",
+      className: `text-sm ${HIDE_BELOW_XL}`,
+      headerClassName: HIDE_BELOW_XL,
+      cell: (t) => (
+        <span className="block max-w-[9rem] truncate" title={t.user?.nama ?? undefined}>
+          {t.user?.nama ?? "-"}
+        </span>
       ),
     },
     {

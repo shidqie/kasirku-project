@@ -55,6 +55,8 @@ export interface DataTableToolbarProps {
   search?: string;
   onSearchChange?: (q: string) => void;
   searchPlaceholder?: string;
+  /** Aksi di ujung kanan kolom pencarian (mis. tombol scan barcode). */
+  searchTrailing?: ReactNode;
   className?: string;
 }
 
@@ -422,6 +424,7 @@ export function DataTableToolbar({
   search,
   onSearchChange,
   searchPlaceholder = "Cari…",
+  searchTrailing,
   className,
 }: DataTableToolbarProps) {
   const activeCount = filters.filter((f) => values[f.key]).length;
@@ -454,7 +457,8 @@ export function DataTableToolbar({
             placeholder={searchPlaceholder}
             aria-label="Cari"
             leadingIcon={<Search className="h-4 w-4" />}
-            className="truncate"
+            trailingIcon={searchTrailing}
+            className={searchTrailing ? "truncate pr-12" : "truncate"}
           />
         </div>
       )}

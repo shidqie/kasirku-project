@@ -2,7 +2,7 @@ import { PaymentStatus, Prisma, Role } from "@prisma/client";
 import { prisma } from "../../shared/db.js";
 import { catatAudit } from "../../shared/audit.js";
 import { AppError, ForbiddenError, NotFoundError } from "../../shared/errors.js";
-import { emitTransaksiUpdated } from "../../shared/events.js";
+import { emitProdukUpdated, emitTransaksiUpdated } from "../../shared/events.js";
 import {
   getPresignedObjectUrl,
   isObjectStorageConfigured,
@@ -13,6 +13,7 @@ import {
   formatPembayaranConfig,
   getOrCreatePengaturanToko,
 } from "../pengaturan/pengaturan.service.js";
+import { kurangiStok } from "../transaksi/stok.js";
 
 const VERIFIER_ROLES: Role[] = [Role.OWNER, Role.ADMIN, Role.KASIR];
 
@@ -316,24 +317,11 @@ export async function verifyQrisPayment(
     }
 
     // Kurangi stok tepat satu kali secara atomik
-    for (const item of payment.transaction.items) {
-      const updatedProduk = await tx.produk.updateMany({
-        where: {
-          id: item.produkId,
-          stok: { gte: item.qty },
-        },
-        data: {
-          stok: { decrement: item.qty },
-        },
-      });
-      if (updatedProduk.count === 0) {
-        throw new AppError(
-          `Stok ${item.namaProduk} tidak mencukupi untuk menyelesaikan transaksi.`,
-          422,
-          "OUT_OF_STOCK"
-        );
-      }
-    }
+    await kurangiStok(tx, payment.transaction.items, {
+      referensiId: payment.transaction.id,
+      keterangan: `Pembayaran QRIS ${payment.transaction.kode}`,
+    });
+    emitProdukUpdated();
 
     const now = new Date();
     const updatedPayment = await tx.payment.update({
@@ -575,12 +563,11 @@ export async function settleQrisResult(input: SettleQrisInput) {
             const items = await tx.transaksiItem.findMany({
               where: { transaksiId: transaksi.id },
             });
-            for (const item of items) {
-              await tx.produk.update({
-                where: { id: item.produkId },
-                data: { stok: { decrement: item.qty } },
-              });
-            }
+            await kurangiStok(tx, items, {
+              referensiId: transaksi.id,
+              keterangan: `Pembayaran QRIS ${transaksi.kode}`,
+            });
+            emitProdukUpdated();
           }
         } else {
           // Nominal tidak cocok: tetap PENDING, tandai perlu verifikasi.
@@ -673,12 +660,11 @@ export async function tautkanPembayaran(
           },
         });
         if (claimed.count > 0) {
-          for (const item of transaksi.items) {
-            await tx.produk.update({
-              where: { id: item.produkId },
-              data: { stok: { decrement: item.qty } },
-            });
-          }
+          await kurangiStok(tx, transaksi.items, {
+            referensiId: transaksi.id,
+            keterangan: `Pembayaran QRIS ${transaksi.kode}`,
+          });
+          emitProdukUpdated();
         }
       } else {
         await tx.transaksi.update({

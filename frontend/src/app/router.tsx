@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { useAuthStore } from "@/stores/auth.store";
+import { AksesDitolakPage } from "@/features/auth/pages/AksesDitolakPage";
 import { AppShell } from "./AppShell";
 import { canAccessMenuItem, MENU_ITEMS, MenuItem } from "./menu.config";
 import { LoginPage } from "@/features/auth/pages/LoginPage";
@@ -29,8 +30,7 @@ import { VerifikasiPembayaranPage } from "@/features/qris/pages/VerifikasiPembay
 import { HargaPage } from "@/features/harga/pages/HargaPage";
 import { StokPage } from "@/features/stok/pages/StokPage";
 import { StokOpnamePage } from "@/features/stok/pages/StokOpnamePage";
-import { BarangMasukPage } from "@/features/persediaan/pages/BarangMasukPage";
-import { BarangKeluarPage } from "@/features/persediaan/pages/BarangKeluarPage";
+import { BarangMasukKeluarPage } from "@/features/persediaan/pages/BarangMasukKeluarPage";
 import { PromoPage } from "@/features/promo/pages/PromoPage";
 import { TutupKasirPage } from "@/features/transaksi/pages/TutupKasirPage";
 import { SatuanKonversiPage } from "@/features/satuan/pages/SatuanKonversiPage";
@@ -49,13 +49,23 @@ import { ProfilSayaPage } from "@/features/profil/pages/ProfilSayaPage";
 
 function ProtectedRoute() {
   const token = useAuthStore((s) => s.token);
-  if (!token) return <Navigate to="/login" replace />;
+  const user = useAuthStore((s) => s.user);
+  const hydrated = useAuthStore((s) => s.hydrated);
+  if (!hydrated) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-app-bg text-sm text-app-muted">
+        Memeriksa sesi...
+      </div>
+    );
+  }
+  if (!token || !user) return <Navigate to="/login" replace />;
   return <AppShell />;
 }
 
 function MenuAccess({ item, children }: { item: MenuItem; children: ReactNode }) {
   const user = useAuthStore((s) => s.user);
-  if (!canAccessMenuItem(item, user)) return <Navigate to="/" replace />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (!canAccessMenuItem(item, user)) return <AksesDitolakPage />;
   return children;
 }
 
@@ -73,11 +83,10 @@ const ROUTE_ELEMENTS: Record<string, ReactNode> = {
   "/satuan": <SatuanKonversiPage />,
   "/kategori": <KategoriProdukPage />,
   "/promo": <PromoPage />,
-  "/stok": <StokPage />,
-  "/stok/opname": <StokOpnamePage />,
-  "/stok/masuk": <BarangMasukPage />,
-  "/stok/keluar": <BarangKeluarPage />,
-  "/supplier": <SupplierPage />,
+  "/persediaan/stok": <StokPage />,
+  "/persediaan/stok-opname": <StokOpnamePage />,
+  "/persediaan/barang-masuk-keluar": <BarangMasukKeluarPage />,
+  "/persediaan/supplier": <SupplierPage />,
   "/laporan/penjualan": <LaporanPage />,
   "/laporan/keuangan": <LaporanKeuanganPage />,
   "/laporan/persediaan": <LaporanPersediaanPage />,
@@ -90,7 +99,6 @@ const ROUTE_ELEMENTS: Record<string, ReactNode> = {
   "/pengaturan/pembayaran": <MetodePembayaranPage />,
   "/pengaturan/perangkat": <PerangkatPrinterPage />,
   "/pengaturan/preferensi": <PreferensiSistemPage />,
-  "/pengaturan/backup": <BackupRestorePage />,
   "/profil": <ProfilSayaPage />,
   "/menu-lainnya": <MenuLainnyaPage />,
   "/admin/verifikasi": <VerifikasiRegistrasiPage />,
@@ -104,8 +112,10 @@ const menuRoutes = MENU_ITEMS.map((item) => {
     : { path: item.path.replace(/^\//, ""), element };
 });
 
-// Profil pelanggan mengikuti hak akses menu Pelanggan
+// Rute dinamis mengikuti hak akses menu induknya.
 const pelangganMenu = MENU_ITEMS.find((item) => item.path === "/pelanggan");
+const piutangMenu = MENU_ITEMS.find((item) => item.path === "/piutang");
+const qrisMenu = MENU_ITEMS.find((item) => item.path === "/qris");
 const verifikasiMenu = MENU_ITEMS.find(
   (item) => item.path === "/admin/verifikasi"
 );
@@ -131,8 +141,26 @@ export const router = createBrowserRouter([
           <Navigate to="/" replace />
         ),
       },
-      { path: "piutang/:pelangganId", element: <PiutangDetailPage /> },
-      { path: "qris/:paymentId", element: <QrisPage /> },
+      {
+        path: "piutang/:pelangganId",
+        element: piutangMenu ? (
+          <MenuAccess item={piutangMenu}>
+            <PiutangDetailPage />
+          </MenuAccess>
+        ) : (
+          <Navigate to="/" replace />
+        ),
+      },
+      {
+        path: "qris/:paymentId",
+        element: qrisMenu ? (
+          <MenuAccess item={qrisMenu}>
+            <QrisPage />
+          </MenuAccess>
+        ) : (
+          <Navigate to="/" replace />
+        ),
+      },
       {
         path: "admin/verifikasi/:id",
         element: verifikasiMenu ? (
@@ -152,6 +180,13 @@ export const router = createBrowserRouter([
       { path: "piutang/tambah", element: <Navigate to="/piutang" replace /> },
       { path: "pengaturan", element: <Navigate to="/pengaturan/toko" replace /> },
       { path: "lainnya", element: <Navigate to="/menu-lainnya" replace /> },
+      { path: "stok", element: <Navigate to="/persediaan/stok" replace /> },
+      { path: "stok/opname", element: <Navigate to="/persediaan/stok-opname" replace /> },
+      { path: "stok/masuk", element: <Navigate to="/persediaan/barang-masuk-keluar?tab=masuk" replace /> },
+      { path: "stok/keluar", element: <Navigate to="/persediaan/barang-masuk-keluar?tab=keluar" replace /> },
+      { path: "supplier", element: <Navigate to="/persediaan/supplier" replace /> },
+      { path: "barang-masuk", element: <Navigate to="/persediaan/barang-masuk-keluar?tab=masuk" replace /> },
+      { path: "barang-keluar", element: <Navigate to="/persediaan/barang-masuk-keluar?tab=keluar" replace /> },
     ],
   },
 ]);

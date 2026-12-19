@@ -6,6 +6,9 @@ export interface DashboardSummary {
   qris: number;
   jumlahTransaksi: number;
   waitingVerificationQris?: number;
+  stokMenipis?: number;
+  stokHabis?: number;
+  supplierDatangHariIni?: number;
 }
 
 export interface PriceChange {

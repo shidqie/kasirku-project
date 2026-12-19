@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell } from "lucide-react";
 import { IconButton } from "@/components/ui";
-import { useNotifications } from "@/components/layout/Hook/useNotifications";
+import { useNotifications } from "@/hooks/useNotifications";
 
 export function NotificationBell() {
   const navigate = useNavigate();
@@ -59,7 +59,11 @@ export function NotificationBell() {
                   onClick={() => {
                     markAsRead(n.id);
                     setOpen(false);
-                    navigate(`/admin/verifikasi/${n.relatedUserId}`);
+                    if (n.type === "stok_menipis" || n.type === "stok_habis") {
+                      navigate("/persediaan/stok");
+                    } else if (n.relatedUserId) {
+                      navigate(`/admin/verifikasi/${n.relatedUserId}`);
+                    }
                   }}
                   className={`block w-full px-3 py-2 text-left text-sm hover:bg-app-subtle ${
                     n.isRead ? "text-app-muted" : "font-medium text-app-text"

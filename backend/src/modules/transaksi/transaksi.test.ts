@@ -44,16 +44,17 @@ describe("QRIS Dinamis & Riwayat Transaksi", () => {
     app = await buildApp();
 
     const admin =
-      (await prisma.user.findFirst({ where: { role: "ADMIN", aktif: true } })) ??
-      (await prisma.user.findFirst({ where: { aktif: true } }));
+      (await prisma.user.findFirst({
+        where: { role: "ADMIN", aktif: true, status: "ACTIVE" },
+      })) ??
+      (await prisma.user.findFirst({ where: { aktif: true, status: "ACTIVE" } }));
     if (!admin) throw new Error("Test butuh user aktif dari database.");
-    // Tanda tangan OWNER agar lolos authorize; data user tetap milik admin.
     token = app.jwt.sign({
       id: admin.id,
       email: admin.email,
       nama: admin.nama,
-      role: "OWNER",
-      permissions: ["*"],
+      role: admin.role,
+      permissions: [],
       tokenVersion: admin.tokenVersion,
     });
 
@@ -254,8 +255,10 @@ describe("QRIS Dinamis & Riwayat Transaksi", () => {
     orphanIds.push(valid.json().data.id);
   });
 
-  it("batal/refund menolak pengguna tanpa izin transaksi:refund", async () => {
-    const kasir = await prisma.user.findFirst({ where: { role: "KASIR", aktif: true } });
+  it("batal/refund menolak kasir tanpa izin transaksi.cancel", async () => {
+    const kasir = await prisma.user.findFirst({
+      where: { role: "KASIR", aktif: true, status: "ACTIVE" },
+    });
     if (!kasir) return;
     const kasirToken = app.jwt.sign({
       id: kasir.id,

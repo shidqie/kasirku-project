@@ -2,12 +2,14 @@ import { Prisma, Transaksi } from "@prisma/client";
 import { prisma } from "../../shared/db.js";
 import { AppError, NotFoundError } from "../../shared/errors.js";
 import { catatAudit } from "../../shared/audit.js";
+import { emitProdukUpdated } from "../../shared/events.js";
 import { emitTransaksiUpdated } from "../../shared/events.js";
 import { cekStatusProvider } from "../../shared/qris-provider.js";
 import { awalHari, akhirHari } from "../../shared/tanggal.js";
 import { toCsv } from "../../shared/csv.js";
 import { buildSimplePrintableHtml } from "../../shared/pdf.js";
 import type { ListTransaksiQuery } from "./transaksi.schema.js";
+import { kembalikanStok } from "./stok.js";
 
 /* -------------------------------------------------------------------------- */
 /* Helper                                                                     */
@@ -24,16 +26,9 @@ const QRIS_ACTIVE: Prisma.EnumPaymentStatusFilter = {
   in: ["PENDING", "WAITING_VERIFICATION"],
 };
 
-function emit(t: Pick<Transaksi, "id" | "kode" | "paymentStatus" | "metodeBayar" | "total" | "perluVerifikasi">) {
-  emitTransaksiUpdated({
-    id: t.id,
-    kode: t.kode,
-    status: t.paymentStatus,
-    metode: t.metodeBayar,
-    totalBayar: t.total,
-    perluVerifikasi: t.perluVerifikasi,
-  });
-}
+/* -------------------------------------------------------------------------- */
+/* Query                                                                      */
+/* -------------------------------------------------------------------------- */
 
 function buildWhere(query: ListTransaksiQuery): Prisma.TransaksiWhereInput {
   const where: Prisma.TransaksiWhereInput = {};
@@ -80,7 +75,7 @@ const listInclude = {
 } satisfies Prisma.TransaksiInclude;
 
 /* -------------------------------------------------------------------------- */
-/* Query                                                                      */
+/* Ringkasan Umum                                                             */
 /* -------------------------------------------------------------------------- */
 
 export async function getRingkasan() {
@@ -104,6 +99,10 @@ export async function getRingkasan() {
     menungguPembayaran: pending,
   };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Transaksi List                                                               */
+/* -------------------------------------------------------------------------- */
 
 export async function listTransaksi(query: ListTransaksiQuery) {
   const where = buildWhere(query);
@@ -144,7 +143,7 @@ export async function getTransaksiDetail(id: string) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Aksi QRIS dinamis                                                          */
+/* QRIS dinamis                                                                */
 /* -------------------------------------------------------------------------- */
 
 function referenceDinamis() {
@@ -201,14 +200,21 @@ export async function buatQrisUlang(id: string, userId: string) {
     return { payment, transaksi };
   });
 
-  emit(result.transaksi);
+  emitTransaksiUpdated({
+  id: result.transaksi.id,
+  kode: result.transaksi.kode,
+  status: result.transaksi.paymentStatus,
+  metode: result.transaksi.metodeBayar,
+  totalBayar: result.transaksi.total,
+  perluVerifikasi: result.transaksi.perluVerifikasi,
+});
   return result.payment;
 }
 
-/**
- * Cek status QRIS ke provider (bila terpasang) dan tandai kedaluwarsa lokal.
- * Tanpa provider, hanya menandai EXPIRED bila melewati batas waktu.
- */
+/* -------------------------------------------------------------------------- */
+/* Cek Status QRIS                                                              */
+/* -------------------------------------------------------------------------- */
+
 export async function cekStatusQris(id: string) {
   const transaksi = await prisma.transaksi.findUnique({
     where: { id },
@@ -241,12 +247,19 @@ export async function cekStatusQris(id: string) {
   }
 
   const detail = await getTransaksiDetail(id);
-  emit(detail);
+  emitTransaksiUpdated({
+  id: detail.id,
+  kode: detail.kode,
+  status: detail.paymentStatus,
+  metode: detail.metodeBayar,
+  totalBayar: detail.total,
+  perluVerifikasi: detail.perluVerifikasi,
+});
   return detail;
 }
 
 /* -------------------------------------------------------------------------- */
-/* Batal & Refund                                                             */
+/* Batal & Refund                                                               */
 /* -------------------------------------------------------------------------- */
 
 export async function batalTransaksi(
@@ -293,7 +306,15 @@ export async function batalTransaksi(
     return updated;
   });
 
-  emit(result);
+  emitProdukUpdated();
+emitTransaksiUpdated({
+  id: result.id,
+  kode: result.kode,
+  status: result.paymentStatus,
+  metode: result.metodeBayar,
+  totalBayar: result.total,
+  perluVerifikasi: result.perluVerifikasi,
+});
   return result;
 }
 
@@ -327,12 +348,10 @@ export async function refundTransaksi(
       throw new AppError("Transaksi sudah berubah status.", 409, "CONFLICT");
     }
 
-    for (const item of transaksi.items) {
-      await tx.produk.update({
-        where: { id: item.produkId },
-        data: { stok: { increment: item.qty } },
-      });
-    }
+    await kembalikanStok(tx, transaksi.items, {
+      referensiId: transaksi.id,
+      keterangan: `Retur ${transaksi.kode}: ${input.alasan}`,
+    });
 
     await tx.payment.updateMany({
       where: { transactionId: id, status: "SUCCESS" },
@@ -351,12 +370,20 @@ export async function refundTransaksi(
     return updated ?? transaksi;
   });
 
-  emit(result);
+  emitProdukUpdated();
+emitTransaksiUpdated({
+  id: result.id,
+  kode: result.kode,
+  status: result.paymentStatus,
+  metode: result.metodeBayar,
+  totalBayar: result.total,
+  perluVerifikasi: result.perluVerifikasi,
+});
   return result;
 }
 
 /* -------------------------------------------------------------------------- */
-/* Export                                                                     */
+/* Export                                                                       */
 /* -------------------------------------------------------------------------- */
 
 export async function exportTransaksi(
@@ -411,4 +438,131 @@ export async function exportTransaksi(
     `<table><thead>${head}</thead><tbody>${bodyHtml}</tbody></table>`
   );
   return { kind: "pdf" as const, content: html };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sesi Kasir                                                                 */
+/* -------------------------------------------------------------------------- */
+
+/** Cek apakah ada sesi kasir yang aktif (sudah dibuka, belum ditutup). */
+export async function ambilSesiKasirAktif() {
+  const sekarang = new Date();
+  const mulaiHariIni = new Date(
+    sekarang.getFullYear(),
+    sekarang.getMonth(),
+    sekarang.getDate(),
+    0,
+    0,
+    0,
+    0
+  );
+
+  const countHariIni = await prisma.transaksi.count({
+    where: { createdAt: { gte: mulaiHariIni } },
+  });
+
+  if (countHariIni > 0) {
+    const terakhir = await prisma.transaksi.findFirst({
+      where: { createdAt: { gte: mulaiHariIni } },
+      orderBy: { createdAt: "desc" },
+      include: { user: { select: { nama: true } } },
+    });
+    return {
+      status: "BUKA",
+      kasirId: terakhir?.userId || "",
+      kasirNama: terakhir?.user?.nama || "Kasir",
+      waktuBuka: terakhir?.createdAt.toISOString() || new Date().toISOString(),
+    };
+  }
+
+  return {
+    status: "TUTUP",
+    kasirId: "",
+    kasirNama: "",
+    waktuBuka: "",
+  };
+}
+
+/** Hitung ringkasan shift untuk userId tertentu (kasir). */
+export async function ambilSesiKasirRingkasan(userId: string) {
+  const transaksis = await prisma.transaksi.findMany({
+    where: { userId },
+    include: { items: true, payments: true },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const jumlahTransaksi = transaksis.length;
+  const totalPenjualan = transaksis.reduce((acc, t) => acc + (t.total ?? 0), 0);
+  const totalDiskon = transaksis.reduce((acc, t) => acc + (t.diskon ?? 0), 0);
+  const totalRetur = transaksis
+    .filter((t) => t.paymentStatus === "CANCELLED" || t.paymentStatus === "REFUND")
+    .reduce((acc, t) => acc + (t.total ?? 0), 0);
+
+  const perMetode = {
+    tunai: transaksis
+      .filter((t) => t.metodeBayar === "TUNAI" && t.paymentStatus === "PAID")
+      .reduce((acc, t) => acc + (t.total ?? 0), 0),
+    qris: transaksis
+      .filter((t) => t.metodeBayar === "QRIS" && t.paymentStatus === "PAID")
+      .reduce((acc, t) => acc + (t.total ?? 0), 0),
+    transfer: transaksis
+      .filter((t) => t.metodeBayar === "TRANSFER" && t.paymentStatus === "PAID")
+      .reduce((acc, t) => acc + (t.total ?? 0), 0),
+    kasbon: transaksis
+      .filter((t) => t.metodeBayar === "KASBON" && t.paymentStatus === "PAID")
+      .reduce((acc, t) => acc + (t.total ?? 0), 0),
+  };
+
+  const pelunasanPiutang = {
+    tunai: transaksis
+      .filter((t) => t.metodeBayar === "TUNAI" && t.paymentStatus === "PAID")
+      .reduce((acc, t) => acc + (t.kembalian ?? 0), 0),
+  };
+
+  const kasMasuk = transaksis
+    .filter((t) => t.metodeBayar === "TUNAI" && t.paymentStatus === "PAID")
+    .reduce((acc, t) => acc + (t.bayar ?? t.total ?? 0), 0);
+
+  const kasKeluar = transaksis
+    .filter((t) => t.metodeBayar === "TUNAI" && t.paymentStatus === "PAID" && t.kembalian > 0)
+    .reduce((acc, t) => acc + (t.kembalian ?? 0), 0);
+
+  const kasDiharapkan = kasMasuk - kasKeluar + pelunasanPiutang.tunai;
+
+  return {
+    jumlahTransaksi,
+    totalPenjualan,
+    diskon: totalDiskon,
+    retur: totalRetur,
+    perMetode,
+    pelunasanPiutang,
+    kasMasuk,
+    kasKeluar,
+    kasDiharapkan,
+    adaTransaksiTertahan: false,
+  };
+}
+
+/** Tutup shift kasir dan hitung selisih kas fisik vs kas diharapkan. */
+export async function tutupSesiKasir(userId: string, input: { kasFisik: number; catatan?: string }) {
+  const ringkasan = await ambilSesiKasirRingkasan(userId);
+  const selisih = input.kasFisik - ringkasan.kasDiharapkan;
+
+  if (selisih !== 0 && !input.catatan) {
+    throw new AppError(
+      "Selisih kas tidak nol, harap isi catatan.",
+      400,
+      "SELISIH_KAS_TIDAK_NOL"
+    );
+  }
+
+  // Catat sesi tutup ke audit atau transaksi tambahan jika perlu
+  // Untuk saat ini, hanya return ringkasan dan selisih
+
+  return {
+    sukses: true,
+    ringkasan,
+    selisih,
+    pesan: "Sesi kasir berhasil ditutup.",
+  };
 }

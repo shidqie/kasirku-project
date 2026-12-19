@@ -66,7 +66,9 @@ describe("QRIS Statis & Verifikasi Pembayaran", () => {
     });
     expect(unauth.statusCode).toBe(401);
 
-    const kasir = await prisma.user.findFirst({ where: { role: "KASIR", aktif: true } });
+    const kasir = await prisma.user.findFirst({
+      where: { role: "KASIR", aktif: true, status: "ACTIVE" },
+    });
     if (kasir) {
       const token = app.jwt.sign({
         id: kasir.id,
@@ -95,7 +97,9 @@ describe("QRIS Statis & Verifikasi Pembayaran", () => {
     }
 
     const app = await buildApp();
-    const owner = await prisma.user.findFirst({ where: { role: "OWNER", aktif: true } });
+    const owner = await prisma.user.findFirst({
+      where: { role: "OWNER", aktif: true, status: "ACTIVE" },
+    });
     const produk = await prisma.produk.findFirst({ where: { aktif: true, stok: { gte: 2 } } });
     if (!owner || !produk) {
       await app.close();

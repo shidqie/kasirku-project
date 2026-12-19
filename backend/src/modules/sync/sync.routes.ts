@@ -1,6 +1,8 @@
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { authenticate } from "../../middleware/authenticate.js";
+import { assertPermission, requireAnyPermission } from "../../middleware/authorize.js";
+import { PERMISSIONS } from "../../shared/permissions.js";
 
 const syncQueueSchema = z.object({
   operations: z.array(
@@ -15,8 +17,17 @@ const syncQueueSchema = z.object({
 export async function syncRoutes(app: FastifyInstance) {
   app.addHook("preHandler", authenticate);
 
-  app.post("/queue", async (request, reply) => {
+  app.post(
+    "/queue",
+    { preHandler: [requireAnyPermission(PERMISSIONS.transaksiCreate, PERMISSIONS.piutangPay)] },
+    async (request, reply) => {
     const { operations } = syncQueueSchema.parse(request.body);
+    for (const op of operations) {
+      assertPermission(
+        request,
+        op.type === "TRANSAKSI" ? PERMISSIONS.transaksiCreate : PERMISSIONS.piutangPay
+      );
+    }
     return reply.send({
       ok: true,
       data: {
@@ -24,5 +35,6 @@ export async function syncRoutes(app: FastifyInstance) {
         results: operations.map((op) => ({ clientRef: op.clientRef, status: "ACK" })),
       },
     });
-  });
+    }
+  );
 }

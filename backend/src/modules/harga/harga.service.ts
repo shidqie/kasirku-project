@@ -7,25 +7,27 @@ type ProdukHarga = Pick<Produk, "id" | "nama" | "hargaJual" | "hargaBeli">;
 /**
  * Catat riwayat perubahan harga + audit log.
  *
- * Riwayat hanya ditulis bila harga jual atau harga beli benar-benar berubah.
- * Bila tidak ada perubahan, fungsi ini tidak menulis apa pun dan
- * mengembalikan `null`.
+ * `hargaJualLama`/`hargaBeliLama` boleh diisi untuk perubahan harga per
+ * satuan jual; default memakai harga produk saat ini. Riwayat hanya ditulis
+ * bila harga jual atau harga beli benar-benar berubah.
  */
 export async function catatRiwayatHarga(
   tx: Tx,
   params: {
     produk: ProdukHarga;
+    hargaJualLama?: number;
     hargaJualBaru: number;
+    hargaBeliLama?: number;
     hargaBeliBaru?: number;
+    namaSatuan?: string | null;
     userId?: string;
   }
 ) {
-  const hargaBeliBaru = params.hargaBeliBaru ?? params.produk.hargaBeli;
+  const hargaJualLama = params.hargaJualLama ?? params.produk.hargaJual;
+  const hargaBeliLama = params.hargaBeliLama ?? params.produk.hargaBeli;
+  const hargaBeliBaru = params.hargaBeliBaru ?? hargaBeliLama;
 
-  if (
-    params.produk.hargaJual === params.hargaJualBaru &&
-    params.produk.hargaBeli === hargaBeliBaru
-  ) {
+  if (hargaJualLama === params.hargaJualBaru && hargaBeliLama === hargaBeliBaru) {
     return null;
   }
 
@@ -33,9 +35,10 @@ export async function catatRiwayatHarga(
     data: {
       produkId: params.produk.id,
       namaProduk: params.produk.nama,
-      hargaJualLama: params.produk.hargaJual,
+      namaSatuan: params.namaSatuan ?? null,
+      hargaJualLama,
       hargaJualBaru: params.hargaJualBaru,
-      hargaBeliLama: params.produk.hargaBeli,
+      hargaBeliLama,
       hargaBeliBaru,
       userId: params.userId,
     },
@@ -48,9 +51,10 @@ export async function catatRiwayatHarga(
     entitasId: params.produk.id,
     detail: {
       nama: params.produk.nama,
-      hargaJualLama: params.produk.hargaJual,
+      ...(params.namaSatuan ? { satuan: params.namaSatuan } : {}),
+      hargaJualLama,
       hargaJualBaru: params.hargaJualBaru,
-      hargaBeliLama: params.produk.hargaBeli,
+      hargaBeliLama,
       hargaBeliBaru,
     },
   });

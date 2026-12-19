@@ -10,102 +10,7 @@ Dokumentasi susunan folder project **Kasirku** (Vite + React + Tailwind di `fron
 - `node_modules/`, `dist/`, `.git/`, `.env`, `.env.local`, `.neon`, dan `*.tsbuildinfo` tidak ditampilkan karena bersifat generated atau rahasia.
 - File `.env.example` dan `package-lock.json` tetap ditampilkan karena memang bagian dari source project.
 
-## Palet Warna Aplikasi
-@import "tailwindcss";
-
-@custom-variant dark (&:where(.dark, .dark *));
-
-@theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Anonymous Pro", ui-monospace, monospace;
-
-  --animate-fade-up: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-
-  @keyframes fade-up {
-    from {
-      opacity: 0;
-      transform: translateY(10px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-}
-
-/* Token semantik: satu sumber kebenaran untuk warna UI (palet hangam bergaya Claude). */
-@theme inline {
-  --color-app-bg: var(--app-bg);
-  --color-app-sidebar: var(--app-sidebar);
-  --color-app-surface: var(--app-surface);
-  --color-app-elevated: var(--app-elevated);
-  --color-app-border: var(--app-border);
-  --color-app-muted-border: var(--app-muted-border);
-  --color-app-text: var(--app-text);
-  --color-app-muted: var(--app-muted);
-  --color-app-subtle: var(--app-subtle);
-  --color-app-primary: var(--app-primary);
-  --color-app-primary-fg: var(--app-primary-fg);
-  --color-app-accent: var(--app-accent);
-  --color-success: var(--color-success);
-  --color-warning: var(--color-warning);
-  --color-danger: var(--color-danger);
-  --color-info: var(--color-info);
-}
-
-:root {
-  --app-bg: #faf9f5;
-  --app-sidebar: #f5f4ef;
-  --app-surface: #ffffff;
-  --app-elevated: #ffffff;
-  --app-border: #e6e4dd;
-  --app-muted-border: #efede6;
-  --app-text: #141413;
-  --app-muted: #73726c;
-  --app-subtle: #eeece3;
-  --app-primary: #141413;
-  --app-primary-fg: #faf9f5;
-  --app-accent: #d97757;
-
-  --color-primary: #141413;
-  --color-secondary: #73726c;
-  --color-surface: #faf9f5;
-  --color-text: #141413;
-
-  --color-success: #16a34a;
-  --color-warning: #d97706;
-  --color-danger: #dc2626;
-  --color-info: #2563eb;
-}
-
-.dark {
-  --app-bg: #262624;
-  --app-sidebar: #1f1e1d;
-  --app-surface: #30302e;
-  --app-elevated: #363634;
-  --app-border: #3e3d3a;
-  --app-muted-border: #343330;
-  --app-text: #faf9f5;
-  --app-muted: #a8a69f;
-  --app-subtle: #3a3936;
-  --app-primary: #faf9f5;
-  --app-primary-fg: #1f1e1d;
-  --app-accent: #d97757;
-
-  --color-primary: #faf9f5;
-  --color-secondary: #a8a69f;
-  --color-surface: #262624;
-  --color-text: #faf9f5;
-}
-
-body {
-  background-color: var(--app-bg);
-  color: var(--app-text);
-}
-
-.font-mono-label {
-  font-family: var(--font-mono);
-}
+---
 
 ## Struktur Lengkap
 
@@ -117,7 +22,6 @@ body {
 │   │   ├── migrations
 │   │   │   └── 0_init
 │   │   │       └── migration.sql
-│   │   ├── migrations_backup
 │   │   │   ├── 20261207000000_add_google_sub_and_password_reset_tokens
 │   │   │   │   └── migration.sql
 │   │   │   └── 20261207120000_add_qris_static_payments
@@ -168,8 +72,7 @@ body {
 │   │   │   │   ├── piutang.repository.ts
 │   │   │   │   ├── piutang.routes.ts
 │   │   │   │   ├── piutang.schema.ts
-│   │   │   │   ├── piutang.service.ts
-│   │   │   │   └── piutang.test.ts
+│   │   │   │   └── piutang.service.ts
 │   │   │   ├── produk
 │   │   │   │   └── produk.routes.ts
 │   │   │   ├── promo
@@ -239,14 +142,12 @@ body {
 │   │   ├── components
 │   │   │   ├── layout
 │   │   │   │   ├── Header.tsx
-│   │   │   │   ├── Logo.tsx
 │   │   │   │   ├── Sidebar.tsx
 │   │   │   │   ├── navigation
 │   │   │   │   │   ├── BottomNav.tsx
 │   │   │   │   │   └── BottomNavItem.tsx
-│   │   │   │   ├── quickaction
 │   │   │   │   │   └── QuickActionFab.tsx
-│   │   │   │   ├── useSafeBottom.tsx
+│   │   │   │   └── useSafeBottom.tsx
 │   │   │   │   └── useUiScale.tsx
 │   │   │   ├── quick-qris
 │   │   │   │   ├── QuickQRIS.tsx
@@ -260,7 +161,7 @@ body {
 │   │   │   │   ├── DataTableToolbar.tsx
 │   │   │   │   ├── Pagination.tsx
 │   │   │   │   └── Table.tsx
-│   │   │   └── ui
+│   │   │   ├── ui
 │   │   │       ├── Alert.tsx
 │   │   │       ├── AppButtons.tsx
 │   │   │       ├── Avatar.tsx
@@ -335,11 +236,11 @@ body {
 │   │   │   │       ├── RiwayatLoginPage.tsx
 │   │   │   │       └── UbahPasswordPage.tsx
 │   │   │   ├── laporan
-│   │   │   │   └── pages
+│   │   │   │   ├── pages
 │   │   │   │       ├── LaporanKeuanganPage.tsx
 │   │   │   │       ├── LaporanPage.tsx
 │   │   │   │       ├── LaporanPersediaanPage.tsx
-│   │   │   │       └── LaporanPiutangPage.tsx
+│   │   │       └── LaporanPiutangPage.tsx
 │   │   │   ├── menu-lainnya
 │   │   │   │   └── pages
 │   │   │   │       └── MenuLainnyaPage.tsx
@@ -347,11 +248,12 @@ body {
 │   │   │   │   ├── api.ts
 │   │   │   │   ├── components
 │   │   │   │   │   ├── AddPelangganForm.tsx
+│   │   │   │   │   ├── PelangganActions.tsx
 │   │   │   │   │   └── PelangganActions.tsx
 │   │   │   │   ├── index.ts
-│   │   │   │   ├── mock
-│   │   │   │   │   ├── index.ts
-│   │   │   │   │   └── pelanggan.mock.ts
+│   │   │   │   │   ├── mock
+│   │   │   │   │   ├── index.tar.gz
+│   │   │   │   │   └── pelanggan.mock.tar.gz
 │   │   │   │   ├── pages
 │   │   │   │   │   ├── PelangganForm.tsx
 │   │   │   │   │   └── PelangganPage.tsx
@@ -374,94 +276,97 @@ body {
 │   │   │   │   ├── api.ts
 │   │   │   │   ├── components
 │   │   │   │   │   ├── AddKasbonForm.tsx
-│   │   │   │   │   ├── BonPanel.tsx
-│   │   │   │   │   ├── PayItemModal.tsx
-│   │   │   │   │   ├── PiutangHeaderMenu.tsx
-│   │   │   │   │   ├── PiutangRowMenu.tsx
-│   │   │   │   │   └── PiutangSummary.tsx
-│   │   │   │   ├── hooks
-│   │   │   │   │   ├── useBonList.ts
-│   │   │   │   │   ├── usePageScrollLockOnMobile.ts
-│   │   │   │   │   ├── usePayKasbon.ts
-│   │   │   │   │   └── usePiutang.ts
-│   │   │   │   ├── pages
-│   │   │   │   │   ├── PiutangDetailPage.tsx
-│   │   │   │   │   └── PiutangPage.tsx
-│   │   │   │   ├── schemas.ts
-│   │   │   │   └── types.ts
-│   │   │   ├── preferensi
-│   │   │   │   └── pages
-│   │   │   │       └── PreferensiSistemPage.tsx
-│   │   │   ├── produk
-│   │   │   │   └── pages
-│   │   │   │       └── ProdukPage.tsx
-│   │   │   ├── profil
-│   │   │   │   └── pages
-│   │   │   │       └── ProfilSayaPage.tsx
-│   │   │   ├── promo
-│   │   │   │   └── pages
-│   │   │   │       └── PromoPage.tsx
-│   │   │   ├── qris
-│   │   │   │   ├── api.ts
-│   │   │   │   ├── index.ts
-│   │   │   │   ├── pages
-│   │   │   │   │   ├── QrisPage.tsx
-│   │   │   │   │   └── VerifikasiPembayaranPage.tsx
-│   │   │   │   └── types.ts
-│   │   │   ├── satuan
-│   │   │   │   └── pages
-│   │   │   │       └── SatuanKonversiPage.tsx
-│   │   │   ├── stok
-│   │   │   │   └── pages
-│   │   │   │       ├── StokOpnamePage.tsx
-│   │   │   │       └── StokPage.tsx
-│   │   │   ├── supplier
-│   │   │   │   └── pages
-│   │   │   │       └── SupplierPage.tsx
-│   │   │   ├── toko
-│   │   │   │   └── pages
-│   │   │   │       └── ProfilTokoPage.tsx
-│   │   │   └── transaksi
-│   │   │       └── pages
-│   │   │           ├── PosPage.tsx
-│   │   │           ├── RiwayatPage.tsx
-│   │   │           └── TutupKasirPage.tsx
-│   │   ├── hooks
-│   │   │   ├── useApi.ts
-│   │   │   ├── useEscapeKey.ts
-│   │   │   ├── useTheme.ts
-│   │   │   └── useToast.ts
-│   │   ├── lib
-│   │   │   ├── api-client.ts
-│   │   │   ├── cn.ts
-│   │   │   ├── format.ts
-│   │   │   ├── permissions.ts
-│   │   │   ├── qris.ts
-│   │   │   ├── realtime.ts
-│   │   │   └── sound.ts
-│   │   ├── offline
-│   │   │   ├── db.ts
-│   │   │   ├── queue.ts
-│   │   │   ├── sync.ts
-│   │   │   └── useOnlineStatus.ts
-│   │   ├── stores
-│   │   │   ├── auth.store.ts
-│   │   │   ├── cart.store.ts
-│   │   │   └── sound.store.ts
-│   │   ├── styles
-│   │   │   └── index.css
-│   │   ├── types
-│   │   │   └── index.ts
-│   │   ├── main.tsx
-│   │   └── vite-env.d.ts
+│ │   │   │   │   ├── BonPanel.tsx
+│ │   │   │   │   ├── PayItemModal.tsx
+│ │   │   │   │   ├── PiutangHeaderMenu.tsx
+│ │   │   │   │   ├── PiutangRowMenu.tsx
+│ │   │   │   │   └── PiutangSummary.tsx
+│ │   │   │   │   ├── hooks
+│ │   │   │   │   ├── useBonList.ts
+│ │   │   │   │   ├── usePageScrollLockOnMobile.ts
+│ │   │   │   │   ├── usePayKasbon.ts
+│ │   │   │   │   └── usePiutang.ts
+│ │   │   │   │   └── usePiutang.ts
+│ │   │   │   ├── pages
+│ │   │   │   │   ├── PiutangDetailPage.tsx
+│ │   │   │   │   └── PiutangPage.tsx
+│ │   │   │   ├── schemas.ts
+│ │   │   │   └── types.ts
+│ │   │   ├── preferensi
+│ │   │   │   └── pages
+│ │   │   │       └── PreferensiSistemPage.tsx
+│ │   │   ├── produk
+│ │   │   │   └── pages
+│ │   │   │       └── ProdukPage.tsx
+│ │   │   │   └── pages
+│ │   │   │       └── ProdukPage.tsx
+│ │   │   ├── profil
+│ │   │   │   └── pages
+│ │   │   │       └── ProfilSayaPage.tsx
+│ │   │   ├── promo
+│ │   │   │   └── pages
+│ │   │   │       └── PromoPage.tsx
+│ │   │   ├── qris
+│ │   │   │   ├── api.ts
+│ │   │   │   ├── index.tar.gz
+│ │   │   │   ├── pages
+│ │   │   │   │   ├── QrisPage.tsx
+│ │   │   │   │   └── VerifikasiPembayaranPage.tsx
+│ │   │   │   └── types.tar.gz
+│ │   │   │   └── types.tar.gz
+│ │   │   ├── satuan
+│ │   │   │   └── pages
+│ │   │   │       └── SatuanKonversiPage.tsx
+│ │   │   ├── stok
+│ │   │   │   ├── pages
+│ │   │   │       ├── StokOpnamePage.tsx
+│ │   │   │       └── StokPage.tsx
+│ │   │   ├── supplier
+│ │   │   │   └── pages
+│ │   │   │       └── SupplierPage.tsx
+│ │   │   ├── toko
+│ │   │   │   └── pages
+│ │   │   │       └── ProfilTokoPage.tsx
+│ │   │   └── transaksi
+│ │   │       ├── pages
+│ │   │       │   ├── PosPage.tsx
+│ │   │       │   ├── RiwayatPage.tsx
+│ │   │       │   └── TutupKasirPage.tsx
+│ │   │   ├── hooks
+│ │   │   │   ├── useApi.ts
+│ │   │   │   ├── useEscapeKey.ts
+│ │   │   │   ├── useTheme.ts
+│ │   │   │   └── useToast.ts
+│ │   │   ├── lib
+│ │   │   │   ├── api-client.ts
+│ │   │   │   ├── cn.ts
+│ │   │   │   ├── format.ts
+│ │   │   │   ├── permissions.ts
+│ │   │   │   ├── qris.ts
+│ │   │   │   ├── realtime.ts
+│ │   │   │   └── sound.ts
+│ │   │   ├── offline
+│ │   │   │   ├── db.ts
+│ │   │   │   ├── queue.ts
+│ │   │   │   ├── sync.ts
+│ │   │   │   └── useOnlineStatus.ts
+│ │   │   ├── stores
+│ │   │   │   ├── auth.store.ts
+│ │   │   │   ├── cart.store.ts
+│ │   │   │   └── sound.store.ts
+│ │   │   └── styles
+│ │   │       └── index.css
+│ │   │   ├── types
+│ │   │   │   └── index.tar.gz
+│ │   │   └── main.tsx
+│ │   │   └── vite-env.d.tar.gz
 │   ├── .env.example
 │   ├── index.html
 │   ├── package-lock.json
 │   ├── package.json
 │   ├── postcss.config.js
 │   ├── tailwind.config.ts
-│   ├── tsconfig.json
-│   └── vite.config.ts
+│   └── tsconfig.json
 ├── .env.example
 ├── .gitignore
 ├── implementation-report.md
@@ -533,3 +438,7 @@ Total: **116 folder, 259 file** (tanpa `node_modules`, `dist`, `.git`, dan file 
 - `backend/shared/` tidak boleh mengimpor `backend/modules/`. Akses lintas modul antar backend dilakukan melalui `service`.
 - File `.env`, `.env.local`, `.neon`, `node_modules/`, `dist/`, `.git/`, dan `*.tsbuildinfo` sengaja tidak dimasukkan ke dokumentasi ini karena generated/rahasia.
 - `.env.example` dan `package-lock.json` tetap dicantumkan karena ikut di-commit ke repository.
+
+---
+
+**Akar Folder**: `/Users/shidqiemuttaqien/Documents/Kasirku-v1`

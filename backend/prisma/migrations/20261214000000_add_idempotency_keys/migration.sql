@@ -15,8 +15,8 @@ CREATE INDEX IF NOT EXISTS idx_idempotency_keys_user_id ON idempotency_keys(user
 -- Add occurred_at and client_id columns to transaksi table
 -- These columns are added for offline-first sync support
 -- Note: client_id is the client device identifier, not the Prisma User relation
-ALTER TABLE transaksi ADD COLUMN IF NOT EXISTS occurred_at TIMESTAMPTZ;
-ALTER TABLE transaksi ADD COLUMN IF NOT EXISTS client_id TEXT;
+ALTER TABLE "Transaksi" ADD COLUMN IF NOT EXISTS occurred_at TIMESTAMPTZ;
+ALTER TABLE "Transaksi" ADD COLUMN IF NOT EXISTS client_id TEXT;
 
 -- Backfill existing records: set occurred_at to created_at where occurred_at is null
-UPDATE transaksi SET occurred_at = created_at WHERE occurred_at IS NULL;
+UPDATE "Transaksi" SET occurred_at = "createdAt" WHERE occurred_at IS NULL;

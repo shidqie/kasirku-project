@@ -2,7 +2,8 @@ import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { authenticate } from "../../middleware/authenticate.js";
 import { prisma } from "../../shared/db.js";
-import { ForbiddenError } from "../../shared/errors.js";
+import { requirePermissions } from "../../middleware/authorize.js";
+import { PERMISSIONS } from "../../shared/permissions.js";
 import {
   uploadObject,
   validateImageUpload,
@@ -28,22 +29,15 @@ const uploadQrisImageSchema = z.object({
   base64: z.string().min(1),
 });
 
-function assertCanManageSettings(role: string) {
-  if (role !== "OWNER" && role !== "ADMIN") {
-    throw new ForbiddenError("Hanya Owner atau Admin yang dapat mengubah pengaturan pembayaran.");
-  }
-}
-
 export async function pengaturanRoutes(app: FastifyInstance) {
   app.addHook("preHandler", authenticate);
 
-  app.get("/pembayaran", async (_request, reply) => {
+  app.get("/pembayaran", { preHandler: [requirePermissions(PERMISSIONS.pengaturanRead)] }, async (_request, reply) => {
     const data = await formatPembayaranConfig();
     return reply.send({ ok: true, data });
   });
 
-  app.put("/pembayaran", async (request, reply) => {
-    assertCanManageSettings(request.user.role);
+  app.put("/pembayaran", { preHandler: [requirePermissions(PERMISSIONS.pengaturanUpdate)] }, async (request, reply) => {
     const body = updatePembayaranSchema.parse(request.body);
 
     await getOrCreatePengaturanToko();
@@ -66,8 +60,7 @@ export async function pengaturanRoutes(app: FastifyInstance) {
     return reply.send({ ok: true, data });
   });
 
-  app.post("/pembayaran/qris-image", async (request, reply) => {
-    assertCanManageSettings(request.user.role);
+  app.post("/pembayaran/qris-image", { preHandler: [requirePermissions(PERMISSIONS.pengaturanUpdate)] }, async (request, reply) => {
     const body = uploadQrisImageSchema.parse(request.body);
     const { buffer, ext, mime } = validateImageUpload(
       body.filename,

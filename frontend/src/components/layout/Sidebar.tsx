@@ -1,15 +1,23 @@
-import { useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { LogOut } from "lucide-react";
+import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 // DIUBAH: pakai container yang mengambil config QRIS
 import { QuickQRISContainer } from "@/components/quick-qris/QuickQRISContainer";
 import { useToast } from "@/hooks/useToast";
 import { transaksiApi } from "@/features/transaksi/api";
 import { uploadQuickQrisProof } from "@/features/qris/upload-proof";
 import { Logo } from "@/components/layout/Logo";
-import { Avatar, Badge, DisabledMenuItem, IconButton, NavIcon } from "@/components/ui";
+import {
+  Avatar,
+  Badge,
+  DisabledMenuItem,
+  IconButton,
+  NavIcon,
+} from "@/components/ui";
 import { useAuthStore } from "@/stores/auth.store";
-import { canAccessMenuItem, MENU_GROUPS } from "@/app/menu.config";
+import { useSidebarStore } from "@/components/layout/Sidebar.store";
+import { getVisibleMenuGroups } from "@/app/menu.config";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { usePendingVerifikasiCount } from "@/features/verifikasi";
 
 const ROLE_LABEL = {
@@ -18,23 +26,59 @@ const ROLE_LABEL = {
   KASIR: "Kasir",
 } as const;
 
-const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center gap-3 rounded-lg px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-app-primary ${
-    isActive
-      ? "bg-app-subtle font-medium text-app-text"
-      : "text-app-text/80 hover:bg-app-subtle hover:text-app-text"
-  }`;
+const navLinkClass =
+  (collapsed: boolean) =>
+  ({ isActive }: { isActive: boolean }) =>
+    `relative flex items-center rounded-lg text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-app-primary ${
+      collapsed ? "mx-auto h-10 w-10 justify-center" : "gap-3 px-3 py-2"
+    } ${
+      isActive
+        ? "bg-app-subtle font-medium text-app-text"
+        : "text-app-text/80 hover:bg-app-subtle hover:text-app-text"
+    }`;
+
+/** Abaikan shortcut saat pengguna sedang mengetik di input/editor. */
+function isTypingTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+  );
+}
 
 export function Sidebar() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+  const collapsed = useSidebarStore((s) => s.collapsed);
+  const toggleSidebar = useSidebarStore((s) => s.toggle);
   const [quickQrisOpen, setQuickQrisOpen] = useState(false);
   const navigate = useNavigate();
   const toast = useToast();
-  const pendingVerifikasi = usePendingVerifikasiCount(user?.role === "ADMIN");
+  const pendingVerifikasi = usePendingVerifikasiCount(
+    hasPermission(user, PERMISSIONS.penggunaRead)
+  );
+  const visibleGroups = getVisibleMenuGroups(user);
 
   const nama = user?.nama ?? "Pengguna";
   const peran = user ? ROLE_LABEL[user.role] : "";
+
+  // Shortcut: Ctrl/Cmd + B untuk tutup/buka sidebar
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "b" &&
+        !isTypingTarget(e.target)
+      ) {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggleSidebar]);
 
   const handleQuickQrisClick = (e: MouseEvent) => {
     e.preventDefault();
@@ -43,59 +87,150 @@ export function Sidebar() {
 
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-app-border bg-app-sidebar lg:flex">
-        {/* Merek */}
-        <div className="flex h-14 shrink-0 items-center gap-2.5 px-4">
-          <Logo className="h-7 w-7" />
-          <p className="text-base font-semibold tracking-tight text-app-text">
-            Kasirku
-          </p>
+      <aside
+        data-collapsed={collapsed}
+        className={`fixed inset-y-0 left-0 z-30 hidden flex-col overflow-hidden border-r border-app-border bg-app-sidebar transition-[width] duration-200 ease-out lg:flex ${
+          collapsed ? "w-14" : "w-64"
+        }`}
+      >
+        {/* Merek + tombol tutup/buka */}
+        <div
+          className={`flex h-14 shrink-0 items-center ${
+            collapsed ? "justify-center" : "justify-between pl-4 pr-2"
+          }`}
+        >
+          {collapsed ? (
+            // Rail: logo berubah jadi ikon "buka sidebar" saat di-hover (seperti Claude)
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="Buka sidebar"
+              aria-expanded={false}
+              title="Buka sidebar (Ctrl/⌘ + B)"
+              className="group flex h-10 w-10 items-center justify-center rounded-lg outline-none transition-colors hover:bg-app-subtle focus-visible:ring-2 focus-visible:ring-app-primary"
+            >
+              <Logo className="h-7 w-7 group-hover:hidden group-focus-visible:hidden" />
+              <PanelLeftOpen
+                className="hidden h-[18px] w-[18px] text-app-muted group-hover:block group-focus-visible:block"
+                strokeWidth={1.75}
+              />
+            </button>
+          ) : (
+            <>
+              <Link
+                to="/"
+                className="flex min-w-0 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-app-primary"
+              >
+                <Logo className="h-7 w-7 shrink-0" />
+                <p className="truncate text-base font-semibold tracking-tight text-app-text">
+                  Kasirku
+                </p>
+              </Link>
+              <IconButton
+                label="Tutup sidebar"
+                onClick={toggleSidebar}
+                variant="ghost"
+                className="text-app-muted"
+                icon={
+                  <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.75} />
+                }
+              />
+            </>
+          )}
         </div>
 
         {/* Navigasi */}
         <nav
           aria-label="Menu utama"
-          className="flex-1 overflow-y-auto px-2 pb-4 pt-1 [scrollbar-width:thin]"
+          className="flex-1 overflow-y-auto overflow-x-hidden px-2 pb-4 pt-1 [scrollbar-width:thin]"
         >
-          <div className="space-y-5">
-            {MENU_GROUPS.map((group) => {
-              const items = group.items.filter(
-                (item) =>
-                  !item.hiddenInMenu &&
-                  item.id !== "profil" &&
-                  canAccessMenuItem(item, user)
-              );
+          <div className={collapsed ? "space-y-3" : "space-y-5"}>
+            {visibleGroups.map((group, index) => {
+              const items = group.items.filter((item) => item.id !== "profil");
               if (items.length === 0) return null;
 
               return (
                 <section key={group.title}>
-                  <h2 className="mb-1 px-3 text-xs text-app-muted">
-                    {group.title}
-                  </h2>
+                  {collapsed ? (
+                    // Rail: judul grup diganti garis pemisah tipis
+                    index > 0 && (
+                      <div
+                        aria-hidden
+                        className="mx-auto mb-3 h-px w-6 bg-app-border"
+                      />
+                    )
+                  ) : (
+                    <h2 className="mb-1 px-3 text-xs text-app-muted">
+                      {group.title}
+                    </h2>
+                  )}
                   <ul className="space-y-0.5">
                     {items.map((item) => {
+                      // Menu dalam pengembangan: tampil, tetapi tidak bisa diklik
+                      if (item.disabled) {
+                        const icon = (
+                          <NavIcon
+                            name={item.icon}
+                            className="h-[18px] w-[18px] shrink-0 text-app-muted"
+                          />
+                        );
+                        return (
+                          <li key={item.id}>
+                            {collapsed ? (
+                              <div
+                                aria-disabled="true"
+                                aria-label={`${item.label} (segera hadir)`}
+                                title={`${item.label} · Segera Hadir`}
+                                className="mx-auto flex h-10 w-10 cursor-not-allowed select-none items-center justify-center rounded-lg opacity-50"
+                              >
+                                {icon}
+                              </div>
+                            ) : (
+                              <DisabledMenuItem
+                                icon={icon}
+                                label={item.label}
+                                className="py-2"
+                              />
+                            )}
+                          </li>
+                        );
+                      }
+
                       const isQuickQris = item.id === "qris";
+                      const showBadge =
+                        item.id === "verifikasi-registrasi" &&
+                        pendingVerifikasi > 0;
                       return (
                         <li key={item.id}>
                           <NavLink
                             to={isQuickQris ? "/qris" : item.path}
                             onClick={isQuickQris ? handleQuickQrisClick : undefined}
                             end={item.path === "/"}
-                            className={navLinkClass}
+                            className={navLinkClass(collapsed)}
+                            // Tooltip + label aksesibel saat hanya ikon yang tampil
+                            title={collapsed ? item.label : undefined}
+                            aria-label={collapsed ? item.label : undefined}
                           >
                             <NavIcon
                               name={item.icon}
                               className="h-[18px] w-[18px] shrink-0 text-app-muted"
                             />
-                            <span className="min-w-0 flex-1 truncate">
-                              {item.label}
-                            </span>
-                            {item.id === "verifikasi-registrasi" &&
-                              pendingVerifikasi > 0 && (
+                            {!collapsed && (
+                              <span className="min-w-0 flex-1 truncate">
+                                {item.label}
+                              </span>
+                            )}
+                            {showBadge &&
+                              (collapsed ? (
+                                <span
+                                  aria-label={`${pendingVerifikasi} menunggu`}
+                                  className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-danger"
+                                />
+                              ) : (
                                 <Badge tone="danger">
                                   {pendingVerifikasi > 9 ? "9+" : pendingVerifikasi}
                                 </Badge>
-                              )}
+                              ))}
                           </NavLink>
                         </li>
                       );
@@ -109,20 +244,36 @@ export function Sidebar() {
 
         {/* Profil pengguna */}
         <div className="shrink-0 border-t border-app-border p-2">
-          <div className="flex items-center gap-1">
+          <div
+            className={`flex items-center gap-1 ${
+              collapsed ? "flex-col" : ""
+            }`}
+          >
             <Link
               to="/profil"
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 outline-none transition-colors hover:bg-app-subtle focus-visible:ring-2 focus-visible:ring-app-primary"
+              title={collapsed ? `${nama} · ${peran}` : undefined}
+              aria-label={collapsed ? `Profil ${nama}` : undefined}
+              className={`flex items-center rounded-lg outline-none transition-colors hover:bg-app-subtle focus-visible:ring-2 focus-visible:ring-app-primary ${
+                collapsed
+                  ? "h-10 w-10 justify-center"
+                  : "min-w-0 flex-1 gap-3 px-2 py-2"
+              }`}
             >
-              <Avatar name={nama} size="sm" className="h-8 w-8 bg-app-text text-app-bg" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-app-text">
-                  {nama}
+              <Avatar
+                name={nama}
+                size="sm"
+                className="h-8 w-8 shrink-0 bg-app-text text-app-bg"
+              />
+              {!collapsed && (
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-app-text">
+                    {nama}
+                  </span>
+                  <span className="block truncate text-xs text-app-muted">
+                    {peran}
+                  </span>
                 </span>
-                <span className="block truncate text-xs text-app-muted">
-                  {peran}
-                </span>
-              </span>
+              )}
             </Link>
             <IconButton
               label="Keluar"

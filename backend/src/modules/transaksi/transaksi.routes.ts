@@ -196,6 +196,9 @@ export async function transaksiRoutes(app: FastifyInstance) {
         : undefined;
 
     const result = await prisma.$transaction(async (tx) => {
+      const kodeBonKasbon = body.metodeBayar === "KASBON"
+        ? await generateKodeBon(tx)
+        : undefined;
       const produkIds = Array.from(new Set(body.items.map((i) => i.produkId)));
       const produkList = produkIds.length
         ? await tx.produk.findMany({
@@ -332,7 +335,7 @@ export async function transaksiRoutes(app: FastifyInstance) {
         }
         const sisaAktif = pelanggan.piutang.reduce((acc, p) => acc + p.sisa, 0);
         validatePiutangLimit(sisaAktif, total, pelanggan.limitPiutang);
-        const kodeBon = await generateKodeBon();
+        const kodeBon = kodeBonKasbon!;
         await tx.piutang.create({
           data: {
             kodeBon,

@@ -7,6 +7,8 @@ import { randomUUID } from "node:crypto";
 import { catatAudit } from "../../shared/audit.js";
 import { catatKas } from "../../shared/kas.js";
 import { nomorHarian } from "../../shared/urutan.js";
+import type { Tx } from "../../shared/tx.js";
+import { kodeTanggal } from "../../shared/tanggal.js";
 import {
   getPresignedObjectUrl,
   isObjectStorageConfigured,
@@ -130,38 +132,26 @@ export async function getPiutangDetail(pelangganId: string) {
   };
 }
 
-export async function generateKodeBon(): Promise<string> {
-  const now = new Date();
-  const yy = now.getFullYear() % 100; // e.g. 2026 -> 26
-  const mm = String(now.getMonth() + 1).padStart(2, "0"); // 1-12
-  const dd = String(now.getDate()).padStart(2, "0"); // 1-31
+export async function generateKodeBon(tx: Tx): Promise<string> {
+  const prefix = `BON-${kodeTanggal().slice(2)}-`;
 
-  const datePrefix = `${yy}${mm}${dd}`; // e.g. "261211"
+  // Semua pembuat bon memakai kunci harian yang sama dalam transaksi.
+  await tx.$queryRaw`
+    SELECT pg_advisory_xact_lock(hashtext(${prefix}))::text AS locked
+  `;
 
-  // Cari bon terbaru untuk tanggal ini
-  const bonTerbaru = await prisma.piutang.findFirst({
-    where: {
-      kodeBon: {
-        startsWith: `BON-${datePrefix}`,
-      },
-    },
-    orderBy: { createdAt: "desc" },
+  const daftar = await tx.piutang.findMany({
+    where: { kodeBon: { startsWith: prefix } },
+    select: { kodeBon: true },
   });
 
-  let nomorUrut = 1;
-  if (bonTerbaru) {
-    // Ekstrak nomor urut dari kodeBon terbaru (format BON-YYMMDD-NNNN)
-    const kodeBonLama = bonTerbaru.kodeBon;
-    const urutLama = parseInt(kodeBonLama.split("-")[2], 10);
-    if (!isNaN(urutLama)) {
-      nomorUrut = urutLama + 1;
-    }
-  }
+  const terakhir = daftar.reduce((max, bon) => {
+    const suffix = bon.kodeBon.slice(prefix.length);
+    if (!/^\d+$/.test(suffix)) return max;
+    return Math.max(max, Number(suffix));
+  }, 0);
 
-  // Pastikan 4 digit dengan padding
-  const urutString = String(nomorUrut).padStart(4, "0");
-
-  return `BON-${datePrefix}-${urutString}`;
+  return `${prefix}${String(terakhir + 1).padStart(4, "0")}`;
 }
 
 export async function createKasbon(input: CreateKasbonInput, userId?: string) {
@@ -177,9 +167,8 @@ export async function createKasbon(input: CreateKasbonInput, userId?: string) {
     new Set(input.items.map((i) => i.produkId).filter((id): id is string => Boolean(id)))
   );
 
-  const kodeBon = await generateKodeBon();
-
   return prisma.$transaction(async (tx) => {
+    const kodeBon = await generateKodeBon(tx);
     const produkList = produkIds.length
       ? await tx.produk.findMany({
           where: { id: { in: produkIds }, aktif: true },

@@ -1,3 +1,4 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import cors from "@fastify/cors";
 import jwt from "@fastify/jwt";
 import Fastify from "fastify";
@@ -88,4 +89,20 @@ export async function buildApp() {
   await app.register(realtimeStreamRoutes, { prefix: "/api/realtime" });
 
   return app;
+}
+
+// Handler Vercel
+let appPromise: ReturnType<typeof buildApp> | undefined;
+
+export default async function handler(
+  request: IncomingMessage,
+  response: ServerResponse
+) {
+  appPromise ??= buildApp().then(async (app) => {
+    await app.ready();
+    return app;
+  });
+
+  const app = await appPromise;
+  app.server.emit("request", request, response);
 }

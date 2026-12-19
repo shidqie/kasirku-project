@@ -9,7 +9,7 @@ const syncQueueSchema = z.object({
     z.object({
       clientRef: z.string().min(1),
       type: z.enum(["TRANSAKSI", "BAYAR_PIUTANG"]),
-      payload: z.record(z.unknown()),
+      payload: z.record(z.string(), z.unknown()),
     })
   ),
 });

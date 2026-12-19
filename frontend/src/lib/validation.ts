@@ -37,7 +37,7 @@ export function parseRupiah(value: string): number {
 
 /** Skema nominal rupiah non-negatif (boleh 0). */
 export const rupiahSchema = z
-  .number({ invalid_type_error: "Nominal harus berupa angka" })
+  .number({ error: "Nominal harus berupa angka" })
   .int("Nominal harus bilangan bulat")
   .nonnegative("Nominal tidak boleh negatif")
   .max(RUPIAH_MAX, `Nominal maksimal ${RUPIAH_MAX}`);
@@ -55,7 +55,7 @@ export const rupiahWajibSchema = rupiahSchema.positive("Nominal harus lebih dari
  */
 export function qtySchema(desimal = false) {
   return z
-    .number({ invalid_type_error: "Qty harus berupa angka" })
+    .number({ error: "Qty harus berupa angka" })
     .positive("Qty harus lebih dari 0")
     .max(QTY_MAX, `Qty maksimal ${QTY_MAX}`)
     .refine(
@@ -133,5 +133,5 @@ export const catatanSchema = z
 
 /** Tanggal tidak boleh melewati waktu sekarang. */
 export const tanggalTidakMasaDepanSchema = z.coerce
-  .date({ invalid_type_error: "Tanggal tidak valid" })
+  .date({ error: "Tanggal tidak valid" })
   .refine((value) => value.getTime() <= Date.now(), "Tanggal tidak boleh di masa depan");

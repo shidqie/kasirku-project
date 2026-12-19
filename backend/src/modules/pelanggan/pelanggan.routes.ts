@@ -32,7 +32,7 @@ const cekTelepon = (v: string, ctx: z.RefinementCtx) => {
 
 // Nomor HP wajib diisi saat membuat pelanggan baru.
 const teleponSchema = z
-  .string({ required_error: "Nomor HP wajib diisi.", invalid_type_error: "Nomor HP wajib diisi." })
+ .string({ error: "Nomor HP wajib diisi." })
   .trim()
   .transform(normalizeTelepon)
   .superRefine((v, ctx) => {

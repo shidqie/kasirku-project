@@ -7,7 +7,7 @@ import {
   type MouseEvent,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import { FileDown, ReceiptText, ShieldAlert, UserPlus, Wallet } from "lucide-react";
+import { FileDown, ReceiptText, ShieldAlert, Wallet } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
@@ -27,6 +27,7 @@ import { encodeImageFromUrl } from "@/lib/image-upload";
 import { useAuthStore } from "@/stores/auth.store";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { buatPdfDaftarPiutang } from "../utils/buatPdfDaftarPiutang";
+import { muatBonPelanggan } from "../utils/muatBonPelanggan";
 
 /* ---------------------------------------------------------------------------
  * Definisi filter
@@ -207,6 +208,7 @@ export function PiutangPage() {
     try {
       await buatPdfDaftarPiutang({
         items: filtered,
+        muatBon: muatBonPelanggan,
         totalSisa: data?.ringkasan.totalSisa ?? 0,
         keterangan,
       });
@@ -220,11 +222,6 @@ export function PiutangPage() {
   };
 
   const headerMenuItems = [
-    {
-      label: "Tambah Pelanggan",
-      icon: <UserPlus className="h-4 w-4" />,
-      onClick: () => toast.info("Form tambah pelanggan segera hadir."),
-    },
     {
       label: pdfLoading ? "Menyiapkan PDF..." : "Unduh PDF",
       icon: <FileDown className="h-4 w-4" />,

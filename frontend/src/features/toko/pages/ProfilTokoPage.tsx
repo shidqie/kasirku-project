@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ImagePlus, Upload } from "lucide-react";
 import {
   Button,
@@ -9,6 +9,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { useToast } from "@/hooks/useToast";
+import { getProfilToko, simpanProfilToko } from "@/lib/profileToko";
 
 const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
 
@@ -24,6 +25,14 @@ const JENIS_USAHA = [
 
 /* Gaya input sama dengan halaman login / ubah password */
 const inputCls = "h-11 text-base md:h-10 md:text-sm";
+
+const bacaSebagaiDataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
 
 function Section({
   title,
@@ -49,42 +58,16 @@ export function ProfilTokoPage() {
   const toast = useToast();
   const uid = useId();
 
-  const [form, setForm] = useState({
-    namaToko: "Kasirku",
-    pemilik: "",
-    jenisUsaha: "Toko Kelontong",
-    deskripsi: "",
-    telepon: "",
-    email: "",
-    alamat: "",
-    kelurahan: "",
-    kecamatan: "",
-    kota: "",
-    provinsi: "",
-    kodePos: "",
-    jamBuka: "08:00",
-    jamTutup: "21:00",
-    hariLibur: "",
-  });
+  // Nilai awal diambil dari data tersimpan.
+  const [awal] = useState(getProfilToko);
+  const { hariOperasional: hariAwal, logo: logoAwal, ...formAwal } = awal;
+
+  const [form, setForm] = useState(formAwal);
   type FormKey = keyof typeof form;
 
-  const [hariOperasional, setHariOperasional] = useState<string[]>([
-    "Senin",
-    "Selasa",
-    "Rabu",
-    "Kamis",
-    "Jumat",
-    "Sabtu",
-  ]);
-
-  const [logo, setLogo] = useState<string | null>(null);
+  const [hariOperasional, setHariOperasional] = useState<string[]>(hariAwal);
+  const [logo, setLogo] = useState<string | null>(logoAwal);
   const [logoError, setLogoError] = useState("");
-
-  useEffect(() => {
-    return () => {
-      if (logo) URL.revokeObjectURL(logo);
-    };
-  }, [logo]);
 
   const update = (key: FormKey, value: string) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -94,19 +77,34 @@ export function ProfilTokoPage() {
       prev.includes(hari) ? prev.filter((h) => h !== hari) : [...prev, hari],
     );
 
-  const onPickLogo = (file?: File) => {
+  const onPickLogo = async (file?: File) => {
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
       setLogoError("Ukuran logo maksimal 2 MB.");
       return;
     }
-    setLogoError("");
-    setLogo(URL.createObjectURL(file));
+    try {
+      setLogo(await bacaSebagaiDataUrl(file));
+      setLogoError("");
+    } catch {
+      setLogoError("Logo tidak bisa dibaca.");
+    }
   };
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    toast.success("Profil toko berhasil disimpan");
+    if (!form.namaToko.trim()) {
+      toast.error("Nama toko wajib diisi");
+      return;
+    }
+    const ok = simpanProfilToko({
+      ...form,
+      namaToko: form.namaToko.trim(),
+      hariOperasional,
+      logo,
+    });
+    if (ok) toast.success("Profil toko berhasil disimpan");
+    else toast.error("Gagal menyimpan. Coba perkecil ukuran logo.");
   };
 
   /* Field teks sederhana: label + input underline */

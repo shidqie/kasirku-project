@@ -1,5 +1,6 @@
 import { formatAngka, formatRupiah } from "@/lib/format";
-import { hari, jam, tgl } from "../components/KasbonDetailDrawer";
+import { alamatToko, getProfilToko } from "@/lib/profileToko";
+import { hari, jam, tgl, type BonView } from "../components/KasbonDetailDrawer";
 import type { PiutangSummaryItem } from "../types";
 import {
   DANGER,
@@ -15,69 +16,34 @@ import {
   txt,
   type Rgb,
 } from "./pdfShared";
+import { buatHeaderFooter, muatLogo } from "./buatPdfHeader";
 
 /* ------------------------------ Konfigurasi ------------------------------ */
 
-/** Nama aplikasi yang tampil di header & footer. Sesuaikan. */
-const APP_NAME = "Nama Aplikasi";
-/** Letakkan file logo (PNG/JPG) di folder /public agar bisa diambil di sini. */
+/** Dipakai hanya bila nama toko di Profil Toko masih kosong. */
+const NAMA_TOKO_FALLBACK = "Toko";
+/** Dipakai bila belum ada logo yang diunggah di Profil Toko. */
 const LOGO_URL = "/logo.png";
 
-const BRAND: Rgb = [30, 64, 175];
-const WHITE: Rgb = [255, 255, 255];
-const SUCCESS: Rgb = [21, 128, 61];
-const WARNING: Rgb = [180, 83, 9];
+export interface TokoInfo {
+  nama: string;
+  alamat?: string;
+  telepon?: string;
+}
 
 export interface BuatPdfDaftarPiutangInput {
   items: PiutangSummaryItem[];
+  /** Ambil transaksi pelanggan dari sumber yang sama dengan drawer detail kasbon. */
+  muatBon: (pelanggan: PiutangSummaryItem) => Promise<BonView[]>;
   /** Total sisa seluruh piutang (mengikuti data, bukan hasil filter). */
   totalSisa: number;
   /** Keterangan filter/pencarian yang sedang aktif, dicetak di bawah header. */
   keterangan?: string;
+  /** Opsional. Default: diambil otomatis dari halaman Profil Toko. */
+  toko?: TokoInfo;
 }
 
 /* -------------------------------- Helper -------------------------------- */
-
-interface LogoData {
-  data: string;
-  format: "PNG" | "JPEG" | "WEBP";
-  w: number;
-  h: number;
-}
-
-/** Ambil logo sebagai data URL. Mengembalikan null bila gagal (ada fallback). */
-async function muatLogo(url: string): Promise<LogoData | null> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    const data = await new Promise<string>((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(String(r.result));
-      r.onerror = () => reject(r.error);
-      r.readAsDataURL(blob);
-    });
-    const dim = await new Promise<{ w: number; h: number }>((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
-      img.onerror = () => reject(new Error("Logo tidak bisa dibaca"));
-      img.src = data;
-    });
-    const mime = blob.type.toLowerCase();
-    // jsPDF tidak mendukung SVG; pakai PNG/JPG/WEBP.
-    const format = mime.includes("jpeg") || mime.includes("jpg")
-      ? "JPEG"
-      : mime.includes("webp")
-        ? "WEBP"
-        : mime.includes("png")
-          ? "PNG"
-          : null;
-    if (!format) return null;
-    return { data, format, ...dim };
-  } catch {
-    return null;
-  }
-}
 
 /** Status ringkas per pelanggan, sama istilahnya dengan detail kasbon. */
 function statusPelanggan(p: PiutangSummaryItem): string {
@@ -85,12 +51,16 @@ function statusPelanggan(p: PiutangSummaryItem): string {
   return p.totalPiutang - p.totalSisa > 0 ? "Cicilan" : "Belum Lunas";
 }
 
+// Warna garis sengaja dibuat lebih lembut agar angka tetap mudah dibaca.
+const GARIS_TABEL: Rgb = [222, 226, 230];
+const GARIS_BAGIAN: Rgb = [190, 197, 204];
+
 type Align = "left" | "center" | "right";
-const KOLOM_ALIGN: Align[] = ["center", "left", "left", "right", "right", "right", "center", "center"];
+const KOLOM_ALIGN: Align[] = ["left", "left", "right", "right", "center", "left"];
 
 /**
- * PDF daftar piutang: ringkasan seluruh pelanggan pada halaman /piutang.
- * Semua data yang tampil di tabel (setelah filter) ikut tercetak.
+ * PDF daftar piutang (gaya minimalis): hitam-putih, tanpa kotak/isian warna,
+ * hanya garis tipis dan satu aksen merah untuk sisa tagihan.
  */
 export async function buatPdfDaftarPiutang(
   input: BuatPdfDaftarPiutangInput,
@@ -99,7 +69,22 @@ export async function buatPdfDaftarPiutang(
   const { jsPDF } = await import("jspdf");
   const { default: autoTable } = await import("jspdf-autotable");
 
-  const { items, totalSisa, keterangan } = input;
+  const { keterangan, muatBon } = input;
+  const items = input.items.filter((p) => p.totalSisa > 0);
+  const totalSisa = items.reduce((jumlah, p) => jumlah + p.totalSisa, 0);
+  // Muat seluruh rincian sebelum menyimpan PDF agar kegagalan API tidak
+  // menghasilkan laporan yang tampak lengkap padahal datanya belum tersedia.
+  const rincian = await Promise.all(items.map(async (pelanggan) => ({
+    pelanggan,
+    bon: (await muatBon(pelanggan)).filter((b) => b.sisa > 0),
+  })));
+  const profil = getProfilToko();
+  const toko: TokoInfo = input.toko ?? {
+    nama: profil.namaToko,
+    alamat: alamatToko(profil),
+    telepon: profil.telepon,
+  };
+  const namaToko = toko.nama?.trim() || NAMA_TOKO_FALLBACK;
 
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -108,123 +93,94 @@ export async function buatPdfDaftarPiutang(
   const fileDate = tanggalFileWib();
   const cetakLabel = `${hari(nowIso)}, ${tgl(nowIso)} ${jam(nowIso)} WIB`;
 
-  const logo = await muatLogo(LOGO_URL);
+  const logo = (profil.logo ? await muatLogo(profil.logo) : null) ?? (await muatLogo(LOGO_URL));
 
   const setText = (c: Rgb) => doc.setTextColor(c[0], c[1], c[2]);
-  const setFill = (c: Rgb) => doc.setFillColor(c[0], c[1], c[2]);
   const setDraw = (c: Rgb) => doc.setDrawColor(c[0], c[1], c[2]);
-  const hairline = (x1: number, y1: number, x2: number, y2: number, w = 0.2, c: Rgb = LINE_LIGHT) => {
+  const hairline = (
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    w = 0.2,
+    c: Rgb = LINE_LIGHT,
+  ) => {
     setDraw(c);
     doc.setLineWidth(w);
     doc.line(x1, y1, x2, y2);
   };
 
-  let y = MARGIN_TOP;
+  const judulLaporan = "Rekap Piutang Pelanggan";
+  const kontakToko = [toko.alamat?.trim(), toko.telepon?.trim()].filter(Boolean).join(" · ");
 
-  /* --------------------------- Header dokumen --------------------------- */
-  const logoH = 10;
-  let brandTextX = MARGIN_X;
+  // Header halaman 1, header lanjutan, dan footer dipakai bersama kedua laporan.
+  const { cetakHeaderUtama, headerLanjutan, cetakFooter } = buatHeaderFooter({
+    doc,
+    namaToko,
+    kontakToko,
+    judul: judulLaporan,
+    dicetak: cetakLabel,
+    logo,
+  });
 
-  if (logo) {
-    const ratio = logo.w / logo.h;
-    const logoW = Math.min(logoH * ratio, 30);
-    const h = logoW / ratio;
-    doc.addImage(logo.data, logo.format, MARGIN_X, y, logoW, h);
-    brandTextX = MARGIN_X + logoW + 3;
-  } else {
-    // Fallback: kotak kecil berisi inisial aplikasi.
-    setFill(BRAND);
-    doc.roundedRect(MARGIN_X, y, logoH, logoH, 1.5, 1.5, "F");
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(12);
-    setText(WHITE);
-    doc.text(txt(APP_NAME.charAt(0).toUpperCase()), MARGIN_X + logoH / 2, y + logoH / 2 + 1.7, {
-      align: "center",
-    });
-    brandTextX = MARGIN_X + logoH + 3;
-  }
+  const tengahX = (MARGIN_X + RIGHT_X) / 2;
 
-  // Nama aplikasi (kiri)
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10.5);
-  setText(NEUTRAL);
-  doc.text(txt(APP_NAME), brandTextX, y + 4.4);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  setText(MUTED);
-  doc.text(txt("Manajemen Kasbon & Piutang"), brandTextX, y + 8.6);
-
-  // Judul dokumen (kanan)
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  setText(NEUTRAL);
-  doc.text(txt("Daftar Piutang"), RIGHT_X, y + 4.6, { align: "right" });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  setText(MUTED);
-  doc.text(txt(`Dicetak ${cetakLabel}`), RIGHT_X, y + 8.6, { align: "right" });
-
-  y += logoH + 4;
-
-  // Garis pemisah tipis
-  hairline(MARGIN_X, y, RIGHT_X, y);
-  y += 5;
-
-  // Keterangan filter (teks polos, tanpa kotak)
-  if (keterangan) {
+  let y = cetakHeaderUtama();
+  if (keterangan?.trim()) {
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
+    doc.setFontSize(9);
     setText(MUTED);
-    const lines = doc.splitTextToSize(txt(`Filter: ${keterangan}`), contentWidth) as string[];
-    doc.text(lines[0] ?? "", MARGIN_X, y);
-    y += 6;
+    const lines = doc.splitTextToSize(txt(keterangan.trim()), contentWidth) as string[];
+    doc.text(lines, tengahX, y, { align: "center" });
+    y += lines.length * 4 + 4;
   }
 
-  /* --------------------------- Ringkasan (3 kolom) ----------------------- */
+  /* ------------------------ Ringkasan (teks, 3 kolom) -------------------- */
   const pelangganBerhutang = items.filter((p) => p.totalSisa > 0).length;
 
   const ringkasan: Array<{ label: string; value: string; color: Rgb }> = [
     {
-      label: "Total Piutang",
+      label: "TOTAL PIUTANG",
       value: formatRupiah(totalSisa),
       color: totalSisa > 0 ? DANGER : NEUTRAL,
     },
-    { label: "Pelanggan Berhutang", value: formatAngka(pelangganBerhutang), color: NEUTRAL },
-    { label: "Pelanggan Ditampilkan", value: formatAngka(items.length), color: NEUTRAL },
+    { label: "PELANGGAN BERHUTANG", value: formatAngka(pelangganBerhutang), color: NEUTRAL },
+    { label: "PELANGGAN DITAMPILKAN", value: formatAngka(items.length), color: NEUTRAL },
   ];
 
   const colW = contentWidth / ringkasan.length;
+  const atasRingkasan = y;
   ringkasan.forEach((k, i) => {
-    const x = MARGIN_X + i * colW + (i === 0 ? 0 : 5);
-
+    // Tiap kolom dibagi rata, isinya di tengah kolom.
+    const x = MARGIN_X + i * colW + colW / 2;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     setText(MUTED);
-    doc.text(txt(k.label), x, y + 2);
+    doc.text(txt(k.label), x, y, { align: "center" });
 
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(13);
+    doc.setFontSize(14);
     setText(k.color);
-    doc.text(txt(k.value), x, y + 9);
+    doc.text(txt(k.value), x, y + 7.5, { align: "center" });
 
-    // Pemisah vertikal antar kolom
-    if (i > 0) hairline(MARGIN_X + i * colW, y - 1, MARGIN_X + i * colW, y + 11);
+    // Garis tipis pemisah antarkolom.
+    if (i > 0) {
+      const gx = MARGIN_X + i * colW;
+      hairline(gx, atasRingkasan - 3.5, gx, atasRingkasan + 10, 0.2, LINE_LIGHT);
+    }
   });
-  y += 11 + 7;
+  y += 7.5 + 10;
 
   /* -------------------------------- Tabel ------------------------------- */
-  const body = items.map((p, i) => [
-    txt(String(i + 1)),
+  const body = items.map((p) => [
     txt(p.nama || "-"),
     txt(p.telepon || "-"),
-    txt(formatRupiah(p.limitPiutang)),
     txt(formatRupiah(p.totalPiutang)),
     txt(formatRupiah(p.totalSisa)),
     txt(formatAngka(p.jumlahBonAktif)),
     txt(statusPelanggan(p)),
   ]);
 
-  const totalLimit = items.reduce((a, p) => a + p.limitPiutang, 0);
   const totalKasbon = items.reduce((a, p) => a + p.totalPiutang, 0);
   const totalSisaTampil = items.reduce((a, p) => a + p.totalSisa, 0);
 
@@ -232,11 +188,11 @@ export async function buatPdfDaftarPiutang(
     ...tableStyleBase,
     theme: "plain",
     startY: y,
-    margin: { top: 18, left: MARGIN_X, right: pageWidth - RIGHT_X, bottom: 16 },
+    margin: { top: 18, left: MARGIN_X, right: pageWidth - RIGHT_X, bottom: 22 },
     styles: {
       ...tableStyleBase.styles,
-      fontSize: 8,
-      cellPadding: { top: 2.4, bottom: 2.4, left: 1.5, right: 1.5 },
+      fontSize: 9,
+      cellPadding: { top: 3, bottom: 3, left: 1.5, right: 1.5 },
       valign: "middle",
       textColor: NEUTRAL,
       fillColor: false,
@@ -246,7 +202,7 @@ export async function buatPdfDaftarPiutang(
       fillColor: false,
       textColor: MUTED,
       fontStyle: "bold",
-      fontSize: 7.5,
+      fontSize: 8,
     },
     footStyles: {
       fillColor: false,
@@ -255,27 +211,26 @@ export async function buatPdfDaftarPiutang(
     },
     showHead: "everyPage",
     showFoot: "lastPage",
-    body: body.length > 0 ? body : [[txt("Tidak ada data."), "", "", "", "", "", "", ""]],
+    body: body.length > 0 ? body : [[
+      { content: txt("Tidak ada data."), colSpan: 6, styles: { halign: "center" as const } },
+    ]],
     head: [
       [
-        txt("No"),
-        txt("Nama Pelanggan"),
-        txt("No. HP"),
-        txt("Limit"),
-        txt("Total Kasbon"),
-        txt("Sisa Tagihan"),
-        txt("Bon"),
-        txt("Status"),
+        txt("PELANGGAN"),
+        txt("NO. HP"),
+        txt("TOTAL KASBON"),
+        txt("SISA TAGIHAN"),
+        txt("BON"),
+        txt("STATUS"),
       ],
     ],
     foot: [
       [
         {
           content: txt("Total"),
-          colSpan: 3,
+          colSpan: 2,
           styles: { halign: "right" as const },
         },
-        { content: txt(formatRupiah(totalLimit)), styles: { halign: "right" as const } },
         { content: txt(formatRupiah(totalKasbon)), styles: { halign: "right" as const } },
         { content: txt(formatRupiah(totalSisaTampil)), styles: { halign: "right" as const } },
         "",
@@ -283,14 +238,12 @@ export async function buatPdfDaftarPiutang(
       ],
     ],
     columnStyles: {
-      0: { cellWidth: 9, halign: "center" },
-      1: { cellWidth: 44 },
-      2: { cellWidth: 24 },
-      3: { cellWidth: 22, halign: "right" },
-      4: { cellWidth: 23, halign: "right" },
-      5: { cellWidth: 24, halign: "right" },
-      6: { cellWidth: 11, halign: "center" },
-      7: { cellWidth: 25, halign: "center" },
+      0: { cellWidth: 48 },
+      1: { cellWidth: 34 },
+      2: { cellWidth: 30, halign: "right" },
+      3: { cellWidth: 28, halign: "right" },
+      4: { cellWidth: 13, halign: "center" },
+      5: { cellWidth: 29, halign: "left" },
     },
     didParseCell: (data) => {
       // Header mengikuti perataan kolomnya.
@@ -302,72 +255,244 @@ export async function buatPdfDaftarPiutang(
       const row = items[data.row.index];
       if (!row) return;
 
-      // Sisa tagihan merah bila masih ada hutang.
-      if (data.column.index === 5 && row.totalSisa > 0) {
-        data.cell.styles.textColor = DANGER;
-        data.cell.styles.fontStyle = "bold";
-      }
-      // Limit merah bila piutang pelanggan melebihi limit.
-      if (
-        data.column.index === 3 &&
-        row.limitPiutang > 0 &&
-        row.totalSisa > row.limitPiutang
-      ) {
+      // Satu-satunya aksen warna: sisa tagihan yang masih berhutang.
+      if (data.column.index === 3 && row.totalSisa > 0) {
         data.cell.styles.textColor = DANGER;
       }
-      // Nomor urut & nomor HP lebih redup.
-      if (data.column.index === 0 || data.column.index === 2) {
+      // Nomor HP dan status lebih redup.
+      if ([1, 5].includes(data.column.index)) {
         data.cell.styles.textColor = MUTED;
-      }
-      // Warna status (teks saja).
-      if (data.column.index === 7) {
-        const s = statusPelanggan(row);
-        data.cell.styles.fontStyle = "bold";
-        data.cell.styles.textColor =
-          s === "Lunas" ? SUCCESS : s === "Cicilan" ? WARNING : DANGER;
       }
     },
     didDrawCell: (data) => {
-      const { x, y: cy, width, height } = data.cell;
+      // Satu garis utuh per baris menghindari sambungan antarsel.
+      if (data.column.index !== 5) return;
+      const bawah = data.cell.y + data.cell.height;
       if (data.section === "head") {
-        // Garis tegas di bawah header.
-        hairline(x, cy + height, x + width, cy + height, 0.4, NEUTRAL);
+        hairline(MARGIN_X, bawah, RIGHT_X, bawah, 0.22, GARIS_BAGIAN);
       } else if (data.section === "body") {
-        // Garis tipis antar baris.
-        hairline(x, cy + height, x + width, cy + height, 0.15);
-      } else if (data.section === "foot") {
-        // Garis tegas di atas total.
-        hairline(x, cy, x + width, cy, 0.4, NEUTRAL);
+        hairline(MARGIN_X, bawah, RIGHT_X, bawah, 0.12, GARIS_TABEL);
       }
     },
-    didDrawPage: (data) => {
-      // Header ringkas di halaman lanjutan.
-      if (data.pageNumber > 1) {
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(8.5);
-        setText(NEUTRAL);
-        doc.text(txt(APP_NAME), MARGIN_X, 11);
-        doc.setFont("helvetica", "normal");
-        setText(MUTED);
-        doc.text(txt("Daftar Piutang"), RIGHT_X, 11, { align: "right" });
-        hairline(MARGIN_X, 13, RIGHT_X, 13);
-      }
-    },
+    didDrawPage: () => headerLanjutan(doc.getCurrentPageInfo().pageNumber),
   });
 
-  /* ------------------------------- Footer ------------------------------- */
-  const totalPages = doc.getNumberOfPages();
-  for (let i = 1; i <= totalPages; i += 1) {
-    doc.setPage(i);
-    const fy = PAGE_HEIGHT - 9;
-    hairline(MARGIN_X, fy - 3.5, RIGHT_X, fy - 3.5);
+  /* ------------------------ Rincian per pelanggan ---------------------- */
+  const tabelTerakhirY = () => {
+    const pdf = doc as typeof doc & { lastAutoTable?: { finalY?: number } };
+    return pdf.lastAutoTable?.finalY ?? y;
+  };
+  const batasBawah = PAGE_HEIGHT - 22;
+  let detailY = 0;
+  const halamanDetailBaru = () => {
+    doc.addPage();
+    headerLanjutan(doc.getNumberOfPages());
+    detailY = Math.max(MARGIN_TOP + 4, 22);
+  };
+  const pastikanRuang = (tinggi: number) => {
+    if (detailY + tinggi > batasBawah) halamanDetailBaru();
+  };
 
+  /** Pasangan "Label : nilai" dengan titik dua sejajar. */
+  const pasangan = (
+    label: string,
+    nilai: string,
+    x: number,
+    yy: number,
+    opsi: { lebar?: number; warna?: Rgb; tebal?: boolean; ukuran?: number } = {},
+  ) => {
+    const { lebar = 26, warna = NEUTRAL, tebal = false, ukuran = 9 } = opsi;
+    doc.setFontSize(ukuran);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(7.5);
     setText(MUTED);
-    doc.text(txt(APP_NAME), MARGIN_X, fy);
-    doc.text(txt(`Halaman ${i} / ${totalPages}`), RIGHT_X, fy, { align: "right" });
-  }
+    doc.text(txt(label), x, yy);
+    doc.text(":", x + lebar, yy);
+    doc.setFont("helvetica", tebal ? "bold" : "normal");
+    setText(warna);
+    doc.text(txt(nilai), x + lebar + 3, yy);
+  };
 
-  doc.save(`daftar-piutang-${fileDate}.pdf`);
+  // Setiap pelanggan dimulai di halaman baru (1 pelanggan = 1 halaman;
+  // bila bonnya banyak, otomatis berlanjut ke halaman berikutnya).
+  rincian.forEach(({ pelanggan, bon }) => {
+    halamanDetailBaru();
+
+    /* ---- Kepala pelanggan: nama, No. HP, Total Utang ---- */
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    setText(NEUTRAL);
+    const namaLines = doc.splitTextToSize(
+      txt(pelanggan.nama || "-"),
+      contentWidth,
+    ) as string[];
+    doc.text(namaLines, MARGIN_X, detailY);
+    detailY += namaLines.length * 6 + 1;
+
+    pasangan("No. HP", pelanggan.telepon?.trim() || "-", MARGIN_X, detailY);
+    detailY += 5.2;
+    pasangan("Total Utang", formatRupiah(pelanggan.totalSisa), MARGIN_X, detailY, {
+      warna: pelanggan.totalSisa > 0 ? DANGER : NEUTRAL,
+      tebal: true,
+    });
+    detailY += 4;
+    hairline(MARGIN_X, detailY, RIGHT_X, detailY, 0.25, GARIS_BAGIAN);
+    detailY += 8;
+
+    if (bon.length === 0) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      setText(MUTED);
+      doc.text("Tidak ada bon pada data yang diterima.", MARGIN_X, detailY);
+      detailY += 9;
+    }
+
+    bon.forEach((b, indeksBon) => {
+      pastikanRuang(40);
+
+      if (!b.pengambilan.length) {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        setText(MUTED);
+        doc.text(txt(`${b.kode}  ·  Rincian barang belum tersedia.`), MARGIN_X, detailY);
+        detailY += 8;
+      }
+
+      b.pengambilan.forEach((g) => {
+        pastikanRuang(30);
+
+        /* ---- Pengambilan N - kode bon, lalu hari/tanggal/jam ---- */
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10);
+        setText(NEUTRAL);
+        doc.text(txt(`Pengambilan ${g.ke} - ${b.kode}`), MARGIN_X, detailY);
+        detailY += 5;
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9);
+        setText(MUTED);
+        doc.text(
+          txt(`${hari(g.tanggal)}, ${tgl(g.tanggal)} - ${jam(g.tanggal)} WIB`),
+          MARGIN_X,
+          detailY,
+        );
+        detailY += 6;
+
+        /* Nama panjang dibungkus agar tidak bertabrakan. */
+        const infoLines = [
+          `Yang mengambil: ${g.diambilOleh?.trim() || "-"}`,
+          `Kasir: ${g.kasir?.trim() || "-"}`,
+        ];
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9);
+        setText(MUTED);
+        for (const info of infoLines) {
+          const lines = doc.splitTextToSize(txt(info), contentWidth) as string[];
+          for (const line of lines) {
+            pastikanRuang(6);
+            doc.text(line, MARGIN_X, detailY);
+            detailY += 4.5;
+          }
+        }
+        detailY += 1;
+        hairline(MARGIN_X, detailY, RIGHT_X, detailY, 0.2, GARIS_BAGIAN);
+        detailY += 1;
+
+        if (!g.items.length) {
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(8.5);
+          setText(MUTED);
+          doc.text("Tidak ada barang.", MARGIN_X, detailY + 5);
+          detailY += 11;
+          return;
+        }
+
+        /* ---- Nama Barang | Qty | Harga | Jumlah ---- */
+        autoTable(doc, {
+          ...tableStyleBase,
+          theme: "plain",
+          startY: detailY,
+          margin: { top: 18, left: MARGIN_X, right: pageWidth - RIGHT_X, bottom: 22 },
+          styles: {
+            ...tableStyleBase.styles,
+            fontSize: 9,
+            textColor: NEUTRAL,
+            fillColor: false,
+            lineWidth: 0,
+            cellPadding: { top: 2.2, bottom: 2.2, left: 1.5, right: 1.5 },
+            valign: "middle",
+          },
+          headStyles: {
+            fontStyle: "normal",
+            textColor: MUTED,
+            fillColor: false,
+            fontSize: 8,
+          },
+          showHead: "everyPage",
+          head: [["NAMA BARANG", "QTY", "HARGA", "JUMLAH"]],
+          body: g.items.map((item) => [
+            txt(item.nama),
+            txt(`${formatAngka(item.qty)} ${item.satuan}`),
+            txt(formatRupiah(item.harga)),
+            txt(formatRupiah(item.subtotal)),
+          ]),
+          // Total lebar 182 mm; sisa diambil kolom nama barang.
+          columnStyles: {
+            0: { halign: "left" },
+            1: { cellWidth: 26, halign: "right" },
+            2: { cellWidth: 32, halign: "right" },
+            3: { cellWidth: 34, halign: "right" },
+          },
+          didParseCell: (data) => {
+            // Judul kolom mengikuti perataan isinya (angka rata kanan).
+            if (data.section === "head") {
+              data.cell.styles.halign = data.column.index === 0 ? "left" : "right";
+            }
+          },
+          didDrawCell: (data) => {
+            // Gambar setelah kolom terakhir agar garis menyambung rapi.
+            if (data.column.index !== 3) return;
+            const bawah = data.cell.y + data.cell.height;
+            if (data.section === "head") {
+              hairline(MARGIN_X, bawah, RIGHT_X, bawah, 0.18, GARIS_BAGIAN);
+            } else if (data.section === "body") {
+              hairline(MARGIN_X, bawah, RIGHT_X, bawah, 0.12, GARIS_TABEL);
+            }
+          },
+          didDrawPage: () => headerLanjutan(doc.getCurrentPageInfo().pageNumber),
+        });
+        detailY = tabelTerakhirY() + 7;
+      });
+
+      /* ---- Total, Dibayar, Sisa (per bon, rata kanan) ---- */
+      pastikanRuang(24);
+      const labelX = RIGHT_X - 70;
+      const barisTotal: Array<{ label: string; nilai: number; warna: Rgb; tebal: boolean }> = [
+        { label: "Total", nilai: b.total, warna: NEUTRAL, tebal: false },
+        { label: "Dibayar", nilai: b.dibayar, warna: NEUTRAL, tebal: false },
+        { label: "Sisa", nilai: b.sisa, warna: b.sisa > 0 ? DANGER : NEUTRAL, tebal: true },
+      ];
+      hairline(labelX, detailY - 4, RIGHT_X, detailY - 4, 0.18, GARIS_TABEL);
+      barisTotal.forEach((r) => {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9);
+        setText(MUTED);
+        doc.text(txt(r.label), labelX, detailY);
+        doc.setFont("helvetica", r.tebal ? "bold" : "normal");
+        doc.setFontSize(r.tebal ? 10 : 9);
+        setText(r.warna);
+        doc.text(txt(formatRupiah(r.nilai)), RIGHT_X, detailY, { align: "right" });
+        detailY += 5.5;
+      });
+
+      // Garis penutup blok total, lalu jarak ke bon berikutnya.
+      hairline(MARGIN_X, detailY - 1.5, RIGHT_X, detailY - 1.5, 0.2, GARIS_BAGIAN);
+      if (indeksBon < bon.length - 1) detailY += 8;
+    });
+    detailY += 10;
+  });
+
+  /* Footer */
+  cetakFooter();
+
+  doc.save(`Daftar Semua Utang ${fileDate}.pdf`);
 }

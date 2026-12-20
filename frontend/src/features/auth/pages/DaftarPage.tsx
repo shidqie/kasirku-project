@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { ChevronDown, Eye, EyeOff, Moon, Store, Sun } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
+import { useProfilToko } from "@/lib/profileToko";
 import {
   Alert,
   Button,
@@ -35,6 +36,7 @@ export function DaftarPage() {
   const { dark, toggle } = useTheme();
   const setAuth = useAuthStore((s) => s.setAuth);
   const toast = useToast();
+  const namaToko = useProfilToko().namaToko.trim() || "Kasirku";
 
   const [nama, setNama] = useState("");
   const [email, setEmail] = useState("");
@@ -121,7 +123,7 @@ export function DaftarPage() {
             className="flex items-center gap-2 text-sm font-medium text-app-text"
           >
             <Logo className="h-7 w-7" />
-            Kasirku
+            {namaToko}
           </Link>
           <IconButton
             label={dark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}

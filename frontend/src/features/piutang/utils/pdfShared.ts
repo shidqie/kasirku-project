@@ -1,3 +1,5 @@
+import type { jsPDF } from "jspdf";
+
 
 export type Rgb = [number, number, number];
 
@@ -90,3 +92,37 @@ export const tableStyleBase = {
     lineWidth: 0.1,
   },
 };
+
+export type AksiPdf = "download" | "preview" | "print" | "none";
+
+/** Simpan/buka PDF sesuai aksi; dokumen yang sama dipakai untuk pratinjau, cetak, atau unduh. */
+export function jalankanAksiPdf(
+  doc: jsPDF,
+  fileName: string,
+  aksi: AksiPdf = "download",
+): { fileName: string; blob: Blob; blobUrl?: string } {
+  if (aksi === "print") doc.autoPrint();
+  const blob = doc.output("blob");
+  if (aksi === "download") {
+    doc.save(fileName);
+    return { fileName, blob };
+  }
+  if (aksi === "none") return { fileName, blob };
+
+  const blobUrl = URL.createObjectURL(blob);
+  window.open(blobUrl, "_blank", "noopener,noreferrer");
+  return { fileName, blob, blobUrl };
+}
+
+/** Unduh Blob apa pun (mis. arsip ZIP berisi PDF per pelanggan). */
+export function unduhBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

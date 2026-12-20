@@ -1,6 +1,6 @@
 import { RupiahInput } from "@/components/ui/RupiahInput";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, CalendarDays, Check, History, Pencil, Tag, User } from "lucide-react";
+import { AlertTriangle, CalendarDays, Check, FileDown, History, Pencil, Tag, User } from "lucide-react";
 import {
   PRODUK_BERUBAH_EVENT,
   ambilMasterProduk,
@@ -10,6 +10,7 @@ import {
 import { subscribeProduk } from "@/lib/realtime";
 import { daftarSatuanJual } from "@/features/produk/utils";
 import { hargaApi } from "@/features/harga/api";
+import { EksporPdfProdukModal } from "@/features/produk/components/EksporPdfProdukModal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -90,6 +91,7 @@ export function HargaPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [editSatuan, setEditSatuan] = useState<ProdukItem | null>(null);
+  const [pdfOpen, setPdfOpen] = useState(false);
   const [hargaSatuanDraft, setHargaSatuanDraft] = useState<Record<string, string>>({});
   const [savingSatuan, setSavingSatuan] = useState(false);
 
@@ -564,18 +566,31 @@ export function HargaPage() {
             Ubah harga banyak produk sekaligus dan pantau riwayat perubahannya.
           </p>
         </div>
-        {activeTab === "massal" && canUpdate && (
-          <Button
-            type="button"
-            onClick={handleSimpanMassal}
-            loading={saving}
-            disabled={selectedIds.length === 0}
-            className="min-h-[44px] shrink-0 gap-1.5 rounded-full px-4"
-          >
-            <Check className="h-4 w-4" />
-            <span>Simpan Perubahan ({selectedIds.length})</span>
-          </Button>
-        )}
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {activeTab === "massal" && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPdfOpen(true)}
+              className="min-h-[44px] shrink-0 gap-1.5 rounded-full px-4"
+            >
+              <FileDown className="h-4 w-4" />
+              <span>Ekspor PDF</span>
+            </Button>
+          )}
+          {activeTab === "massal" && canUpdate && (
+            <Button
+              type="button"
+              onClick={handleSimpanMassal}
+              loading={saving}
+              disabled={selectedIds.length === 0}
+              className="min-h-[44px] shrink-0 gap-1.5 rounded-full px-4"
+            >
+              <Check className="h-4 w-4" />
+              <span>Simpan Perubahan ({selectedIds.length})</span>
+            </Button>
+          )}
+        </div>
       </header>
 
       {/* Tabs */}
@@ -759,6 +774,12 @@ export function HargaPage() {
           </div>
         )}
       </Modal>
+      <EksporPdfProdukModal
+        open={pdfOpen}
+        onClose={() => setPdfOpen(false)}
+        allRows={produkList}
+        kategoriOptions={filtersMassal.find((f) => f.key === "kategori")?.options.map((o) => o.value) ?? []}
+      />
     </div>
   );
 }

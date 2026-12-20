@@ -1,7 +1,13 @@
 import { FastifyInstance } from "fastify";
+import { Role } from "@prisma/client";
+import { authenticate } from "../../middleware/authenticate.js";
+import { requirePermissions } from "../../middleware/authorize.js";
+import { PERMISSIONS } from "../../shared/permissions.js";
+import { ForbiddenError } from "../../shared/errors.js";
 import { authenticateOwner } from "./owner.middleware.js";
 import {
   ownerDetailPiutangController,
+  ownerLinkController,
   ownerListPiutangController,
   ownerLoginController,
   ownerUpdateHargaController,
@@ -18,6 +24,23 @@ export async function ownerRoutes(app: FastifyInstance) {
       },
     },
     ownerLoginController
+  );
+
+  // Link rahasia hanya boleh dilihat admin/owner yang berizin mengelola pengguna.
+  app.get(
+    "/link",
+    {
+      preHandler: [
+        authenticate,
+        requirePermissions(PERMISSIONS.penggunaRead),
+        async (request) => {
+          if (request.user.role !== Role.OWNER && request.user.role !== Role.ADMIN) {
+            throw new ForbiddenError("Link owner hanya dapat dilihat oleh Admin atau Owner.");
+          }
+        },
+      ],
+    },
+    ownerLinkController
   );
 
   app.get(

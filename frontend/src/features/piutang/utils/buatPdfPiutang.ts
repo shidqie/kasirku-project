@@ -10,9 +10,11 @@ import {
   NEUTRAL,
   PAGE_HEIGHT,
   RIGHT_X,
+  jalankanAksiPdf,
   tableStyleBase,
   tanggalFileWib,
   txt,
+  type AksiPdf,
 } from "./pdfShared";
 import { buatHeaderFooter, muatLogo } from "./buatPdfHeader";
 
@@ -51,6 +53,7 @@ export interface BuatPdfPiutangInput {
   bon?: BonView[];
   /** Alternatif `bon`: dipanggil saat PDF dibuat untuk memuat rincian transaksi. */
   muatBon?: () => Promise<BonView[]>;
+  action?: AksiPdf;
 }
 
 function statusBon(v: PdfHariBon["view"]): string {
@@ -71,7 +74,9 @@ function kasirBayar(p: unknown): string {
 
 const waktu = (iso: string | null | undefined) => new Date(iso ?? 0).getTime() || 0;
 
-export async function buatPdfPiutang(input: BuatPdfPiutangInput): Promise<void> {
+export async function buatPdfPiutang(
+  input: BuatPdfPiutangInput,
+): Promise<{ fileName: string; blob: Blob; blobUrl?: string }> {
   const { jsPDF } = await import("jspdf");
   const { default: autoTable } = await import("jspdf-autotable");
   const { pelanggan, totalSisa } = input;
@@ -334,7 +339,7 @@ export async function buatPdfPiutang(input: BuatPdfPiutangInput): Promise<void> 
         y += 6;
 
         const infoLines = [
-          `Yang mengambil: ${g.diambilOleh?.trim() || "-"}`,
+          `Yang mengambil: ${g.diambilOleh?.trim() || "—"}`,
           `Kasir: ${g.kasir?.trim() || "-"}`,
         ];
         for (const info of infoLines) {
@@ -459,5 +464,6 @@ export async function buatPdfPiutang(input: BuatPdfPiutangInput): Promise<void> 
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "pelanggan";
-  doc.save(`List Utang ${slug} ${fileDate}.pdf`);
+  const fileName = `List Utang ${slug} ${fileDate}.pdf`;
+  return jalankanAksiPdf(doc, fileName, input.action ?? "download");
 }

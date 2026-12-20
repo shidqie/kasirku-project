@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Moon, Sun } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
+import { useProfilToko } from "@/lib/profileToko";
 import { IconButton } from "@/components/ui";
 import { useTheme } from "@/hooks/useTheme";
 
@@ -14,6 +15,7 @@ type Props = {
 /** Kerangka halaman auth satu kolom (verifikasi, lupa, dan atur ulang password). */
 export function AuthCardLayout({ title, description, children }: Props) {
   const { dark, toggle } = useTheme();
+  const namaToko = useProfilToko().namaToko.trim() || "Kasirku";
 
   return (
     <div className="flex min-h-screen flex-col bg-app-bg px-4 py-6 text-app-text sm:px-6 md:px-10 md:py-8">
@@ -23,7 +25,7 @@ export function AuthCardLayout({ title, description, children }: Props) {
           className="flex items-center gap-2 text-sm font-medium text-app-text"
         >
           <Logo className="h-7 w-7" />
-          Kasirku
+          {namaToko}
         </Link>
         <IconButton
           label={dark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}

@@ -102,6 +102,7 @@ const ROUTE_ELEMENTS: Record<string, ReactNode> = {
   "/pengaturan/pembayaran": <MetodePembayaranPage />,
   "/pengaturan/perangkat": <PerangkatPrinterPage />,
   "/pengaturan/preferensi": <PreferensiSistemPage />,
+  "/pengaturan/backup": <BackupRestorePage />,
   "/profil": <ProfilSayaPage />,
   "/menu-lainnya": <MenuLainnyaPage />,
   "/admin/verifikasi": <VerifikasiRegistrasiPage />,

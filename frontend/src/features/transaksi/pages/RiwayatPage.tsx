@@ -8,6 +8,7 @@ import {
   Eye,
   MoreVertical,
   Printer,
+  ReceiptText,
   RefreshCw,
   Undo2,
   Users,
@@ -37,7 +38,8 @@ import { offlineDb, type OfflineOperation } from "@/offline/db";
 import { useAuthStore } from "@/stores/auth.store";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { penggunaApi } from "@/features/pengguna";
-import { formatRupiah, formatTanggal, formatTanggalWaktu } from "@/lib/format";
+import { formatRupiah, formatTanggalWaktu } from "@/lib/format";
+import { getProfilToko } from "@/lib/profileToko";
 import { subscribeTransaksi } from "@/lib/realtime";
 import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
 import { transaksiApi } from "../api";
@@ -50,6 +52,8 @@ import type {
 } from "../types";
 import { TransaksiDetailDrawer } from "../components/TransaksiDetailDrawer";
 import { QrisDinamisDrawer } from "../components/QrisDinamisDrawer";
+import { StrukDigitalModal } from "../components/StrukDigitalModal";
+import { cetakStrukDigital } from "../utils/struk";
 
 /* -------------------------------------------------------------------------- */
 /* Konstanta                                                                  */
@@ -229,64 +233,8 @@ function rentangPeriode(periode: string): { dari?: string; sampai?: string } {
   }
 }
 
-/** Nama produk/pelanggan berasal dari input pengguna: wajib di-escape sebelum masuk HTML struk. */
-const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string
-  );
-
 function printStruk(t: TransaksiDTO) {
-  const win = window.open("", "_blank", "width=380,height=640");
-  if (!win) return;
-
-  const rows = t.items
-    .map(
-      (i) =>
-        `<tr><td>${esc(i.namaProduk)}<br/><small>${i.jumlahJual ?? i.qty}${i.satuan ? ` ${esc(i.satuan)}` : ""} x ${formatRupiah(i.hargaSatuan ?? i.harga)}</small></td><td class="r">${formatRupiah(i.subtotal)}</td></tr>`
-    )
-    .join("");
-
-  win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Struk ${esc(t.kode)}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" />
-  <style>
-    *{box-sizing:border-box}
-    body{font-family:'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;font-size:12px;padding:12px;color:#000;max-width:100%}
-    h1{font-size:14px;text-align:center;margin:0 0 6px}
-    p{margin:2px 0}
-    table{width:100%;border-collapse:collapse;margin-top:8px}
-    td{padding:2px 0;vertical-align:top}
-    .r{text-align:right;white-space:nowrap}
-    .sep{border-top:1px dashed #000;margin:6px 0}
-    .b{font-weight:700}
-  </style></head><body>
-  <h1>Struk Pembayaran</h1>
-  <p>${esc(t.kode)}</p>
-  <p>${formatTanggal(t.createdAt)}</p>
-  <p>Kasir: ${esc(t.user?.nama ?? "-")}</p>
-  <p>Pelanggan: ${esc(t.pelanggan?.nama ?? "Umum")}</p>
-  <div class="sep"></div>
-  <table>${rows || '<tr><td colspan="2">Pembayaran QRIS cepat</td></tr>'}</table>
-  <div class="sep"></div>
-  <table>
-    <tr><td>Subtotal</td><td class="r">${formatRupiah(t.subtotal)}</td></tr>
-    <tr><td>Diskon</td><td class="r">${formatRupiah(t.diskon)}</td></tr>
-    <tr class="b"><td>Total</td><td class="r">${formatRupiah(t.total)}</td></tr>
-    <tr><td>Metode</td><td class="r">${esc(t.metodeBayar)}</td></tr>
-    <tr><td>Diterima</td><td class="r">${formatRupiah(t.bayar)}</td></tr>
-    ${
-      t.metodeBayar !== "QRIS"
-        ? `<tr><td>Kembalian</td><td class="r">${formatRupiah(t.kembalian)}</td></tr>`
-        : ""
-    }
-  </table>
-  <div class="sep"></div>
-  <p class="b" style="text-align:center">Terima kasih</p>
-  <script>(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){window.print()})</script>
-  </body></html>`);
-  win.document.close();
+  cetakStrukDigital(t, getProfilToko());
 }
 
 const MENU_ITEM =
@@ -303,6 +251,7 @@ export function RiwayatPage() {
   const online = useOnlineStatus();
   const user = useAuthStore((s) => s.user);
   const canRefund = hasPermission(user, PERMISSIONS.transaksiCancel);
+  const canLihatStruk = hasPermission(user, PERMISSIONS.transaksiRead);
 
   const pageRef = useRef<HTMLDivElement>(null);
   usePageScrollLockOnMobile(pageRef);
@@ -339,6 +288,8 @@ export function RiwayatPage() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<TransaksiDTO | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [strukTransaksi, setStrukTransaksi] = useState<TransaksiDTO | null>(null);
+  const [strukLoading, setStrukLoading] = useState(false);
 
   const [aksi, setAksi] = useState<{ mode: "batal" | "refund"; transaksi: TransaksiDTO } | null>(
     null
@@ -525,6 +476,27 @@ export function RiwayatPage() {
       toast.error(err instanceof Error ? err.message : "Gagal memuat detail.");
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  const openStruk = async (t: TransaksiDTO) => {
+    if (!canLihatStruk) {
+      toast.error("Anda tidak memiliki akses melihat struk.");
+      return;
+    }
+    if (strukLoading) return;
+    setStrukLoading(true);
+    try {
+      const detailTerbaru = await transaksiApi.detail(t.id);
+      if (detailTerbaru.paymentStatus !== "PAID") {
+        toast.info("Struk digital tersedia setelah pembayaran berhasil.");
+        return;
+      }
+      setStrukTransaksi(detailTerbaru);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal memuat struk digital.");
+    } finally {
+      setStrukLoading(false);
     }
   };
 
@@ -785,6 +757,8 @@ export function RiwayatPage() {
           onDetail={openDetail}
           onCek={handleCek}
           onPrint={printStruk}
+          onStruk={(trx) => void openStruk(trx)}
+          canStruk={canLihatStruk}
           onBatal={(trx) => bukaAksi("batal", trx)}
           onRefund={(trx) => bukaAksi("refund", trx)}
         />
@@ -930,6 +904,12 @@ export function RiwayatPage() {
         onPrint={printStruk}
       />
 
+      <StrukDigitalModal
+        open={Boolean(strukTransaksi)}
+        transaksi={strukTransaksi}
+        onClose={() => setStrukTransaksi(null)}
+      />
+
       <QrisDinamisDrawer
         transaksiId={qrAktif?.transaksiId ?? null}
         paymentId={qrAktif?.paymentId}
@@ -1047,17 +1027,21 @@ type RowAction = {
 function RowActions({
   t,
   canRefund,
+  canStruk,
   onDetail,
   onCek,
   onPrint,
+  onStruk,
   onBatal,
   onRefund,
 }: {
   t: TransaksiDTO;
   canRefund: boolean;
+  canStruk: boolean;
   onDetail: (t: TransaksiDTO) => void;
   onCek: (t: TransaksiDTO) => void;
   onPrint: (t: TransaksiDTO) => void;
+  onStruk: (t: TransaksiDTO) => void;
   onBatal: (t: TransaksiDTO) => void;
   onRefund: (t: TransaksiDTO) => void;
 }) {
@@ -1069,14 +1053,17 @@ function RowActions({
   // Aksi biasa, lalu aksi berbahaya dipisah garis di menu.
   const primary: RowAction[] = [
     { label: "Lihat Detail", Icon: Eye, run: onDetail },
+    { label: "Lihat Struk Digital", Icon: ReceiptText, run: onStruk },
     { label: "Cetak Ulang Struk", Icon: Printer, run: onPrint },
     { label: "Cek Status QRIS", Icon: RefreshCw, run: onCek },
   ].filter((a) =>
     a.label === "Lihat Detail"
       ? true
-      : a.label === "Cetak Ulang Struk"
-        ? paid
-        : pendingQris
+      : a.label === "Lihat Struk Digital"
+        ? paid && canStruk
+        : a.label === "Cetak Ulang Struk"
+          ? paid
+          : pendingQris
   );
 
   const destructive: RowAction[] = [

@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpDown, ChevronDown, FileDown, Plus, Wallet } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
-import { Badge, Button } from "@/components/ui";
+import { Alert, Badge, Button, Input, RupiahInput } from "@/components/ui";
 import { Empty } from "@/components/ui/Empty";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Stat, StatGroup } from "@/components/ui/Stat";
@@ -22,7 +22,7 @@ import { usePayKasbon } from "../hooks/usePayKasbon";
 import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
 import { PayItemModal } from "../components/PayItemModal";
 import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
-import { EditKasbonForm } from "../components/EditKasbonForm";
+import { EksporPdfBonModal } from "../components/EksporPdfBonModal";
 import { AddKasbonForm } from "../components/AddKasbonForm";
 import { buatPdfPiutang } from "../utils/buatPdfPiutang";
 import { PaymentTable, BuktiPembayaran, isQris, type PaymentRow } from "../components/PaymentTable";
@@ -76,6 +76,25 @@ const rupiahAtauStrip = (n: number | null) => (n === null ? "-" : formatRupiah(n
 type RawItem = { id: string };
 const rawItems = (b: PiutangBon): RawItem[] =>
   (b as unknown as { items?: RawItem[] }).items ?? [];
+
+/** Penanda barang sudah lunas pada data mentah (sama dengan yang dipakai PayItemModal). */
+const penandaLunas = (o: unknown): boolean => {
+  const x = o as Loose;
+  return Boolean(x.lunas || x.isPaid || x.sudahDibayar || x.status === "LUNAS");
+};
+
+/** Perubahan satu barang pada edit inline. */
+type PerubahanItem = { id: string; nama: string; qty: number; harga: number };
+
+const asListLoose = (v: unknown): Loose[] => (Array.isArray(v) ? (v as Loose[]) : []);
+
+/** Semua barang pada satu bon mentah; bisa di bon.items atau di bon.pengambilan[].items. */
+function itemsMentah(bon: Loose): Loose[] {
+  const grup = asListLoose(bon.pengambilan ?? bon.pengambilanBon);
+  return grup.length
+    ? grup.flatMap((g) => asListLoose(g.items ?? g.details))
+    : asListLoose(bon.items ?? bon.details ?? bon.detail);
+}
 
 /* ------------------- 1 bon = 1 hari (penggabungan per tanggal) ------------------- */
 type HariBon = {
@@ -237,10 +256,55 @@ function PiutangDetailContent({
   const [activeBons, setActiveBons] = useState<BonView[] | null>(null);
   const [openSemua, setOpenSemua] = useState(false);
   const [openAdd, setOpenAdd] = useState(false);
-  const [editBon, setEditBon] = useState<PiutangBon | null>(null);
+  // Simpan hasil edit inline untuk satu bon (dipanggil dari tabel detail).
+  // PATCH /piutang/bon/:id menerima seluruh isi bon, jadi barang yang tidak
+  // diubah ikut dikirim apa adanya supaya tidak terhapus.
+  const simpanEditBon = async (bonId: string, perubahan: PerubahanItem[]): Promise<boolean> => {
+    try {
+      const mentah = (data.bon ?? []).find((b) => b.id === bonId) as unknown as Loose | undefined;
+      const tampilan = bonList.find((b) => b.id === bonId);
+      if (!mentah || !tampilan) throw new Error("Bon tidak ditemukan. Muat ulang halaman.");
+      if (!tampilan.tanggal) throw new Error("Tanggal bon tidak ditemukan.");
+
+      const daftar = itemsMentah(mentah);
+      const diubah = new Map(perubahan.map((p) => [p.id, p]));
+      for (const id of diubah.keys()) {
+        if (!daftar.some((it) => String(it.id) === id)) {
+          throw new Error("Barang yang diubah tidak ditemukan pada bon.");
+        }
+      }
+
+      await piutangApi.editKasbon(bonId, {
+        tanggal: tampilan.tanggal,
+        diambilOleh: String(
+          mentah.diambilOleh ?? mentah.namaPengambil ?? tampilan.pengambilan[0]?.diambilOleh ?? "",
+        ),
+        catatan: String(mentah.catatan ?? ""),
+        items: daftar.map((it) => {
+          const p = diubah.get(String(it.id));
+          const produk = (it.produk ?? it.barang ?? {}) as Loose;
+          return {
+            id: String(it.id),
+            namaItem: p?.nama ?? String(it.namaItem ?? it.nama ?? produk.nama ?? "Tanpa nama"),
+            qty: p?.qty ?? Number(it.qty ?? it.jumlah ?? 1),
+            satuan: String(it.satuan ?? produk.satuan ?? "pcs"),
+            harga: p?.harga ?? Number(it.harga ?? it.hargaSatuan ?? produk.harga ?? 0),
+          };
+        }),
+      });
+
+      silentReload();
+      toast.success("Perubahan bon disimpan.");
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal menyimpan perubahan bon.");
+      return false;
+    }
+  };
   const [filterValues, setFilterValues] = useState<FilterValues>({});
   const [query, setQuery] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfBonOpen, setPdfBonOpen] = useState(false);
   // HP: telepon disembunyikan, muncul saat nama diketuk
   const [showTelepon, setShowTelepon] = useState(false);
 
@@ -550,6 +614,11 @@ function PiutangDetailContent({
         ]
       : []),
     {
+      label: "Lihat / Cetak / Bagikan PDF Bon",
+      icon: <FileDown className="h-4 w-4" />,
+      onClick: () => setPdfBonOpen(true),
+    },
+    {
       label: pdfLoading ? "Menyiapkan PDF..." : "Unduh PDF",
       icon: <FileDown className="h-4 w-4" />,
       onClick: unduhPdf,
@@ -686,14 +755,7 @@ function PiutangDetailContent({
                     onBayar={(list) => {
                       if (canPayPiutang) setActiveBons(list);
                     }}
-                    onEdit={
-                      canCreatePiutang
-                        ? (id) => {
-                            const selected = data.bon.find((b) => b.id === id);
-                            if (selected) setEditBon(selected);
-                          }
-                        : undefined
-                    }
+                    onSimpan={canCreatePiutang ? simpanEditBon : undefined}
                   />
                 </div>
               )}
@@ -734,6 +796,19 @@ function PiutangDetailContent({
           )}
         </div>
       </div>
+
+      <EksporPdfBonModal
+        open={pdfBonOpen}
+        onClose={() => setPdfBonOpen(false)}
+        pelanggan={{
+          nama: pelanggan.nama,
+          telepon: pelanggan.telepon,
+          limitPiutang,
+        }}
+        totalSisa={totalSisa}
+        hariList={hariList}
+        pembayaran={pembayaranTerurut}
+      />
 
       {/* Drawer bayar: per item (activeBon) atau lunasi semua (openSemua) */}
       <PayItemModal
@@ -787,14 +862,6 @@ function PiutangDetailContent({
         }}
       />
 
-      {editBon && (
-        <EditKasbonForm
-          key={editBon.id}
-          bon={editBon}
-          onClose={() => setEditBon(null)}
-          onSuccess={silentReload}
-        />
-      )}
       <AddKasbonForm
         open={openAdd && canCreatePiutang}
         onClose={() => setOpenAdd(false)}
@@ -814,7 +881,7 @@ function BonDetailPanel({
   paying,
   canPay,
   onBayar,
-  onEdit,
+  onSimpan,
 }: {
   /** Tampilan gabungan satu hari. */
   bon: BonView;
@@ -825,9 +892,124 @@ function BonDetailPanel({
   canPay: boolean;
   /** Dipanggil dengan semua bon yang belum lunas pada hari itu. */
   onBayar: (bons: BonView[]) => void;
-  onEdit?: (id: string) => void;
+  /** Simpan perubahan barang (qty/harga) untuk satu bon; true jika berhasil. */
+  onSimpan?: (bonId: string, items: PerubahanItem[]) => Promise<boolean>;
 }) {
   const adaSisa = bons.some((x) => x.sisa > 0);
+
+  // Bon yang masih boleh diedit: belum ada pembayaran, belum lunas,
+  // dan bukan berasal dari transaksi kasir.
+  const bisaEdit = bons.filter((b) => {
+    const raw = b.raw as Loose;
+    return (
+      b.dibayar === 0 &&
+      b.sisa > 0 &&
+      !raw.transaksiId &&
+      raw.status === "BELUM_LUNAS"
+    );
+  });
+
+  /* ----- Edit inline: nama, qty, dan harga diubah langsung di tabel ----- */
+  type DraftItem = {
+    bonId: string;
+    itemId: string;
+    nama: string;
+    qty: string;
+    harga: number;
+    namaAwal: string;
+    qtyAwal: string;
+    hargaAwal: number;
+  };
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [galat, setGalat] = useState("");
+  const [draft, setDraft] = useState<Record<string, DraftItem>>({});
+
+  const idBisaEdit = new Set(bisaEdit.map((b) => b.id));
+  const bonAsalOf = (key: string) => bons.find((b) => key.startsWith(`${b.id}-`));
+  const idItemOf = (it: { key: string }) => String((it as unknown as Loose).id ?? it.key);
+  const kunci = (bonId: string, itemId: string) => `${bonId}:${itemId}`;
+  const angkaQty = (v: string) => Number(v.replace(",", "."));
+
+  const mulaiEdit = () => {
+    const awal: Record<string, DraftItem> = {};
+    bon.pengambilan.forEach((g) => {
+      const asal = bonAsalOf(g.key);
+      if (!asal || !idBisaEdit.has(asal.id)) return;
+      g.items.forEach((it) => {
+        const itemId = idItemOf(it);
+        awal[kunci(asal.id, itemId)] = {
+          bonId: asal.id,
+          itemId,
+          nama: it.nama,
+          qty: String(it.qty),
+          harga: it.harga,
+          namaAwal: it.nama,
+          qtyAwal: String(it.qty),
+          hargaAwal: it.harga,
+        };
+      });
+    });
+    setDraft(awal);
+    setGalat("");
+    setEditing(true);
+  };
+
+  const batalEdit = () => {
+    if (saving) return;
+    setEditing(false);
+    setDraft({});
+    setGalat("");
+  };
+
+  const ubah = (k: string, patch: Partial<Pick<DraftItem, "nama" | "qty" | "harga">>) =>
+    setDraft((d) => ({ ...d, [k]: { ...d[k], ...patch } }));
+
+  const simpan = async () => {
+    if (!onSimpan || saving) return;
+
+    // Kelompokkan barang yang berubah per bon asalnya
+    const perBon = new Map<string, PerubahanItem[]>();
+    for (const d of Object.values(draft)) {
+      const qty = angkaQty(d.qty);
+      if (!d.nama.trim()) {
+        setGalat("Nama barang tidak boleh kosong.");
+        return;
+      }
+      if (!Number.isFinite(qty) || qty <= 0) {
+        setGalat("Qty harus lebih dari 0.");
+        return;
+      }
+      if (d.harga <= 0) {
+        setGalat("Harga harus lebih dari 0.");
+        return;
+      }
+      if (d.nama === d.namaAwal && d.qty === d.qtyAwal && d.harga === d.hargaAwal) continue;
+      perBon.set(d.bonId, [
+        ...(perBon.get(d.bonId) ?? []),
+        { id: d.itemId, nama: d.nama.trim(), qty, harga: d.harga },
+      ]);
+    }
+
+    if (perBon.size === 0) {
+      batalEdit();
+      return;
+    }
+
+    setSaving(true);
+    setGalat("");
+    for (const [bonId, items] of perBon) {
+      const ok = await onSimpan(bonId, items);
+      if (!ok) {
+        // Gagal: tetap di mode edit supaya bisa dicoba lagi
+        setSaving(false);
+        return;
+      }
+    }
+    setSaving(false);
+    setEditing(false);
+    setDraft({});
+  };
 
   return (
     // [&_th]:!static: header kolom tabel di dalam dropdown tidak boleh sticky
@@ -840,7 +1022,19 @@ function BonDetailPanel({
           <p className="text-sm text-app-muted">Tidak ada data barang.</p>
         ) : (
           bon.pengambilan.map((g) => {
-            const totalGroup = g.items.reduce((a, it) => a + it.subtotal, 0);
+            // Bon asal pengambilan ini (key digabung "<idBon>-<key>" di groupByDay)
+            const bonAsal = bons.find((b) => g.key.startsWith(`${b.id}-`));
+            const bonLunas = bonAsal ? bonAsal.sisa <= 0 : false;
+            const mentah = bonAsal ? rawItems(bonAsal.raw as PiutangBon) : [];
+
+            // Jumlah per pengambilan ikut berubah saat qty/harga diedit
+            const totalGroup = g.items.reduce((a, it) => {
+              const d = editing && bonAsal ? draft[kunci(bonAsal.id, idItemOf(it))] : undefined;
+              if (!d) return a + it.subtotal;
+              const q = angkaQty(d.qty);
+              return a + Math.round((Number.isFinite(q) ? q : 0) * d.harga);
+            }, 0);
+
             return (
               <div key={g.key} className="space-y-2">
                 {/* HP: 3 kolom, label kecil di atas nilai. sm ke atas: sejajar. */}
@@ -860,8 +1054,12 @@ function BonDetailPanel({
                 </dl>
 
                 {/* Kolom pertama & terakhir dirapatkan ke tepi supaya sejajar dengan teks di atasnya */}
-                <div className="text-xs sm:text-sm [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
-                  <Table density="compact" stickyHeader={false}>
+                <div className="overflow-x-auto text-xs sm:text-sm [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
+                  <Table
+                    density="compact"
+                    stickyHeader={false}
+                    className={editing ? "min-w-[40rem]" : undefined}
+                  >
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
                         <TableHead>Nama Barang</TableHead>
@@ -871,22 +1069,103 @@ function BonDetailPanel({
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {g.items.map((it) => (
-                        <TableRow key={it.key} className="hover:bg-transparent">
-                          <TableCell className="align-top [overflow-wrap:anywhere]">
-                            {it.nama}
-                          </TableCell>
-                          <TableCell align="right" className={`align-top ${NUM}`}>
-                            {it.qty} {it.satuan}
-                          </TableCell>
-                          <TableCell align="right" className={`align-top ${NUM}`}>
-                            {formatRupiah(it.harga)}
-                          </TableCell>
-                          <TableCell align="right" className={`align-top ${NUM}`}>
-                            {formatRupiah(it.subtotal)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                      {g.items.map((it) => {
+                        // Lunas kalau seluruh bonnya lunas, atau barangnya sendiri bertanda lunas
+                        // (dicek di data tampilan dan di data mentah dengan id yang sama).
+                        const idItem = String((it as unknown as Loose).id ?? it.key);
+                        const itemMentah = mentah.find((r) => String(r.id) === idItem);
+                        const lunas =
+                          bonLunas ||
+                          penandaLunas(it) ||
+                          (itemMentah ? penandaLunas(itemMentah) : false);
+                        const coret = lunas ? "text-app-muted line-through" : "";
+
+                        // Draft hanya ada untuk barang pada bon yang boleh diedit
+                        const kd = bonAsal && editing ? draft[kunci(bonAsal.id, idItem)] : undefined;
+                        const qtyLive = kd ? angkaQty(kd.qty) : it.qty;
+                        const subtotalLive = kd
+                          ? Math.round((Number.isFinite(qtyLive) ? qtyLive : 0) * kd.harga)
+                          : it.subtotal;
+                        const kdKey = bonAsal ? kunci(bonAsal.id, idItem) : "";
+
+                        return (
+                          <TableRow
+                            key={it.key}
+                            className={`hover:bg-transparent ${lunas ? "opacity-60" : ""}`}
+                          >
+                            <TableCell
+                              className={`${kd ? "align-middle" : "align-top"} [overflow-wrap:anywhere] ${coret}`}
+                            >
+                              {kd ? (
+                                <div className="min-w-[10rem]">
+                                  <Input
+                                    inputSize="sm"
+                                    variant="underline"
+                                    type="text"
+                                    aria-label={`Nama barang ${it.nama}`}
+                                    placeholder="Nama barang"
+                                    value={kd.nama}
+                                    disabled={saving}
+                                    invalid={!kd.nama.trim()}
+                                    onChange={(e) => ubah(kdKey, { nama: e.target.value })}
+                                  />
+                                </div>
+                              ) : (
+                                it.nama
+                              )}
+                            </TableCell>
+                            <TableCell align="right" className={`${kd ? "align-middle" : "align-top"} ${NUM} ${coret}`}>
+                              {kd ? (
+                                <div className="ml-auto flex items-center justify-end gap-1.5">
+                                  <div className="w-20">
+                                    <Input
+                                      inputSize="sm"
+                                    variant="underline"
+                                      type="text"
+                                      inputMode="decimal"
+                                      aria-label={`Qty ${it.nama}`}
+                                      className="text-right"
+                                      value={kd.qty}
+                                      disabled={saving}
+                                      invalid={!Number.isFinite(angkaQty(kd.qty)) || angkaQty(kd.qty) <= 0}
+                                      onChange={(e) => ubah(kdKey, { qty: e.target.value })}
+                                    />
+                                  </div>
+                                  <span className="text-app-muted">{it.satuan}</span>
+                                </div>
+                              ) : (
+                                <>
+                                  {it.qty} {it.satuan}
+                                </>
+                              )}
+                            </TableCell>
+                            <TableCell align="right" className={`${kd ? "align-middle" : "align-top"} ${NUM} ${coret}`}>
+                              {kd ? (
+                                <div className="ml-auto w-36">
+                                  <RupiahInput
+                                    inputSize="sm"
+                                    variant="underline"
+                                    aria-label={`Harga ${it.nama}`}
+                                    className="text-right"
+                                    value={kd.harga}
+                                    disabled={saving}
+                                    invalid={kd.harga <= 0}
+                                    onValueChange={(v) => ubah(kdKey, { harga: v })}
+                                  />
+                                </div>
+                              ) : (
+                                formatRupiah(it.harga)
+                              )}
+                            </TableCell>
+                            <TableCell
+                              align="right"
+                              className={`${kd ? "align-middle" : "align-top"} ${NUM} ${coret}`}
+                            >
+                              {formatRupiah(subtotalLive)}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
                     </TableBody>
                     <tfoot className="border-t border-app-border">
                       <TableRow className="hover:bg-transparent">
@@ -927,43 +1206,64 @@ function BonDetailPanel({
           </dl>
         )}
 
-        {/* Aksi minimalis: Edit = teks polos, Bayar = tombol kecil bersudut.
+        {/* Edit inline: ubah qty/harga langsung di tabel, lalu Simpan.
             HP: berbagi lebar rata. sm ke atas: rata kanan. */}
+        {editing && (
+          <p className="text-xs text-app-muted">
+            Ubah nama, qty, atau harga langsung di tabel, lalu tekan Simpan.
+          </p>
+        )}
+        {galat && <Alert tone="danger">{galat}</Alert>}
+
         <div className="flex items-center gap-1 [&>*]:flex-1 sm:flex-wrap sm:justify-end sm:[&>*]:flex-none">
-          {onEdit &&
-            bons
-              .filter((b) => {
-                const raw = b.raw as Loose;
-                return (
-                  b.dibayar === 0 &&
-                  b.sisa > 0 &&
-                  !raw.transaksiId &&
-                  raw.status === "BELUM_LUNAS"
-                );
-              })
-              .map((b) => (
+          {editing ? (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="!h-8 !rounded-lg !px-3 text-xs font-medium"
+                disabled={saving}
+                onClick={batalEdit}
+              >
+                Batal
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                className="!h-8 !rounded-lg !px-4 text-xs font-medium"
+                loading={saving}
+                onClick={() => void simpan()}
+              >
+                Simpan
+              </Button>
+            </>
+          ) : (
+            <>
+              {/* Hanya muncul kalau ada bon hari ini yang masih boleh diedit */}
+              {onSimpan && bisaEdit.length > 0 && (
                 <Button
-                  key={b.id}
                   size="sm"
                   variant="ghost"
                   className="!h-8 !rounded-lg !px-3 text-xs font-medium text-app-muted hover:text-app-text"
-                  onClick={() => onEdit(b.id)}
+                  onClick={mulaiEdit}
                 >
-                  {bons.length > 1 ? `Edit ${b.kode}` : "Edit Bon"}
+                  Edit Bon
                 </Button>
-              ))}
+              )}
 
-          {/* Satu tombol untuk semua bon belum lunas pada hari ini */}
-          {adaSisa && canPay && (
-            <Button
-              size="sm"
-              variant="primary"
-              className="!h-8 !rounded-lg !px-4 text-xs font-medium"
-              disabled={paying}
-              onClick={() => onBayar(bons.filter((x) => x.sisa > 0))}
-            >
-              Bayar
-            </Button>
+              {/* Satu tombol untuk semua bon belum lunas pada hari ini */}
+              {adaSisa && canPay && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  className="!h-8 !rounded-lg !px-4 text-xs font-medium"
+                  disabled={paying}
+                  onClick={() => onBayar(bons.filter((x) => x.sisa > 0))}
+                >
+                  Bayar
+                </Button>
+              )}
+            </>
           )}
         </div>
       </section>

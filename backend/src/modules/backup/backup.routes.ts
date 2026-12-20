@@ -1,118 +1,117 @@
 import { FastifyInstance } from "fastify";
-import { prisma } from "../../shared/db.js";
+import { z } from "zod";
+import { Role } from "@prisma/client";
 import { authenticate } from "../../middleware/authenticate.js";
 import { requirePermissions } from "../../middleware/authorize.js";
 import { PERMISSIONS } from "../../shared/permissions.js";
-import { AppError, NotFoundError } from "../../shared/errors.js";
-import { buatBackupManual, daftarkanBackupOtomatis, batalkanBackupOtomatis, dapatkanRiwayatBackup, unduhBackup, buatBackupPengamanSebelumRestore, jalankanRestore, hapusBackup } from "./backup.service.js";
+import { AppError } from "../../shared/errors.js";
+import {
+  BACKUP_SCOPES,
+  MAX_BACKUP_FILE_BYTES,
+  executeRestoreFromPayload,
+  generateBackupJson,
+  getBackupMeta,
+  validateBackupPayload,
+  type BackupScope,
+} from "./backup.service.js";
+
+const exportSchema = z.object({
+  scopes: z.array(z.enum(BACKUP_SCOPES)).min(1).default(["all"]),
+});
+
+const restoreSchema = z.object({
+  payload: z.unknown(),
+  mode: z.enum(["simulate", "merge", "empty"]).default("simulate"),
+  confirm: z.boolean().default(false),
+});
 
 export async function backupRoutes(app: FastifyInstance) {
   app.addHook("preHandler", authenticate);
 
-  // ===== BACKUP MANUAL =====
-  app.post("/manual", { preHandler: [requirePermissions(PERMISSIONS.pengaturanUpdate)] }, async (request, reply) => {
-    try {
-      const userId = (request as any).user?.id || "system";
-      const result = await buatBackupManual(userId);
-      return reply.send({ ok: true, data: result });
-    } catch (err: any) {
-      const status = err.status || 500;
-      return reply.status(status).send({ ok: false, error: err.message });
+  // Info metadata, jumlah record tiap tabel, backup terakhir, & riwayat dari AuditLog
+  app.get(
+    "/meta",
+    { preHandler: [requirePermissions(PERMISSIONS.pengaturanRead)] },
+    async (_request, reply) => {
+      const meta = await getBackupMeta();
+      return reply.send({ ok: true, data: meta });
     }
-  });
+  );
 
-  // ===== BACKUP OTOMATIS =====
-  app.post<{
-    Body: { frekuensi: "harian" | "mingguan" | "bulanan"; waktu: string; retensiHari: number };
-  }>("/otomatis/daftarkan", { preHandler: [requirePermissions(PERMISSIONS.pengaturanUpdate)] }, async (request, reply) => {
-    try {
-      const storeId = (request as any).user?.storeId || "default-store";
-      const { frekuensi, waktu, retensiHari } = request.body;
-      if (!frekuensi || !waktu) {
-        return reply.status(400).send({ ok: false, error: "Frekuensi dan waktu wajib diisi" });
-      }
-      const result = await daftarkanBackupOtomatis(storeId, frekuensi, waktu, retensiHari);
-      return reply.send({ ok: true, data: result });
-    } catch (err: any) {
-      return reply.status(500).send({ ok: false, error: err.message });
-    }
-  });
-
-  app.post("/otomatis/batalkan", { preHandler: [requirePermissions(PERMISSIONS.pengaturanUpdate)] }, async (request, reply) => {
-    try {
-      const storeId = (request as any).user?.storeId || "default-store";
-      const result = await batalkanBackupOtomatis(storeId);
-      return reply.send({ ok: true, data: result });
-    } catch (err: any) {
-      return reply.status(500).send({ ok: false, error: err.message });
-    }
-  });
-
-  // ===== RIWAYAT BACKUP =====
-  app.get<{ Querystring: { jenis?: string; status?: string; tanggal?: string } }>(
+  // Kompatibilitas endpoint riwayat yang dipakai frontend lama
+  app.get(
     "/riwayat",
     { preHandler: [requirePermissions(PERMISSIONS.pengaturanRead)] },
+    async (_request, reply) => {
+      const meta = await getBackupMeta();
+      return reply.send({ ok: true, data: meta.riwayat });
+    }
+  );
+
+  // Buat & unduh backup JSON terstruktur nyata (tanpa rahasia/password)
+  app.post(
+    "/export",
+    {
+      preHandler: [requirePermissions(PERMISSIONS.pengaturanRead)],
+      bodyLimit: 1024 * 1024,
+    },
     async (request, reply) => {
-    try {
-      const storeId = (request as any).user?.storeId || "default-store";
-      const filter = request.query;
-      const result = await dapatkanRiwayatBackup(storeId, filter);
+      const parsed = exportSchema.safeParse(request.body ?? { scopes: ["all"] });
+      if (!parsed.success) {
+        throw new AppError("Pilihan cakupan backup tidak valid.", 400);
+      }
+      const userId = request.user.id;
+      const result = await generateBackupJson(
+        userId,
+        parsed.data.scopes as BackupScope[]
+      );
       return reply.send({ ok: true, data: result });
-    } catch (err: any) {
-      return reply.status(500).send({ ok: false, error: err.message });
     }
-  });
+  );
 
-  // ===== UNDHAP BACKUP =====
-  app.get<{ Params: { backupId: string } }>("/:backupId/unduh", { preHandler: [requirePermissions(PERMISSIONS.pengaturanRead)] }, async (request, reply) => {
-    try {
-      const backupId = request.params.backupId;
-      const result = await unduhBackup(backupId);
-      return reply.send({ ok: true, data: result });
-    } catch (err: any) {
-      return reply.status(500).send({ ok: false, error: err.message });
-    }
-  });
-
-  // ===== RESTORE DATA =====
-  app.post<{
-    Body: { backupId: string; opsi?: { denganPengaman?: boolean; validasiHanya?: boolean } };
-  }>("/restore", { preHandler: [requirePermissions(PERMISSIONS.pengaturanUpdate)] }, async (request, reply) => {
-    try {
-      const backupId = request.body.backupId;
-      const userId = (request as any).user?.id || "system";
-      const opsi = request.body.opsi || { denganPengaman: true, validasiHanya: false };
-      const result = await jalankanRestore(backupId, userId, opsi);
-      return reply.send({ ok: true, data: result });
-    } catch (err: any) {
-      return reply.status(500).send({ ok: false, error: err.message });
-    }
-  });
-
-  // ===== BACKUP PENGAMAN SEBELUM RESTORE =====
-  app.post<{ Params: { backupId: string } }>(
-    "/restore/pengaman/:backupId",
-    { preHandler: [requirePermissions(PERMISSIONS.pengaturanUpdate)] },
+  // Validasi file backup JSON (checksum, versi, field rahasia, konflik ID) tanpa menulis DB
+  app.post(
+    "/restore/validate",
+    {
+      preHandler: [requirePermissions(PERMISSIONS.pengaturanUpdate)],
+      bodyLimit: MAX_BACKUP_FILE_BYTES,
+    },
     async (request, reply) => {
-    try {
-      const backupId = request.params.backupId;
-      const userId = (request as any).user?.id || "system";
-      const result = await buatBackupPengamanSebelumRestore("default-store", userId);
+      const body = request.body as { payload?: unknown } | unknown;
+      const raw =
+        body && typeof body === "object" && "payload" in body
+          ? (body as { payload: unknown }).payload
+          : body;
+      const result = await validateBackupPayload(raw);
       return reply.send({ ok: true, data: result });
-    } catch (err: any) {
-      return reply.status(500).send({ ok: false, error: err.message });
     }
-  });
+  );
 
-  // ===== HAPUS BACKUP =====
-  app.delete<{ Params: { backupId: string } }>("/:backupId", { preHandler: [requirePermissions(PERMISSIONS.pengaturanUpdate)] }, async (request, reply) => {
-    try {
-      const backupId = request.params.backupId;
-      const userId = (request as any).user?.id || "system";
-      const result = await hapusBackup(backupId, userId);
+  // Eksekusi restore data — khusus OWNER atau ADMIN dengan izin pengaturanUpdate
+  app.post(
+    "/restore",
+    {
+      preHandler: [requirePermissions(PERMISSIONS.pengaturanUpdate)],
+      bodyLimit: MAX_BACKUP_FILE_BYTES,
+    },
+    async (request, reply) => {
+      if (request.user.role !== Role.OWNER && request.user.role !== Role.ADMIN) {
+        throw new AppError(
+          "Hanya Owner atau Admin berizin yang dapat menjalankan restore data.",
+          403
+        );
+      }
+      const parsed = restoreSchema.safeParse(request.body);
+      if (!parsed.success) {
+        throw new AppError("Permintaan restore tidak valid.", 400);
+      }
+      const result = await executeRestoreFromPayload(
+        parsed.data.payload,
+        request.user.id,
+        parsed.data.mode,
+        parsed.data.confirm
+      );
       return reply.send({ ok: true, data: result });
-    } catch (err: any) {
-      return reply.status(500).send({ ok: false, error: err.message });
     }
-  });
+  );
 }

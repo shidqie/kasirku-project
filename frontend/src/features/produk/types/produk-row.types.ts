@@ -2,6 +2,8 @@ import type { ProdukItem } from "@/features/produk/types/produk-menu.types";
 
 export type ProdukRow = ProdukItem & {
   merek?: string;
+  /** Atribut pembeda untuk baris varian (mis. "Strawberry"). */
+  atribut?: string | null;
   /** Terisi pada baris induk: jumlah varian */
   varianCount?: number;
   /** Terisi pada baris induk: satuan varian berbeda-beda, stok tidak dijumlah */

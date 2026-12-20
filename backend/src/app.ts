@@ -8,6 +8,7 @@ import { registerRateLimit } from "./middleware/rate-limit.js";
 import { adminRegistrationsRoutes } from "./modules/admin-registrations/admin-registrations.routes.js";
 import { auditRoutes } from "./modules/audit/audit.routes.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
+import { backupRoutes } from "./modules/backup/backup.routes.js";
 import { notificationsRoutes } from "./modules/notifications/notifications.routes.js";
 import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
 import { dokumenStokRoutes } from "./modules/dokumen-stok/dokumen-stok.routes.js";
@@ -84,6 +85,7 @@ export async function buildApp() {
   await app.register(dashboardRoutes, { prefix: "/api/dashboard" });
   await app.register(syncRoutes, { prefix: "/api/sync" });
   await app.register(auditRoutes, { prefix: "/api/audit" });
+  await app.register(backupRoutes, { prefix: "/api/backup" });
   await app.register(storageRoutes, { prefix: "/api/storage" });
   await app.register(realtimeRoutes, { prefix: "/api/realtime" });
   await app.register(realtimeStreamRoutes, { prefix: "/api/realtime" });

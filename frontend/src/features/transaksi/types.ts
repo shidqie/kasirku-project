@@ -67,7 +67,7 @@ export interface TransaksiDTO {
   total: number;
   bayar: number;
   kembalian: number;
-  pelanggan?: { id: string; nama: string } | null;
+  pelanggan?: { id: string; nama: string; telepon?: string | null } | null;
   user?: { id: string; nama: string } | null;
   items: TransaksiItemDTO[];
   payments: PaymentDTO[];

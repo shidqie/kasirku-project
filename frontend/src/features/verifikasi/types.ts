@@ -11,6 +11,7 @@ export interface Registration {
   role: "KASIR" | "OWNER";
   status: RegistrationStatus;
   rejectionReason: string | null;
+  emailVerifiedAt: string | null;
   verifiedAt: string | null;
   createdAt: string;
   verifiedByUser: { id: string; nama: string } | null;

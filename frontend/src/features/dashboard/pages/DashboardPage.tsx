@@ -65,38 +65,7 @@ export function DashboardPage() {
           Ringkasan hari ini gagal dimuat. Muat ulang halaman untuk mencoba lagi.
         </p>
       ) : (
-        <>
-          <RevenueSummary {...data} />
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            <Link
-              to="/persediaan/stok"
-              className="rounded-xl border border-app-border bg-app-surface px-3 py-2.5 hover:bg-app-subtle"
-            >
-              <p className="text-[11px] text-app-muted">Stok menipis</p>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums text-warning">
-                {data.stokMenipis ?? 0}
-              </p>
-            </Link>
-            <Link
-              to="/persediaan/stok"
-              className="rounded-xl border border-app-border bg-app-surface px-3 py-2.5 hover:bg-app-subtle"
-            >
-              <p className="text-[11px] text-app-muted">Stok habis</p>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums text-danger">
-                {data.stokHabis ?? 0}
-              </p>
-            </Link>
-            <Link
-              to="/persediaan/supplier"
-              className="rounded-xl border border-app-border bg-app-surface px-3 py-2.5 hover:bg-app-subtle"
-            >
-              <p className="text-[11px] text-app-muted">Supplier datang</p>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums text-app-text">
-                {data.supplierDatangHariIni ?? 0}
-              </p>
-            </Link>
-          </div>
-        </>
+        <RevenueSummary {...data} />
       )}
 
       {waitingCount > 0 && (

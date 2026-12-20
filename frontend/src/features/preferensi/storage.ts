@@ -1,6 +1,6 @@
 /** Kunci dan pembaca preferensi di localStorage, dipakai bersama halaman Preferensi, Produk, dan Kasir. */
 export const PRODUK_COLS_KEY = "kasirku_produk_cols";
-export const SOUND_BEEP_KEY = "kasirku_sound_beep";
+export { SOUND_BEEP_KEY } from "@/lib/soundPreferences";
 
 export interface ProdukColsPrefs {
   foto: boolean;

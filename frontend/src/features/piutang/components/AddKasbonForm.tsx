@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Plus, ScanLine, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Plus, Save, ScanLine, Search, Trash2, X } from "lucide-react";
 import { ambilKatalogPos } from "@/features/produk/service";
 import { daftarSatuanJual } from "@/features/produk/utils";
 import { ScannerDrawer } from "@/features/transaksi/components/scanner/ScannerDrawer";
@@ -78,6 +78,9 @@ const newRow = (init?: Partial<Row>): Row => ({
 
 /** Field yang hanya ditampilkan: tidak bisa diklik, difokus, atau diketik. */
 const LOCKED_INPUT = "cursor-not-allowed select-none caret-transparent";
+
+/** Nilai khusus di dropdown pengambil: ketik nama sendiri. */
+const PENGAMBIL_MANUAL = "__manual__";
 
 const isRowEmpty = (r: Row) => !r.namaItem.trim() && !r.harga.trim();
 
@@ -267,6 +270,8 @@ export function AddKasbonForm({
 
   const [pelangganId, setPelangganId] = useState("");
   const [namaPengambil, setNamaPengambil] = useState("");
+  // true = pengguna memilih "Lainnya (ketik manual)" di dropdown pengambil.
+  const [pengambilManual, setPengambilManual] = useState(false);
   const [catatan, setCatatan] = useState("");
   const [tanggalMode, setTanggalMode] = useState<"auto" | "manual">("auto");
   // Tanggal (yyyy-mm-dd) dan jam (HH:mm) dipisah agar bisa diisi sendiri-sendiri.
@@ -375,17 +380,23 @@ export function AddKasbonForm({
   );
   const punyaAnggota = anggota.length > 0;
 
-  /* Pilihan pengambil: pelanggan sendiri + anggotanya */
+  /* Pilihan pengambil: pelanggan sendiri + anggotanya + opsi ketik manual */
   const pengambilOptions = useMemo(
     () =>
       pelangganAktif
         ? [
             { value: pelangganAktif.nama, label: pelangganAktif.nama, description: "Pelanggan" },
             ...anggota.map((a) => ({ value: a.nama, label: a.nama, description: "Anggota" })),
+            { value: PENGAMBIL_MANUAL, label: "Lainnya (ketik manual)" },
           ]
         : [],
     [pelangganAktif, anggota]
   );
+
+  /* Dropdown pengambil aktif hanya jika ada anggota; input teks hanya jika
+     tanpa anggota atau saat "Lainnya" dipilih. Tidak pernah tampil dobel. */
+  const tampilDropdownPengambil = punyaAnggota;
+  const tampilInputPengambil = !punyaAnggota || pengambilManual;
 
   // Ganti pelanggan -> pengambil kembali ke nama pelanggan itu sendiri.
   // Tanpa anggota, pengambil selalu pelanggan itu sendiri.
@@ -393,6 +404,7 @@ export function AddKasbonForm({
   useEffect(() => {
     if (open) {
       setNamaPengambil(pelangganAktif?.nama ?? "");
+      setPengambilManual(false);
     }
   }, [open, pelangganAktif]);
 
@@ -773,16 +785,26 @@ export function AddKasbonForm({
         <span className="text-xl font-bold sm:text-2xl">{formatRupiah(total)}</span>
       </div>
       <div className="grid grid-cols-[1fr_2fr] gap-3">
-        <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
+        <Button
+          type="button"
+          variant="outline"
+          fullWidth
+          leftIcon={<X size={18} />}
+          onClick={onClose}
+          disabled={loading}
+        >
           Batal
         </Button>
         <Button
           type="submit"
           form={formId}
+          fullWidth
+          leftIcon={<Save size={18} />}
           loading={loading}
+          loadingLabel="Menyimpan"
           disabled={!semuaBarisValid || Boolean(tanggalError)}
         >
-          Simpan Kasbon Manual
+          Simpan
         </Button>
       </div>
     </div>
@@ -910,27 +932,48 @@ export function AddKasbonForm({
 
           {/* Pengambil & kasir: bertumpuk di HP, berdampingan mulai sm */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 [&>*]:min-w-0">
-            <Field label="Nama yang mengambil" htmlFor={`${uid}-pengambil`} required>
+            <Field
+              label="Nama yang mengambil"
+              htmlFor={
+                tampilInputPengambil
+                  ? `${uid}-pengambil`
+                  : `${uid}-pengambil-pilihan`
+              }
+              required
+            >
               <div className="space-y-2">
-                {punyaAnggota && (
+                {tampilDropdownPengambil && (
                   <Dropdown
                     id={`${uid}-pengambil-pilihan`}
                     variant="underline"
                     placeholder="Pilih pelanggan atau anggota"
-                    value={namaPengambil}
-                    onChange={setNamaPengambil}
+                    value={pengambilManual ? PENGAMBIL_MANUAL : namaPengambil}
+                    onChange={(v) => {
+                      if (v === PENGAMBIL_MANUAL) {
+                        setPengambilManual(true);
+                        setNamaPengambil("");
+                      } else {
+                        setPengambilManual(false);
+                        setNamaPengambil(v);
+                      }
+                    }}
                     options={pengambilOptions}
                     aria-label="Pilihan nama pengambil"
                   />
                 )}
-                <Input
-                  id={`${uid}-pengambil`}
-                  variant="underline"
-                  value={namaPengambil}
-                  onChange={(e) => setNamaPengambil(e.target.value)}
-                  maxLength={100}
-                  placeholder={pelangganAktif ? "Nama pengambil barang" : "Pilih pelanggan dulu"}
-                />
+                {tampilInputPengambil && (
+                  <Input
+                    id={`${uid}-pengambil`}
+                    variant="underline"
+                    value={namaPengambil}
+                    onChange={(e) => setNamaPengambil(e.target.value)}
+                    maxLength={100}
+                    autoFocus={pengambilManual}
+                    placeholder={
+                      pelangganAktif ? "Nama pengambil barang" : "Pilih pelanggan dulu"
+                    }
+                  />
+                )}
               </div>
             </Field>
             <Field label="Kasir" htmlFor={`${uid}-kasir`}>
@@ -1049,13 +1092,26 @@ export function AddKasbonForm({
 
           {/* Daftar barang */}
           <section>
-            <div className="flex items-baseline justify-between gap-3 border-b border-app-border pb-3">
-              <h3 className="whitespace-nowrap text-base font-bold">
-                Daftar Barang ({filledRows.length})
-              </h3>
-              <span className="whitespace-nowrap text-right text-xs text-app-muted">
-                Enter di harga = baris baru
-              </span>
+            <div className="flex items-center justify-between gap-3 border-b border-app-border pb-3">
+              <div className="min-w-0">
+                <h3 className="whitespace-nowrap text-base font-bold">
+                  Daftar Barang ({filledRows.length})
+                </h3>
+                <p className="mt-0.5 hidden text-xs text-app-muted sm:block">
+                  Enter di harga = baris baru
+                </p>
+              </div>
+              {/* Desktop: tombol kecil di header */}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                leftIcon={<Plus size={16} />}
+                className="max-sm:hidden"
+                onClick={addRow}
+              >
+                Tambah
+              </Button>
             </div>
 
             <div className="divide-y divide-app-border">
@@ -1220,14 +1276,17 @@ export function AddKasbonForm({
               })}
             </div>
 
+            {/* HP: tombol lebar penuh di bawah daftar, mudah dijangkau jempol */}
             <Button
               type="button"
               variant="outline"
+              size="lg"
+              fullWidth
+              leftIcon={<Plus size={18} />}
+              className="mt-3 sm:hidden"
               onClick={addRow}
-              className="mt-3 w-full sm:w-auto"
             >
-              <Plus className="mr-1.5 h-4 w-4" />
-              Tambah Baris
+              Tambah Barang
             </Button>
           </section>
         </form>

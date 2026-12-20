@@ -6,15 +6,19 @@ import {
   googleLoginSchema,
   loginSchema,
   registerSchema,
+  resendVerificationSchema,
   resetPasswordSchema,
+  verifyEmailSchema,
   verifyPinSchema,
 } from "./auth.schema.js";
 import {
   loginWithGoogle,
   registerUser,
   requestPasswordReset,
+  resendVerificationCode,
   resetPasswordWithToken,
   validateUserCredentials,
+  verifyEmailCode,
 } from "./auth.service.js";
 import { verifyOwnerPin } from "./pin-owner.service.js";
 import { permissionsForRole } from "../../shared/permissions.js";
@@ -50,13 +54,46 @@ export async function registerController(
   reply: FastifyReply
 ) {
   const parsed = registerSchema.parse(request.body);
-  const user = await registerUser(parsed);
+  const { emailSent, ...user } = await registerUser(parsed);
 
   // Akun baru masih PENDING: belum boleh mendapat token/sesi.
   return reply.status(201).send({
     ok: true,
-    message: "Pendaftaran berhasil. Akun menunggu verifikasi admin.",
-    data: { user },
+    message: emailSent
+      ? "Pendaftaran berhasil. Cek email untuk kode verifikasi."
+      : "Pendaftaran berhasil, tetapi email verifikasi gagal dikirim. Minta kirim ulang kode.",
+    data: { user, emailSent },
+  });
+}
+
+export async function verifyEmailController(
+  request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const { email, code } = verifyEmailSchema.parse(request.body);
+  enforceEmailRateLimit(email, 10, 15 * 60 * 1000);
+  const result = await verifyEmailCode(email, code);
+
+  return reply.send({
+    ok: true,
+    message: result.alreadyVerified
+      ? "Email sudah terverifikasi."
+      : "Email berhasil diverifikasi. Akun menunggu persetujuan admin.",
+    data: result,
+  });
+}
+
+export async function resendVerificationController(
+  request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const { email } = resendVerificationSchema.parse(request.body);
+  enforceEmailRateLimit(email, 5, 15 * 60 * 1000);
+  await resendVerificationCode(email);
+
+  return reply.send({
+    ok: true,
+    message: "Jika email terdaftar dan belum terverifikasi, kode baru telah dikirim.",
   });
 }
 
@@ -68,6 +105,14 @@ export async function googleLoginController(
   // loginWithGoogle mengembalikan { user, isNew }; isNew true jika akun baru dibuat
   const { user, isNew } = await loginWithGoogle(idToken);
   const token = await reply.jwtSign(user, { expiresIn: "7d" });
+
+  await prisma.auditLog.create({
+    data: {
+      userId: user.id, aksi: "AUTH_LOGIN", entitas: "User", entitasId: user.id,
+      detail: { ipAddress: request.ip, method: "GOOGLE", status: "BERHASIL" },
+    },
+  }).catch(() => {});
+
 
   return reply.status(isNew ? 201 : 200).send({
     ok: true,

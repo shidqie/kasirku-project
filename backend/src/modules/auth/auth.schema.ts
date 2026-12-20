@@ -28,13 +28,25 @@ export const googleLoginSchema = z.object({
   idToken: z.string().min(1, "idToken wajib diisi"),
 });
 
+export const verifyEmailSchema = z.object({
+  email: z.string().email("Format email tidak valid"),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Kode verifikasi harus 6 digit angka"),
+});
+
+export const resendVerificationSchema = z.object({
+  email: z.string().email("Format email tidak valid"),
+});
+
 export const forgotPasswordSchema = z.object({
   email: z.string().email("Format email tidak valid"),
 });
 
 export const resetPasswordSchema = z.object({
   token: z.string().min(1, "Link tidak valid atau sudah kedaluwarsa."),
-  password: z.string().min(6, "Password minimal 6 karakter"),
+  password: z.string().min(8, "Password minimal 8 karakter"),
 });
 
 export const verifyPinSchema = z.object({

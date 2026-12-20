@@ -174,6 +174,16 @@ export function VerifikasiDetailPage() {
             <dt className="text-xs text-app-muted">Waktu daftar</dt>
             <dd className="tabular-nums">{formatTanggalWaktu(data.createdAt)}</dd>
           </div>
+          <div>
+            <dt className="text-xs text-app-muted">Verifikasi email</dt>
+            <dd>
+              {data.emailVerifiedAt ? (
+                <Badge tone="success">Terverifikasi</Badge>
+              ) : (
+                <Badge tone="warning">Belum terverifikasi</Badge>
+              )}
+            </dd>
+          </div>
           {data.verifiedAt && (
             <div>
               <dt className="text-xs text-app-muted">Diverifikasi</dt>

@@ -3,26 +3,24 @@ import { useNavigate } from "react-router-dom";
 import type { MouseEvent, RefObject, UIEvent } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronRight,
   CornerDownRight,
+  FileDown,
+  FileUp,
   Image as ImageIcon,
   MoreHorizontal,
   PackageSearch,
+  Plus,
   ScanLine,
   Tag,
   ToggleRight,
 } from "lucide-react";
-import {
-  AddButton,
-  CancelButton,
-  ExportButton,
-  ImportButton,
-} from "@/components/ui/AppButtons";
+import { CancelButton } from "@/components/ui/AppButtons";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { Tooltip } from "@/components/ui/Tooltip";
 import { IconButton } from "@/components/ui";
 import {
   DataTable,
@@ -31,6 +29,7 @@ import {
 } from "@/components/table/DataTable";
 import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
 import { ScannerDrawer } from "@/features/transaksi/components/scanner/ScannerDrawer";
+import { PiutangHeaderMenu } from "@/features/piutang/components/PiutangHeaderMenu";
 import {
   ProdukDrawer,
   type ProdukDrawerMode,
@@ -435,7 +434,9 @@ export function ProdukPage() {
   );
 
   // TODO(backend): kategori sebaiknya dari API (mis. GET /kategori), bukan localStorage.
+  const [kategoriVer, setKategoriVer] = useState(0);
   const kategoriOptions = useMemo(() => {
+    void kategoriVer;
     try {
       const raw = localStorage.getItem("kasirku_kategori_list");
       const list = raw ? (JSON.parse(raw) as typeof INITIAL_KATEGORI) : INITIAL_KATEGORI;
@@ -443,7 +444,7 @@ export function ProdukPage() {
     } catch {
       return INITIAL_KATEGORI;
     }
-  }, []);
+  }, [kategoriVer]);
 
   const colPrefs = useMemo(readProdukCols, []);
 
@@ -698,20 +699,54 @@ export function ProdukPage() {
   /* ----- ekspor / impor CSV ----- */
 
   // Mengekspor hasil pencarian + filter yang sedang aktif, semua halaman (bukan hanya yang tampil).
-  // Mengembalikan Promise hanya saat berhasil, supaya ExportButton menampilkan
-  // status "Mengekspor" lalu "Terekspor". Saat kosong, tombol tidak berubah status.
-  function handleExport(): Promise<void> | void {
+  function handleExport() {
+    if (loading) return;
     if (filteredGroups.length === 0) {
       toast.error("Tidak ada produk untuk diekspor.");
       return;
     }
     unduhCsv(namaFileProduk(), buatCsvProduk(filteredGroups));
-    return Promise.resolve();
+    toast.success("CSV berhasil diunduh.");
   }
 
   // Impor hanya menambah produk baru. Satu pemanggilan simpanProduk per produk tunggal
   // atau per induk (varian ikut di dalam body induk).
   async function handleImport(k: KelompokImport): Promise<HasilImport> {
+    // Daftarkan kategori baru dari file impor ke daftar kategori lokal agar langsung muncul di filter.
+    try {
+      const raw = localStorage.getItem("kasirku_kategori_list");
+      const existing = raw ? (JSON.parse(raw) as typeof INITIAL_KATEGORI) : [...INITIAL_KATEGORI];
+      const known = new Set(existing.map((item) => item.nama.toLowerCase()));
+      let urutan = existing.reduce((max, item) => Math.max(max, item.urutan), 0);
+      let changed = false;
+      for (const namaKat of [
+        ...k.tunggal.map((t) => t.kategori),
+        ...k.induk.map((g) => g.kategori),
+      ]) {
+        const clean = namaKat.trim();
+        if (!clean || known.has(clean.toLowerCase())) continue;
+        known.add(clean.toLowerCase());
+        urutan += 1;
+        existing.push({
+          id: `kat-${Date.now()}-${urutan}`,
+          nama: clean,
+          deskripsi: "",
+          warna: "#3B82F6",
+          ikon: "Package",
+          urutan,
+          aktif: true,
+          parentId: null,
+        });
+        changed = true;
+      }
+      if (changed) {
+        localStorage.setItem("kasirku_kategori_list", JSON.stringify(existing));
+        setKategoriVer((v) => v + 1);
+      }
+    } catch {
+      // Abaikan bila localStorage tidak tersedia.
+    }
+
     const hasil: HasilImport = { berhasil: 0, gagal: [] };
     const kirim = async (label: string, payload: Record<string, unknown>) => {
       try {
@@ -940,6 +975,29 @@ export function ProdukPage() {
     Boolean(filterValues.kondisi) ||
     filterValues.status !== "aktif";
 
+  // Menu titik tiga di header: Tambah produk, Import, Export CSV.
+  const headerMenuItems = [
+    ...(canCreate
+      ? [
+          {
+            label: "Tambah produk",
+            icon: <Plus className="h-4 w-4" />,
+            onClick: openCreate,
+          },
+          {
+            label: "Import produk",
+            icon: <FileUp className="h-4 w-4" />,
+            onClick: () => setImportOpen(true),
+          },
+        ]
+      : []),
+    {
+      label: "Export CSV",
+      icon: <FileDown className="h-4 w-4" />,
+      onClick: handleExport,
+    },
+  ];
+
   // Tombol scan di ujung kolom pencarian (di toolbar tabel).
   const scanButton = (
     <IconButton
@@ -957,26 +1015,22 @@ export function ProdukPage() {
         ref={pageRef}
         className="mx-auto flex h-[calc(100dvh-var(--page-offset,7rem))] w-full min-w-0 max-w-7xl flex-col space-y-3 sm:space-y-6 lg:space-y-4"
       >
-        <header className="flex shrink-0 items-center justify-between gap-3">
-          <h1 className="min-w-0 truncate text-lg font-semibold leading-tight tracking-tight sm:text-xl lg:text-2xl">
+        {/* HP: judul di tengah, menu di kanan (sama seperti Piutang).
+            sm ke atas: judul kiri, menu kanan. */}
+        <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 sm:flex sm:justify-between sm:gap-3">
+          {/* HP: tombol back ke Beranda. Desktop: tidak ditampilkan. */}
+          <IconButton
+            size="sm"
+            label="Kembali ke Beranda"
+            icon={<ArrowLeft className="h-4 w-4" />}
+            className="-ml-2 justify-self-start sm:hidden"
+            onClick={() => navigate("/")}
+          />
+          <h1 className="min-w-0 truncate text-center text-base font-semibold leading-tight tracking-tight sm:text-left sm:text-xl lg:text-2xl">
             Produk &amp; Harga
           </h1>
-          <div className="flex shrink-0 items-center gap-2">
-            <ExportButton responsive onClick={handleExport} disabled={loading}>
-              Export CSV
-            </ExportButton>
-            {canCreate && (
-              <>
-                <ImportButton responsive onClick={() => setImportOpen(true)}>
-                  Import
-                </ImportButton>
-                <Tooltip content="Tambah Produk" side="bottom" align="end" hideFrom="md">
-                  <AddButton variant="primary" onClick={openCreate} className="shrink-0">
-                    Tambah produk
-                  </AddButton>
-                </Tooltip>
-              </>
-            )}
+          <div className="flex shrink-0 items-center gap-2 justify-self-end">
+            <PiutangHeaderMenu items={headerMenuItems} />
           </div>
         </header>
 

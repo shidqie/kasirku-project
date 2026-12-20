@@ -7,6 +7,9 @@ import { canAccessMenuItem, MENU_ITEMS, MenuItem } from "./menu.config";
 import { LoginPage } from "@/features/auth/pages/LoginPage";
 import { DaftarPage } from "@/features/auth/pages/DaftarPage";
 import { MenungguVerifikasiPage } from "@/features/auth/pages/MenungguVerifikasiPage";
+import { VerifikasiEmailPage } from "@/features/auth/pages/VerifikasiEmailPage";
+import { LupaPasswordPage } from "@/features/auth/pages/LupaPasswordPage";
+import { ResetPasswordPage } from "@/features/auth/pages/ResetPasswordPage";
 import {
   VerifikasiDetailPage,
   VerifikasiRegistrasiPage,
@@ -123,7 +126,10 @@ const verifikasiMenu = MENU_ITEMS.find(
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   { path: "/daftar", element: <DaftarPage /> },
+  { path: "/daftar/verifikasi-email", element: <VerifikasiEmailPage /> },
   { path: "/daftar/menunggu", element: <MenungguVerifikasiPage /> },
+  { path: "/lupa-password", element: <LupaPasswordPage /> },
+  { path: "/reset-password", element: <ResetPasswordPage /> },
   // Halaman rahasia owner: tanpa layout/menu kasir dan di luar guard login.
   { path: "/owner/piutang", element: <PiutangPageOwner /> },
   {

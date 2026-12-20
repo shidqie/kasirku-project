@@ -4,10 +4,18 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type MouseEvent,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import { FileDown, ReceiptText, ShieldAlert, Wallet } from "lucide-react";
+import {
+  ArrowLeft,
+  FileDown,
+  Plus,
+  ReceiptText,
+  ShieldAlert,
+  Wallet,
+} from "lucide-react";
 import { formatRupiah } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
@@ -72,6 +80,19 @@ const getPiutangId = (p: PiutangSummaryItem) => p.pelangganId;
 const isLewatLimit = (p: PiutangSummaryItem) =>
   p.limitPiutang > 0 && p.totalSisa > p.limitPiutang;
 
+/** true kalau lebar layar di bawah breakpoint md (768px). */
+function useIsMobile() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia("(max-width: 767px)");
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia("(max-width: 767px)").matches,
+    () => false
+  );
+}
+
 /* ---------------------------------------------------------------------------
  * Live search
  * - Tidak peka huruf besar/kecil dan aksen.
@@ -117,6 +138,7 @@ function buildMatcher(rawQuery: string): ((p: PiutangSummaryItem) => boolean) | 
 export function PiutangPage() {
   const navigate = useNavigate();
   const toast = useToast();
+  const isMobile = useIsMobile();
   const user = useAuthStore((s) => s.user);
   const canCreatePiutang = hasPermission(user, PERMISSIONS.piutangCreate);
   const canPayPiutang = hasPermission(user, PERMISSIONS.piutangPay);
@@ -222,6 +244,16 @@ export function PiutangPage() {
   };
 
   const headerMenuItems = [
+    // Di mobile, "Tambah kasbon" pindah ke menu titik tiga
+    ...(isMobile && canCreatePiutang
+      ? [
+          {
+            label: "Tambah kasbon",
+            icon: <Plus className="h-4 w-4" />,
+            onClick: () => setOpenAdd(true),
+          },
+        ]
+      : []),
     {
       label: pdfLoading ? "Menyiapkan PDF..." : "Unduh PDF",
       icon: <FileDown className="h-4 w-4" />,
@@ -315,13 +347,27 @@ export function PiutangPage() {
         ref={pageRef}
         className="mx-auto flex w-full min-w-0 max-w-7xl flex-col space-y-3 sm:space-y-6 h-[calc(100dvh-var(--page-offset,7rem))] lg:space-y-4"
       >
-        <header className="flex shrink-0 items-center justify-between gap-3">
-          <h1 className="min-w-0 truncate text-lg font-semibold leading-tight tracking-tight sm:text-xl lg:text-2xl">
+        {/* Grid 3 kolom (1fr auto 1fr): kiri = back, tengah = judul, kanan = aksi.
+            Kolom kiri dan kanan sama lebar sehingga judul selalu tepat di tengah. */}
+        <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <div className="flex justify-start">
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              aria-label="Kembali"
+              className="-ml-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-app-text hover:bg-app-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-text"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+          </div>
+
+          <h1 className="min-w-0 truncate text-center text-base font-semibold leading-tight tracking-tight sm:text-xl lg:text-2xl">
             Piutang &amp; Kasbon
           </h1>
-          <div className="flex shrink-0 items-center gap-2">
+
+          <div className="-mr-2 flex shrink-0 items-center justify-end gap-2">
             <PiutangHeaderMenu items={headerMenuItems} />
-            {canCreatePiutang && (
+            {canCreatePiutang && !isMobile && (
               <Tooltip content="Tambah Kasbon" side="bottom" align="end" hideFrom="md">
                 <AddButton variant="primary" onClick={() => setOpenAdd(true)} className="shrink-0">
                   Tambah kasbon

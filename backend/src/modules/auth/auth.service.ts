@@ -10,11 +10,18 @@ import {
   ForbiddenError,
   UnauthorizedError,
 } from "../../shared/errors.js";
-import { sendPasswordResetEmail } from "../../shared/mail.js";
+import {
+  sendPasswordChangedEmail,
+  sendPasswordResetEmail,
+  sendVerificationCodeEmail,
+} from "../../shared/mail.js";
 import { permissionsForRole } from "../../shared/permissions.js";
 import { LoginInput, RegisterInput } from "./auth.schema.js";
 
-const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+const VERIFICATION_CODE_TTL_MS = 10 * 60 * 1000;
+const VERIFICATION_MAX_ATTEMPTS = 5;
+const VERIFICATION_RESEND_COOLDOWN_MS = 60 * 1000;
 const BCRYPT_ROUNDS = 10;
 const googleClient = new OAuth2Client();
 
@@ -73,6 +80,59 @@ export function timingSafeHashEquals(aHex: string, bHex: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+/** Kode verifikasi 6 digit, selalu berawalan nol bila perlu. */
+export function generateVerificationCode(): string {
+  return crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
+}
+
+function invalidEmailCodeError(): AppError {
+  return new AppError(
+    "Kode verifikasi tidak valid atau sudah kedaluwarsa.",
+    400,
+    "INVALID_VERIFICATION_CODE"
+  );
+}
+
+/** Simpan kode baru (menggantikan kode lama) lalu kirim lewat email. */
+async function issueVerificationCode(user: {
+  id: string;
+  email: string;
+}): Promise<void> {
+  const code = generateVerificationCode();
+  const codeHash = await bcrypt.hash(code, BCRYPT_ROUNDS);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + VERIFICATION_CODE_TTL_MS);
+
+  await prisma.emailVerificationToken.upsert({
+    where: { userId: user.id },
+    create: {
+      userId: user.id,
+      codeHash,
+      expiresAt,
+      lastSentAt: now,
+      attempts: 0,
+    },
+    update: {
+      codeHash,
+      expiresAt,
+      lastSentAt: now,
+      attempts: 0,
+      usedAt: null,
+    },
+  });
+
+  try {
+    await sendVerificationCodeEmail(user.email, code);
+  } catch (e) {
+    // Kode yang gagal terkirim dihapus agar pengguna bisa langsung mencoba lagi
+    // tanpa menunggu jeda 60 detik.
+    await prisma.emailVerificationToken
+      .deleteMany({ where: { userId: user.id } })
+      .catch(() => {});
+    throw e;
+  }
+}
+
 function sanitizeName(raw: string | undefined, email: string): string {
   const cleaned = (raw ?? "")
     .replace(/[\u0000-\u001f\u007f<>]/g, "")
@@ -109,6 +169,42 @@ function accountStatusError(user: {
     );
   }
   return null;
+}
+
+/**
+ * Syarat masuk: akun aktif, email sudah diverifikasi, lalu disetujui admin.
+ * Status REJECTED/SUSPENDED diperiksa lebih dulu agar alasannya tetap tampil
+ * walau email pendaftar belum diverifikasi.
+ */
+function assertLoginAllowed(user: {
+  aktif: boolean;
+  status: StatusAkun;
+  emailVerifiedAt: Date | null;
+  rejectionReason: string | null;
+}) {
+  if (!user.aktif) {
+    throw new AppError(
+      "Akun Anda dinonaktifkan. Hubungi admin.",
+      403,
+      "SUSPENDED"
+    );
+  }
+
+  if (user.status === StatusAkun.REJECTED || user.status === StatusAkun.SUSPENDED) {
+    throw accountStatusError(user) ?? new ForbiddenError("Akun belum dapat digunakan.");
+  }
+
+  if (!user.emailVerifiedAt) {
+    throw new AppError(
+      "Email belum diverifikasi. Masukkan kode verifikasi yang dikirim ke email Anda.",
+      403,
+      "EMAIL_NOT_VERIFIED"
+    );
+  }
+
+  if (user.status !== StatusAkun.ACTIVE) {
+    throw accountStatusError(user) ?? new ForbiddenError("Akun belum dapat digunakan.");
+  }
 }
 
 /** Buat notifikasi pendaftaran untuk setiap admin aktif. */
@@ -163,18 +259,7 @@ export async function validateUserCredentials(input: LoginInput) {
     throw new UnauthorizedError("Email/username atau password/PIN salah");
   }
 
-  if (!user.aktif) {
-    throw new AppError(
-      "Akun Anda dinonaktifkan. Hubungi admin.",
-      403,
-      "SUSPENDED"
-    );
-  }
-
-  const statusError = accountStatusError(user);
-  if (statusError || user.status !== StatusAkun.ACTIVE) {
-    throw statusError ?? new ForbiddenError("Akun belum dapat digunakan.");
-  }
+  assertLoginAllowed(user);
 
   return toSessionUser(user);
 }
@@ -194,8 +279,16 @@ export async function registerUser(input: RegisterInput) {
     throw new ConflictError("Email sudah terdaftar");
   }
 
+  let result: {
+    id: string;
+    nama: string;
+    email: string;
+    role: Role;
+    status: StatusAkun;
+  };
+
   try {
-    return await prisma.$transaction(async (tx) => {
+    result = await prisma.$transaction(async (tx) => {
       let user;
 
       if (existing) {
@@ -208,6 +301,7 @@ export async function registerUser(input: RegisterInput) {
             passwordHash,
             role,
             status: StatusAkun.PENDING,
+            emailVerifiedAt: null,
             rejectionReason: null,
             verifiedBy: null,
             verifiedAt: null,
@@ -231,6 +325,7 @@ export async function registerUser(input: RegisterInput) {
             passwordHash,
             role,
             status: StatusAkun.PENDING,
+            emailVerifiedAt: null,
             permissions: permissionsForRole(role),
           },
         });
@@ -257,6 +352,134 @@ export async function registerUser(input: RegisterInput) {
     }
     throw e;
   }
+
+  // Kegagalan kirim email tidak membatalkan akun: pengguna bisa minta kode
+  // baru tanpa mendaftar ulang (menu kirim ulang kode).
+  let emailSent = true;
+  try {
+    await issueVerificationCode(result);
+  } catch {
+    emailSent = false;
+  }
+
+  return { ...result, emailSent };
+}
+
+/** Verifikasi email dengan kode 6 digit. Kode sekali pakai. */
+export async function verifyEmailCode(rawEmail: string, rawCode: string) {
+  const email = rawEmail.toLowerCase().trim();
+  const code = rawCode.trim();
+
+  if (!/^\d{6}$/.test(code)) {
+    throw invalidEmailCodeError();
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, emailVerifiedAt: true },
+  });
+  if (!user) {
+    throw invalidEmailCodeError();
+  }
+  if (user.emailVerifiedAt) {
+    return { verified: true, alreadyVerified: true };
+  }
+
+  const now = new Date();
+  const token = await prisma.emailVerificationToken.findUnique({
+    where: { userId: user.id },
+  });
+
+  if (
+    !token ||
+    token.usedAt ||
+    token.expiresAt <= now ||
+    token.attempts >= VERIFICATION_MAX_ATTEMPTS
+  ) {
+    throw invalidEmailCodeError();
+  }
+
+  const matches = await bcrypt.compare(code, token.codeHash);
+  if (!matches) {
+    await prisma.emailVerificationToken.updateMany({
+      where: {
+        id: token.id,
+        usedAt: null,
+        expiresAt: { gt: now },
+        attempts: { lt: VERIFICATION_MAX_ATTEMPTS },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+    throw invalidEmailCodeError();
+  }
+
+  await prisma.$transaction(async (tx) => {
+    // Klaim kode secara atomik agar dua request bersamaan tidak sama-sama lolos.
+    const claimed = await tx.emailVerificationToken.updateMany({
+      where: {
+        id: token.id,
+        codeHash: token.codeHash,
+        usedAt: null,
+        expiresAt: { gt: now },
+        attempts: { lt: VERIFICATION_MAX_ATTEMPTS },
+      },
+      data: { usedAt: now },
+    });
+    if (claimed.count !== 1) {
+      throw invalidEmailCodeError();
+    }
+
+    await tx.user.updateMany({
+      where: { id: user.id, emailVerifiedAt: null },
+      data: { emailVerifiedAt: now },
+    });
+  });
+
+  return { verified: true, alreadyVerified: false };
+}
+
+/** Kirim ulang kode verifikasi email. Jeda minimal 60 detik. */
+export async function resendVerificationCode(rawEmail: string) {
+  const email = rawEmail.toLowerCase().trim();
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, email: true, emailVerifiedAt: true },
+  });
+
+  // Respons seragam agar tidak membocorkan apakah email terdaftar.
+  if (!user || user.emailVerifiedAt) {
+    return { sent: true };
+  }
+
+  const existing = await prisma.emailVerificationToken.findUnique({
+    where: { userId: user.id },
+    select: { lastSentAt: true },
+  });
+
+  const elapsed = existing ? Date.now() - existing.lastSentAt.getTime() : Infinity;
+  if (elapsed < VERIFICATION_RESEND_COOLDOWN_MS) {
+    const retryAfter = Math.ceil(
+      (VERIFICATION_RESEND_COOLDOWN_MS - elapsed) / 1000
+    );
+    throw new AppError(
+      `Tunggu ${retryAfter} detik sebelum mengirim ulang kode.`,
+      429,
+      "RESEND_TOO_SOON",
+      { retryAfter }
+    );
+  }
+
+  try {
+    await issueVerificationCode(user);
+  } catch {
+    throw new AppError(
+      "Gagal mengirim email verifikasi. Coba lagi.",
+      502,
+      "EMAIL_SEND_FAILED"
+    );
+  }
+
+  return { sent: true };
 }
 
 /* ---------- Google ---------- */
@@ -318,19 +541,32 @@ export async function loginWithGoogle(idToken: string) {
     );
 
     try {
-      const created = await prisma.user.create({
-        data: {
-          nama: sanitizeName(payload.name, email),
-          email,
-          passwordHash,
-          googleSub,
+      await prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
+          data: {
+            nama: sanitizeName(payload.name, email),
+            email,
+            passwordHash,
+            googleSub,
+            role: Role.KASIR,
+            // Email sudah diverifikasi Google, tetapi akun tetap menunggu
+            // persetujuan admin seperti pendaftaran publik.
+            status: StatusAkun.PENDING,
+            emailVerifiedAt: new Date(),
+            permissions: permissionsForRole(Role.KASIR),
+          },
+        });
+        await notifyAdmins(tx, {
+          id: created.id,
+          nama: created.nama,
           role: Role.KASIR,
-          // Login Google bukan registrasi publik, jadi akun langsung aktif.
-          status: StatusAkun.ACTIVE,
-          permissions: permissionsForRole(Role.KASIR),
-        },
+        });
       });
-      return { user: toSessionUser(created), isNew: true };
+      throw new AppError(
+        "Akun Google berhasil dibuat dan menunggu persetujuan admin.",
+        403,
+        "PENDING"
+      );
     } catch (e) {
       // Dua request bersamaan: yang kedua kena unique constraint, ambil user yang sudah dibuat
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
@@ -342,18 +578,8 @@ export async function loginWithGoogle(idToken: string) {
     }
   }
 
-  // 3. User sudah ada: cek status dan kecocokan akun Google
-  if (!user.aktif) {
-    throw new AppError(
-      "Akun Anda dinonaktifkan. Hubungi admin.",
-      403,
-      "SUSPENDED"
-    );
-  }
-  const statusError = accountStatusError(user);
-  if (statusError || user.status !== StatusAkun.ACTIVE) {
-    throw statusError ?? new ForbiddenError("Akun belum dapat digunakan.");
-  }
+  // 3. User sudah ada: cek status, verifikasi email, dan kecocokan akun Google
+  assertLoginAllowed(user);
   if (user.googleSub && user.googleSub !== googleSub) {
     throw new ForbiddenError("Akun Google tidak cocok dengan akun terdaftar.");
   }
@@ -375,14 +601,26 @@ export async function requestPasswordReset(rawEmail: string): Promise<void> {
   const email = rawEmail.toLowerCase().trim();
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, email: true, aktif: true, status: true },
+    select: {
+      id: true,
+      email: true,
+      aktif: true,
+      status: true,
+      emailVerifiedAt: true,
+    },
   });
 
   // Operasi kriptografis tetap dijalankan agar waktu respons lebih seragam
   const rawToken = crypto.randomBytes(32).toString("hex");
   const tokenHash = hashResetToken(rawToken);
 
-  if (!user || !user.aktif || user.status !== StatusAkun.ACTIVE) {
+  // Hanya akun aktif yang emailnya sudah diverifikasi yang boleh reset.
+  if (
+    !user ||
+    !user.aktif ||
+    user.status !== StatusAkun.ACTIVE ||
+    !user.emailVerifiedAt
+  ) {
     return;
   }
 
@@ -443,9 +681,14 @@ export async function resetPasswordWithToken(
 
   const owner = await prisma.user.findUnique({
     where: { id: record.userId },
-    select: { aktif: true, status: true },
+    select: { email: true, nama: true, aktif: true, status: true, emailVerifiedAt: true },
   });
-  if (!owner || !owner.aktif || owner.status !== StatusAkun.ACTIVE) {
+  if (
+    !owner ||
+    !owner.aktif ||
+    owner.status !== StatusAkun.ACTIVE ||
+    !owner.emailVerifiedAt
+  ) {
     throw invalid();
   }
 
@@ -481,4 +724,11 @@ export async function resetPasswordWithToken(
       data: { usedAt: now },
     });
   });
+
+  // Notifikasi keamanan; kegagalan kirim tidak membatalkan reset yang sudah sah.
+  try {
+    await sendPasswordChangedEmail(owner.email, owner.nama);
+  } catch {
+    console.error("Gagal mengirim email pemberitahuan perubahan password.");
+  }
 }

@@ -1,11 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpDown, ChevronDown, FileDown, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowUpDown, ChevronDown, FileDown, Plus, Wallet } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 import { Badge, Button } from "@/components/ui";
-import { AddButton } from "@/components/ui/AppButtons";
-import { Tooltip } from "@/components/ui/Tooltip";
 import { Empty } from "@/components/ui/Empty";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Stat, StatGroup } from "@/components/ui/Stat";
@@ -243,6 +241,8 @@ function PiutangDetailContent({
   const [filterValues, setFilterValues] = useState<FilterValues>({});
   const [query, setQuery] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
+  // HP: telepon disembunyikan, muncul saat nama diketuk
+  const [showTelepon, setShowTelepon] = useState(false);
 
   const tab: TabKey = searchParams.get("tab") === "pembayaran" ? "pembayaran" : "bon";
   const bonParam = searchParams.get("bon");
@@ -528,6 +528,15 @@ function PiutangDetailContent({
   };
 
   const headerMenuItems = [
+    ...(canCreatePiutang
+      ? [
+          {
+            label: "Tambah kasbon",
+            icon: <Plus className="h-4 w-4" />,
+            onClick: () => setOpenAdd(true),
+          },
+        ]
+      : []),
     ...(canPayPiutang
       ? [
           {
@@ -555,39 +564,53 @@ function PiutangDetailContent({
         ref={pageRef}
         className="mx-auto flex h-[calc(100dvh-var(--page-offset,7rem))] w-full min-w-0 max-w-5xl flex-col space-y-3 sm:space-y-4"
       >
-        {/* Baris atas: tombol kembali + aksi, sama seperti profil pelanggan */}
-        <div className="flex shrink-0 items-center justify-between gap-3">
+        {/* Baris atas. HP: [back] [nama di tengah] [aksi]. sm ke atas: back kiri, aksi kanan. */}
+        <div className="grid shrink-0 grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-2 sm:flex sm:justify-between sm:gap-3">
           <Button
             variant="ghost"
             size="sm"
             aria-label="Kembali ke daftar piutang"
             leftIcon={<ArrowLeft className="h-4 w-4" />}
-            className="-ml-3 shrink-0"
+            className="-ml-3 shrink-0 justify-self-start"
             onClick={() => navigate("/piutang")}
           >
-            Piutang
+            {/* HP: hanya ikon panah */}
+            <span className="max-sm:sr-only">Piutang</span>
           </Button>
-          <div className="flex shrink-0 items-center gap-2">
+
+          {/* HP: nama di tengah, ketuk untuk menampilkan/menyembunyikan telepon */}
+          <button
+            type="button"
+            title={pelanggan.nama}
+            aria-expanded={showTelepon}
+            onClick={() => pelanggan.telepon && setShowTelepon((v) => !v)}
+            className="min-w-0 max-w-[55vw] truncate text-center text-base font-semibold leading-tight tracking-tight sm:hidden"
+          >
+            {pelanggan.nama}
+          </button>
+
+          <div className="flex shrink-0 items-center gap-2 justify-self-end">
             <PiutangHeaderMenu items={headerMenuItems} />
-            {canCreatePiutang && (
-              <Tooltip content="Tambah Kasbon" side="bottom" align="end" hideFrom="md">
-                <AddButton variant="primary" onClick={() => setOpenAdd(true)} className="shrink-0">
-                  Tambah kasbon
-                </AddButton>
-              </Tooltip>
-            )}
           </div>
         </div>
 
-        <header className="min-w-0 shrink-0">
+        {/* HP: telepon muncul di bawah nama setelah nama diketuk */}
+        {showTelepon && pelanggan.telepon && (
+          <p className="-mt-1 shrink-0 truncate text-center text-xs text-app-muted sm:hidden">
+            {pelanggan.telepon}
+          </p>
+        )}
+
+        {/* sm ke atas: judul seperti semula */}
+        <header className="hidden min-w-0 shrink-0 sm:block">
           <h1
             title={pelanggan.nama}
-            className="truncate text-lg font-semibold leading-tight tracking-tight sm:text-xl lg:text-2xl"
+            className="truncate text-xl font-semibold leading-tight tracking-tight lg:text-2xl"
           >
             {pelanggan.nama}
           </h1>
           {pelanggan.telepon && (
-            <p className="truncate text-xs text-app-muted sm:text-sm">{pelanggan.telepon}</p>
+            <p className="truncate text-sm text-app-muted">{pelanggan.telepon}</p>
           )}
         </header>
 
@@ -663,10 +686,14 @@ function PiutangDetailContent({
                     onBayar={(list) => {
                       if (canPayPiutang) setActiveBons(list);
                     }}
-                    onEdit={canCreatePiutang ? (id) => {
-                      const selected = data.bon.find((b) => b.id === id);
-                      if (selected) setEditBon(selected);
-                    } : undefined}
+                    onEdit={
+                      canCreatePiutang
+                        ? (id) => {
+                            const selected = data.bon.find((b) => b.id === id);
+                            if (selected) setEditBon(selected);
+                          }
+                        : undefined
+                    }
                   />
                 </div>
               )}
@@ -760,8 +787,14 @@ function PiutangDetailContent({
         }}
       />
 
-      {editBon && <EditKasbonForm key={editBon.id} bon={editBon}
-        onClose={() => setEditBon(null)} onSuccess={silentReload} />}
+      {editBon && (
+        <EditKasbonForm
+          key={editBon.id}
+          bon={editBon}
+          onClose={() => setEditBon(null)}
+          onSuccess={silentReload}
+        />
+      )}
       <AddKasbonForm
         open={openAdd && canCreatePiutang}
         onClose={() => setOpenAdd(false)}
@@ -894,21 +927,38 @@ function BonDetailPanel({
           </dl>
         )}
 
-        {/* HP: tombol berbagi lebar rata. sm ke atas: rata kanan. */}
-        <div className="flex gap-2 [&>*]:flex-1 sm:flex-wrap sm:justify-end sm:[&>*]:flex-none">
-          {onEdit && bons.filter((b) => {
-            const raw = b.raw as Loose;
-            return b.dibayar === 0 && b.sisa > 0 && !raw.transaksiId && raw.status === "BELUM_LUNAS";
-          }).map((b) => (
-            <Button key={b.id} size="sm" variant="outline" onClick={() => onEdit(b.id)}>
-              {bons.length > 1 ? `Edit ${b.kode}` : "Edit Bon"}
-            </Button>
-          ))}
+        {/* Aksi minimalis: Edit = teks polos, Bayar = tombol kecil bersudut.
+            HP: berbagi lebar rata. sm ke atas: rata kanan. */}
+        <div className="flex items-center gap-1 [&>*]:flex-1 sm:flex-wrap sm:justify-end sm:[&>*]:flex-none">
+          {onEdit &&
+            bons
+              .filter((b) => {
+                const raw = b.raw as Loose;
+                return (
+                  b.dibayar === 0 &&
+                  b.sisa > 0 &&
+                  !raw.transaksiId &&
+                  raw.status === "BELUM_LUNAS"
+                );
+              })
+              .map((b) => (
+                <Button
+                  key={b.id}
+                  size="sm"
+                  variant="ghost"
+                  className="!h-8 !rounded-lg !px-3 text-xs font-medium text-app-muted hover:text-app-text"
+                  onClick={() => onEdit(b.id)}
+                >
+                  {bons.length > 1 ? `Edit ${b.kode}` : "Edit Bon"}
+                </Button>
+              ))}
+
           {/* Satu tombol untuk semua bon belum lunas pada hari ini */}
           {adaSisa && canPay && (
             <Button
               size="sm"
               variant="primary"
+              className="!h-8 !rounded-lg !px-4 text-xs font-medium"
               disabled={paying}
               onClick={() => onBayar(bons.filter((x) => x.sisa > 0))}
             >

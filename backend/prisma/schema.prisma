@@ -134,6 +134,10 @@ model User {
   aktif        Boolean  @default(true)
   status       StatusAkun @default(PENDING)
 
+  /// Waktu email pendaftar diverifikasi lewat kode 6 digit.
+  /// Akun lama di-backfill memakai createdAt agar tetap bisa masuk.
+  emailVerifiedAt DateTime? @map("email_verified_at")
+
   verifiedBy      String?   @map("verified_by")
   verifiedAt      DateTime? @map("verified_at")
   rejectionReason String?   @map("rejection_reason")
@@ -143,9 +147,10 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  transaksi           Transaksi[]
-  auditLogs           AuditLog[]
-  passwordResetTokens PasswordResetToken[]
+  transaksi              Transaksi[]
+  auditLogs              AuditLog[]
+  passwordResetTokens    PasswordResetToken[]
+  emailVerificationToken EmailVerificationToken?
 
   verifiedPayments Payment[] @relation("VerifiedPayments")
 
@@ -224,6 +229,27 @@ model PasswordResetToken {
   @@index([tokenHash])
   @@index([userId])
   @@map("password_reset_tokens")
+}
+
+// ======================================================
+// VERIFIKASI EMAIL PENDAFTARAN
+// ======================================================
+
+/// Kode verifikasi email 6 digit. Satu baris per pengguna: kode baru
+/// menggantikan kode lama, dan kode disimpan sebagai hash bcrypt.
+model EmailVerificationToken {
+  id         String    @id @default(cuid())
+  userId     String    @unique @map("user_id")
+  codeHash   String    @map("code_hash")
+  expiresAt  DateTime  @map("expires_at")
+  attempts   Int       @default(0)
+  lastSentAt DateTime  @default(now()) @map("last_sent_at")
+  usedAt     DateTime? @map("used_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("email_verification_tokens")
 }
 
 // ======================================================

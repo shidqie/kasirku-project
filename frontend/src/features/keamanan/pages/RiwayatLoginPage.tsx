@@ -1,8 +1,6 @@
-import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Alert, Badge, Button, Empty, Skeleton } from "@/components/ui";
 import { useApi } from "@/hooks/useApi";
-import { useToast } from "@/hooks/useToast";
 type LoginHistoryItem = {
   id: string;
   nama: string;
@@ -27,24 +25,8 @@ const formatWaktu = (iso: string) =>
   });
 
 export function RiwayatLoginPage() {
-  const toast = useToast();
   const { data, loading, error, refetch } =
     useApi<LoginHistoryResponse>("/auth/login-history");
-
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-
-  const handleDelete = async (id: string) => {
-    try {
-      // TODO: panggil API hapus riwayat login dengan `id`
-      void id;
-      toast.success("Riwayat login dihapus");
-      refetch();
-    } catch (err: any) {
-      toast.error(err?.reason ?? "Gagal menghapus riwayat");
-    } finally {
-      setDeleteId(null);
-    }
-  };
 
   const history = data?.loginHistory ?? [];
 
@@ -62,20 +44,6 @@ export function RiwayatLoginPage() {
           Muat ulang
         </Button>
       </div>
-
-      {deleteId && (
-        <Alert tone="warning" className="mb-4">
-          <p>Hapus riwayat login ini?</p>
-          <div className="mt-2 flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setDeleteId(null)}>
-              Batal
-            </Button>
-            <Button variant="danger" size="sm" onClick={() => handleDelete(deleteId)}>
-              Hapus
-            </Button>
-          </div>
-        </Alert>
-      )}
 
       {loading ? (
         <div className="space-y-4 py-2">
@@ -114,14 +82,6 @@ export function RiwayatLoginPage() {
                 <Badge tone={item.status === "BERHASIL" ? "success" : "danger"}>
                   {item.status === "BERHASIL" ? "Berhasil" : "Gagal"}
                 </Badge>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setDeleteId(item.id)}
-                  className="text-app-muted hover:text-app-text"
-                >
-                  Hapus
-                </Button>
               </div>
             </li>
           ))}

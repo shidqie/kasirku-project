@@ -36,6 +36,8 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   APP_URL: z.string().url().default("http://localhost:5173"),
   RESEND_API_KEY: z.string().optional(),
+  // EMAIL_FROM diutamakan; MAIL_FROM dipertahankan untuk deployment lama.
+  EMAIL_FROM: z.string().optional(),
   MAIL_FROM: z.string().default("Kasirku <noreply@tokogagan.biz.id>"),
   AWS_ACCESS_KEY_ID: z.string().optional(),
   AWS_SECRET_ACCESS_KEY: z.string().optional(),

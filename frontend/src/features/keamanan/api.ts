@@ -1,7 +1,7 @@
 import { apiFetch } from "@/lib/api-client";
 
 export type SetPinPayload = {
-  pinLama: string;
+  password: string;
   pinBaru: string;
   pinKonfirmasi: string;
 };
@@ -11,6 +11,8 @@ export type ChangePasswordPayload = {
   passwordBaru: string;
   passwordKonfirmasi: string;
 };
+
+export type PinStatus = { canManage: boolean; configured: boolean };
 
 export function setPinApi(payload: SetPinPayload) {
   return apiFetch<unknown>("/auth/set-pin", {

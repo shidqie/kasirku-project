@@ -16,6 +16,9 @@ import {
 import { Field } from "@/components/ui/Field";
 import { FormError } from "@/components/ui/FormError";
 import { Input } from "@/components/ui/Input";
+import { PhoneInput } from "@/components/ui/PhoneInput";
+import { RupiahInput } from "@/components/ui/RupiahInput";
+import { toTeleponDigits } from "@/lib/validation";
 import { Modal } from "@/components/ui/Modal";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
 import { Textarea } from "@/components/ui/Textarea";
@@ -666,31 +669,24 @@ export function PelangganPage() {
           {/* 1 kolom di mobile, 2 kolom mulai sm */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 [&>*]:min-w-0">
             <Field label="No. HP / WhatsApp" htmlFor="edit-telepon">
-              <Input
+              <PhoneInput
                 id="edit-telepon"
                 variant="underline"
-                type="tel"
-                inputMode="tel"
-                value={form.telepon}
-                onChange={(e) => setForm({ ...form, telepon: e.target.value })}
-                placeholder="08xxxxxxxxxx"
+                value={toTeleponDigits(form.telepon)}
+                onValueChange={(digits) => setForm((f) => ({ ...f, telepon: digits ? `+62${digits}` : "" }))}
+                placeholder="812 3456 7890"
                 disabled={saving}
               />
             </Field>
 
             <Field label="Limit Piutang" htmlFor="edit-limit">
-              <Input
+              <RupiahInput
                 id="edit-limit"
                 variant="underline"
-                inputMode="numeric"
-                value={form.limitPiutang}
-                onChange={(e) =>
-                  setForm({ ...form, limitPiutang: e.target.value.replace(/\D/g, "") })
-                }
+                value={Number(form.limitPiutang) || 0}
+                onValueChange={(v) => setForm((f) => ({ ...f, limitPiutang: String(v) }))}
                 placeholder="0"
                 disabled={saving}
-                leadingIcon={<span className="text-sm">Rp</span>}
-                className="pl-7"
               />
             </Field>
           </div>

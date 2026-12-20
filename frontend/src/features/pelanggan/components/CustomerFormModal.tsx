@@ -7,10 +7,8 @@ import {
   ALAMAT_MAX,
   CATATAN_MAX,
   NAMA_MAX,
-  formatTeleponInput,
   normalisasiTeleponKunci,
   pelangganCepatSchema,
-  toTeleponDigits,
   type PelangganCepatField,
 } from "@/features/pelanggan/schemas";
 import { ApiError } from "@/lib/api-client";
@@ -19,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { FormError } from "@/components/ui/FormError";
 import { Input } from "@/components/ui/Input";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
 
@@ -206,21 +205,17 @@ export function CustomerFormModal({
           error={errors.telepon}
           required
         >
-          <Input
+          <PhoneInput
             id={FIELD_IDS.telepon}
             variant="underline"
-            type="tel"
-            inputMode="numeric"
-            value={formatTeleponInput(teleponDigits)}
-            onChange={(e) => {
-              setTeleponDigits(toTeleponDigits(e.target.value));
+            value={teleponDigits}
+            onValueChange={(digits) => {
+              setTeleponDigits(digits);
               setDuplicate(null);
               clearError("telepon");
             }}
             placeholder="812 3456 7890"
-            autoComplete="tel-national"
             disabled={saving}
-            leadingIcon={<span className="text-sm font-medium">+62</span>}
             invalid={!!errors.telepon}
             aria-describedby={errors.telepon ? `${FIELD_IDS.telepon}-error` : undefined}
           />

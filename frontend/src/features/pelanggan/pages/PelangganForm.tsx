@@ -5,6 +5,8 @@ import { CancelButton, SaveButton } from "@/components/ui/AppButtons";
 import { Field } from "@/components/ui/Field";
 import { FormError } from "@/components/ui/FormError";
 import { Input } from "@/components/ui/Input";
+import { PhoneInput } from "@/components/ui/PhoneInput";
+import { RupiahInput } from "@/components/ui/RupiahInput";
 import { Textarea } from "@/components/ui/Textarea";
 
 export type AddPelangganData = {
@@ -22,14 +24,6 @@ type Props = {
   /** Lempar error kalau gagal; pesannya ditampilkan di form. */
   onCreate: (data: AddPelangganData) => Promise<void>;
 };
-
-/** Ambil digit saja, buang awalan 0 atau 62 supaya cocok dengan prefix +62. */
-function normalizeLocalPhone(raw: string) {
-  let d = raw.replace(/\D/g, "");
-  if (d.startsWith("62")) d = d.slice(2);
-  if (d.startsWith("0")) d = d.slice(1);
-  return d;
-}
 
 export function AddPelangganForm({
   open,
@@ -87,7 +81,7 @@ export function AddPelangganForm({
       return;
     }
 
-    const local = normalizeLocalPhone(telepon);
+    const local = telepon;
     if (local && (local.length < 8 || local.length > 13)) {
       setError("Nomor HP tidak valid");
       return;
@@ -161,17 +155,13 @@ export function AddPelangganForm({
           </Field>
 
           <Field label="No. HP / WhatsApp" htmlFor={id("telepon")}>
-            <Input
+            <PhoneInput
               id={id("telepon")}
               variant="underline"
-              type="tel"
-              inputMode="tel"
               value={telepon}
-              onChange={(e) => setTelepon(e.target.value)}
+              onValueChange={setTelepon}
               placeholder="812 3456 7890"
               disabled={saving}
-              leadingIcon={<span className="text-sm font-medium">+62</span>}
-              className="pl-12"
             />
           </Field>
 
@@ -187,16 +177,13 @@ export function AddPelangganForm({
           </Field>
 
           <Field label="Limit Piutang" htmlFor={id("limit")}>
-            <Input
+            <RupiahInput
               id={id("limit")}
               variant="underline"
-              inputMode="numeric"
-              value={limitPiutang}
-              onChange={(e) => setLimitPiutang(e.target.value.replace(/\D/g, ""))}
+              value={Number(limitPiutang) || 0}
+              onValueChange={(v) => setLimitPiutang(String(v))}
               placeholder="0"
               disabled={saving}
-              leadingIcon={<span className="text-sm">Rp</span>}
-              className="pl-7"
             />
           </Field>
 

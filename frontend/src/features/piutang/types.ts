@@ -23,6 +23,7 @@ export interface PiutangListResponse {
 
 export interface PiutangItemDetail {
   id: string;
+  produkId?: string | null;
   namaItem: string;
   qty: number;
   harga: number;
@@ -37,6 +38,7 @@ export interface PiutangItemDetail {
 export interface PiutangBon {
   id: string;
   kodeBon: string;
+  transaksiId?: string | null;
   total: number;
   terbayar: number;
   sisa: number;

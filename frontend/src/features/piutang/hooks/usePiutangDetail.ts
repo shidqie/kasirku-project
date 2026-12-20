@@ -1,42 +1,60 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError } from "@/lib/api-client";
 import { piutangApi } from "../api";
 import type { PiutangDetailResponse } from "../types";
 
 export function usePiutangDetail(pelangganId: string | undefined) {
   const [data, setData] = useState<PiutangDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [resolvedId, setResolvedId] = useState<string | undefined>();
+  const [error, setError] = useState<Error | null>(null);
+  const request = useRef<AbortController | null>(null);
 
-  // Hanya respons dari permintaan terakhir yang boleh mengubah state
-  // (mencegah data lama menimpa data baru kalau dua reload berdekatan).
-  const requestId = useRef(0);
-
-  /**
-   * Muat ulang data.
-   * - reload()      : tampilkan loading (muat awal / tombol coba lagi).
-   * - reload(true)  : diam-diam, setelah aksi (bayar/tambah kasbon). Tidak
-   *                   menampilkan loading dan tetap menyimpan data lama kalau gagal.
-   */
   const reload = useCallback(
     async (silent = false) => {
-      if (!pelangganId) return;
-      const id = ++requestId.current;
-      if (!silent) setLoading(true);
+      if (!pelangganId) {
+        setLoading(false);
+        return;
+      }
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
-        const res = await piutangApi.detail(pelangganId);
-        if (id === requestId.current) setData(res);
-      } catch {
-        // Reload diam-diam yang gagal tidak boleh mengosongkan halaman.
-        if (!silent && id === requestId.current) setData(null);
+        const res = await piutangApi.detail(pelangganId, controller.signal);
+        if (!controller.signal.aborted) {
+          setData(res);
+          setResolvedId(pelangganId);
+          setError(null);
+        }
+      } catch (err) {
+        if (!controller.signal.aborted && !silent) {
+          setData(null);
+          setResolvedId(pelangganId);
+          setError(err instanceof Error ? err : new Error("Gagal memuat piutang"));
+        }
       } finally {
-        if (!silent && id === requestId.current) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     },
     [pelangganId],
   );
 
   useEffect(() => {
+    setData(null);
+    setError(null);
     void reload();
+    return () => request.current?.abort();
   }, [reload]);
 
-  return { data, loading, reload };
+  return {
+    data: data?.pelanggan.id === pelangganId ? data : null,
+    loading: Boolean(pelangganId) && (loading || resolvedId !== pelangganId),
+    error,
+    notFound: error instanceof ApiError && error.status === 404,
+    reload,
+  };
 }

@@ -64,6 +64,7 @@ export function Dropdown({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   const isUnderline = variant === "underline";
   const selected = options.find((o) => o.value === value);
@@ -92,7 +93,7 @@ export function Dropdown({
   const closeMenu = (refocus = false) => {
     setOpen(false);
     setQuery("");
-    if (refocus) triggerRef.current?.focus();
+    if (refocus) triggerRef.current?.focus({ preventScroll: true });
   };
 
   const choose = (opt: DropdownOption | undefined) => {
@@ -126,7 +127,7 @@ export function Dropdown({
 
   // Fokus ke kolom cari saat dibuka
   useEffect(() => {
-    if (open && searchable) searchRef.current?.focus();
+    if (open && searchable) searchRef.current?.focus({ preventScroll: true });
   }, [open, searchable]);
 
   // Hasil cari berubah -> sorot opsi pertama
@@ -137,7 +138,13 @@ export function Dropdown({
   // Jaga opsi aktif tetap terlihat
   useEffect(() => {
     if (!open || activeIdx < 0) return;
-    document.getElementById(optionId(activeIdx))?.scrollIntoView({ block: "nearest" });
+    const list = listRef.current;
+    const option = list?.children[activeIdx] as HTMLElement | undefined;
+    if (!list || !option) return;
+    const listRect = list.getBoundingClientRect();
+    const optionRect = option.getBoundingClientRect();
+    if (optionRect.top < listRect.top) list.scrollTop -= listRect.top - optionRect.top;
+    else if (optionRect.bottom > listRect.bottom) list.scrollTop += optionRect.bottom - listRect.bottom;
   }, [open, activeIdx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -262,6 +269,7 @@ export function Dropdown({
           )}
 
           <ul
+            ref={listRef}
             id={listId}
             role="listbox"
             className="max-h-60 overflow-y-auto py-1"

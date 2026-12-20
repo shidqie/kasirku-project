@@ -62,8 +62,13 @@ const PENGAMBIL_PATHS = [
   "namaPenerima",
 ];
 const kasirOf = (o: unknown, fallback = "-") => nameOf(pick(o, KASIR_PATHS), fallback);
-const pengambilOf = (o: unknown, fallback = "-") =>
-  nameOf(pick(o, PENGAMBIL_PATHS), fallback);
+const pengambilOf = (o: unknown, fallback = "-") => {
+  for (const path of PENGAMBIL_PATHS) {
+    const nama = nameOf(get(o, path), "").trim();
+    if (nama && nama !== "-") return nama;
+  }
+  return fallback;
+};
 
 const ITEM_LIST_PATHS = ["items", "details", "detail", "barang", "produk", "itemBon"];
 const itemsOf = (o: unknown): Loose[] => {

@@ -7,6 +7,8 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Field } from "@/components/ui/Field";
 import { FormError } from "@/components/ui/FormError";
 import { Input } from "@/components/ui/Input";
+import { PhoneInput } from "@/components/ui/PhoneInput";
+import { toTeleponDigits } from "@/lib/validation";
 import { Modal } from "@/components/ui/Modal";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
 import { Stat, StatGroup } from "@/components/ui/Stat";
@@ -411,14 +413,12 @@ export function SupplierPage() {
           </Field>
 
           <Field label="No. HP / WhatsApp" htmlFor="supplier-telepon">
-            <Input
+            <PhoneInput
               id="supplier-telepon"
               variant="underline"
-              type="tel"
-              inputMode="tel"
-              value={form.telepon}
-              onChange={(e) => setForm({ ...form, telepon: e.target.value })}
-              placeholder="08xxxxxxxxxx"
+              value={toTeleponDigits(form.telepon)}
+              onValueChange={(digits) => setForm((f) => ({ ...f, telepon: digits ? `+62${digits}` : "" }))}
+              placeholder="812 3456 7890"
               disabled={saving}
             />
           </Field>

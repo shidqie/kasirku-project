@@ -27,13 +27,24 @@ export const piutangApi = {
     const qs = search ? `?search=${encodeURIComponent(search)}` : "";
     return apiFetch<PiutangListResponse>(`/piutang${qs}`);
   },
-  detail(pelangganId: string) {
-    return apiFetch<PiutangDetailResponse>(`/piutang/${pelangganId}`);
+  detail(pelangganId: string, signal?: AbortSignal) {
+    return apiFetch<PiutangDetailResponse>(`/piutang/${pelangganId}`, { signal });
   },
   createKasbon(payload: CreateKasbonPayload) {
     return apiFetch("/piutang", {
       method: "POST",
       body: JSON.stringify(payload),
+    }).then((res) => {
+      beritahuPelangganBerubah();
+      return res;
+    });
+  },
+  editKasbon(id: string, payload: {
+    tanggal: string; diambilOleh: string; catatan: string;
+    items: { id?: string; namaItem: string; qty: number; satuan: string; harga: number }[];
+  }) {
+    return apiFetch(`/piutang/bon/${id}`, {
+      method: "PATCH", body: JSON.stringify(payload),
     }).then((res) => {
       beritahuPelangganBerubah();
       return res;

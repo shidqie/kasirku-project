@@ -7,6 +7,9 @@ import { Section } from "@/components/ui/Section";
 import { Switch } from "@/components/ui/Switch";
 import { Tabs } from "@/components/ui/Tabs";
 import { useToast } from "@/hooks/useToast";
+import { playSound, type SoundKind } from "@/lib/sound";
+import { DEFAULT_SOUND_PREFS, type SoundPreferences } from "@/lib/soundPreferences";
+import { useSoundStore } from "@/stores/sound.store";
 import { BackupRestorePage } from "@/features/backup/pages/BackupRestorePage";
 import {
   DEFAULT_POS_PREFS,
@@ -19,7 +22,6 @@ import {
   DEFAULT_PRODUK_COLS,
   PRODUK_COLS_KEY,
   SOUND_BEEP_KEY,
-  readBoolPref,
   readProdukCols,
   type ProdukColsPrefs,
 } from "@/features/preferensi/storage";
@@ -31,7 +33,7 @@ export type { ProdukColsPrefs };
 interface Draft {
   cols: ProdukColsPrefs;
   pos: PosPreferences;
-  beep: boolean;
+  sound: SoundPreferences;
 }
 
 type SwitchItem<K extends string> = { key: K; label: string; desc: string };
@@ -60,7 +62,7 @@ const DENSITY_OPTIONS = [
 const readSaved = (): Draft => ({
   cols: readProdukCols(),
   pos: readPosPreferences(),
-  beep: readBoolPref(SOUND_BEEP_KEY, true),
+  sound: useSoundStore.getState().preferences,
 });
 
 function SwitchGroup<K extends string>({
@@ -103,7 +105,7 @@ export function PreferensiSistemPage() {
   const save = () => {
     try {
       localStorage.setItem(PRODUK_COLS_KEY, JSON.stringify(draft.cols));
-      localStorage.setItem(SOUND_BEEP_KEY, String(draft.beep));
+      useSoundStore.getState().savePreferences(draft.sound);
       savePosPreferences(draft.pos);
     } catch {
       setConfirmOpen(false);
@@ -116,7 +118,7 @@ export function PreferensiSistemPage() {
   };
 
   const resetDefault = () =>
-    setDraft({ cols: DEFAULT_PRODUK_COLS, pos: DEFAULT_POS_PREFS, beep: true });
+    setDraft({ cols: DEFAULT_PRODUK_COLS, pos: DEFAULT_POS_PREFS, sound: { ...DEFAULT_SOUND_PREFS } });
 
   const preferensi = (
     <div className="space-y-8">
@@ -158,14 +160,49 @@ export function PreferensiSistemPage() {
         />
       </Section>
 
-      <Section title="Scanner">
+      <Section title="Pengaturan suara" description="Atur bunyi kasir pada perangkat ini.">
         <Switch
-          id="pref-beep"
-          label="Suara beep"
-          description="Bunyi singkat saat produk berhasil dipindai."
-          checked={draft.beep}
-          onCheckedChange={(v) => setDraft((d) => ({ ...d, beep: v }))}
+          id="pref-sound-enabled"
+          className="py-3"
+          label="Aktifkan suara"
+          description="Matikan untuk membisukan seluruh bunyi kasir."
+          checked={draft.sound.enabled}
+          onCheckedChange={(enabled) => setDraft((d) => ({ ...d, sound: { ...d.sound, enabled } }))}
         />
+        <div className="space-y-2 border-t border-app-border py-3">
+          <label htmlFor="pref-sound-volume" className="text-sm font-medium text-app-text">
+            Volume {draft.sound.volume}%
+          </label>
+          <input id="pref-sound-volume" type="range" min={0} max={100} step={5}
+            className="w-full accent-app-primary" disabled={!draft.sound.enabled}
+            value={draft.sound.volume}
+            onChange={(e) => setDraft((d) => ({ ...d, sound: { ...d.sound, volume: Number(e.target.value) } }))} />
+        </div>
+        <div className="divide-y divide-app-border">
+          {([
+            ["scan", "Pemindaian barcode", "Bunyi saat barcode berhasil ditambahkan."],
+            ["product", "Tambah produk", "Bunyi saat produk dipilih dari kasir."],
+            ["warning", "Peringatan", "Bunyi saat barcode tidak dikenal atau stok tidak cukup."],
+            ["payment", "Pembayaran", "Bunyi saat transaksi berhasil disimpan atau QRIS diterima."],
+            ["keypad", "Tombol keypad", "Bunyi ketukan saat menekan angka pada keypad."],
+          ] as [SoundKind, string, string][]).map(([key, label, description]) => (
+            <Switch key={key} id={`pref-sound-${key}`} className="py-3"
+              label={label} description={description} checked={draft.sound[key]}
+              disabled={!draft.sound.enabled}
+              onCheckedChange={(v) => setDraft((d) => ({ ...d, sound: { ...d.sound, [key]: v } }))} />
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2 border-t border-app-border pt-3">
+          {([
+            ["scan", "Uji barcode"], ["product", "Uji produk"],
+            ["warning", "Uji peringatan"], ["payment", "Uji pembayaran"],
+            ["keypad", "Uji keypad"],
+          ] as [SoundKind, string][]).map(([key, label]) => (
+            <Button key={key} variant="outline" size="sm"
+              disabled={!draft.sound.enabled || !draft.sound[key] || draft.sound.volume === 0}
+              onClick={() => playSound(key, draft.sound.volume)}>{label}</Button>
+          ))}
+        </div>
       </Section>
     </div>
   );

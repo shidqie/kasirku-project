@@ -30,7 +30,38 @@ export const authApi = {
     password: string;
     role: DaftarRole;
   }) {
-    return apiFetch<void>("/auth/register", {
+    return apiFetch<{ user: Partial<User>; emailSent: boolean }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  verifyEmail(payload: { email: string; code: string }) {
+    return apiFetch<{ verified: boolean; alreadyVerified: boolean }>(
+      "/auth/verify-email",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  resendVerification(payload: { email: string }) {
+    return apiFetch<{ sent: boolean }>("/auth/resend-verification", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  forgotPassword(payload: { email: string }) {
+    return apiFetch<{ message?: string }>("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  resetPassword(payload: { token: string; password: string }) {
+    return apiFetch<{ message?: string }>("/auth/reset-password", {
       method: "POST",
       body: JSON.stringify(payload),
     });

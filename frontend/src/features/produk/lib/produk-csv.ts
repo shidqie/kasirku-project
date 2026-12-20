@@ -312,11 +312,7 @@ export function validasiTabel(
     }
     if (kategoriMap.size > 0) {
       const cocok = kategoriMap.get(kategori.toLowerCase());
-      if (!cocok) {
-        galat(`Kategori "${kategori}" tidak dikenal.`);
-        continue;
-      }
-      kategori = cocok;
+      if (cocok) kategori = cocok;
     }
 
     const angka = {

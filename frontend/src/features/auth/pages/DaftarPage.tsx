@@ -55,15 +55,15 @@ export function DaftarPage() {
     setLoading(true);
     setError(null);
     try {
-      await authApi.register({
+      const res = await authApi.register({
         nama: nama.trim(),
         email: email.trim(),
         password,
         role,
       });
-      navigate("/daftar/menunggu", {
+      navigate("/daftar/verifikasi-email", {
         replace: true,
-        state: { email: email.trim() },
+        state: { email: email.trim(), emailSent: res.emailSent },
       });
     } catch (err) {
       if (err instanceof ApiError && err.code === "CONFLICT") {
@@ -146,7 +146,7 @@ export function DaftarPage() {
                 Buat akun
               </h1>
               <p className="text-sm text-app-muted">
-                Akun akan aktif setelah disetujui admin.
+                Verifikasi email lalu tunggu persetujuan admin.
               </p>
             </div>
 

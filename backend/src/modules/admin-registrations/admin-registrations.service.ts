@@ -1,6 +1,10 @@
 import { Prisma, StatusAkun } from "@prisma/client";
 import { prisma } from "../../shared/db.js";
 import { catatAudit } from "../../shared/audit.js";
+import {
+  sendAccountApprovedEmail,
+  sendAccountRejectedEmail,
+} from "../../shared/mail.js";
 import { ConflictError, NotFoundError } from "../../shared/errors.js";
 
 /** Terjemahan status dari API (huruf kecil) ke enum Prisma. */
@@ -21,6 +25,7 @@ const registrationSelect = {
   status: true,
   rejectionReason: true,
   verifiedAt: true,
+  emailVerifiedAt: true,
   createdAt: true,
   verifiedByUser: { select: { id: true, nama: true } },
 } satisfies Prisma.UserSelect;
@@ -88,7 +93,7 @@ async function findRegistration(
 export async function approveRegistration(id: string, adminId: string) {
   await assertPending(id);
 
-  return prisma.$transaction(async (tx) => {
+  const data = await prisma.$transaction(async (tx) => {
     const updated = await tx.user.updateMany({
       where: { id, status: StatusAkun.PENDING },
       data: {
@@ -114,6 +119,14 @@ export async function approveRegistration(id: string, adminId: string) {
 
     return findRegistration(tx, id);
   });
+
+  try {
+    await sendAccountApprovedEmail(data.email, data.nama);
+  } catch {
+    console.error("Gagal mengirim email persetujuan akun.");
+  }
+
+  return data;
 }
 
 export async function rejectRegistration(
@@ -123,7 +136,7 @@ export async function rejectRegistration(
 ) {
   await assertPending(id);
 
-  return prisma.$transaction(async (tx) => {
+  const data = await prisma.$transaction(async (tx) => {
     const updated = await tx.user.updateMany({
       where: { id, status: StatusAkun.PENDING },
       data: {
@@ -151,4 +164,12 @@ export async function rejectRegistration(
 
     return findRegistration(tx, id);
   });
+
+  try {
+    await sendAccountRejectedEmail(data.email, data.nama, data.rejectionReason ?? reason);
+  } catch {
+    console.error("Gagal mengirim email penolakan akun.");
+  }
+
+  return data;
 }

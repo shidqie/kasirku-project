@@ -62,7 +62,7 @@ import { qrisApi, type PaymentSettingsConfig } from "@/features/qris";
 import { formatAngka, formatRupiah } from "@/lib/format";
 import { buildDynamicQris, decodeQrisFromImage } from "@/lib/qris";
 import { subscribeProduk, subscribeTransaksi } from "@/lib/realtime";
-import { playBeep } from "@/lib/sound";
+import { playPosSound } from "@/stores/sound.store";
 import { normalisasiBarcode, ekstrakBarcodeDariTeks } from "@/lib/barcode";
 import { useToast } from "@/hooks/useToast";
 import { useOnlineStatus } from "@/offline/useOnlineStatus";
@@ -341,6 +341,7 @@ function QrisPosPopup({
       setTotal(trx.total);
       if (trx.paymentStatus === "PAID" && !paidRef.current) {
         paidRef.current = true;
+        playPosSound("payment");
         toast.success(`Pembayaran QRIS ${trx.kode} diterima`);
         onPaid?.();
       }
@@ -358,6 +359,7 @@ function QrisPosPopup({
       setStatus(event.status as TransaksiDTO["paymentStatus"]);
       if (event.status === "PAID" && !paidRef.current) {
         paidRef.current = true;
+        playPosSound("payment");
         toast.success(`Pembayaran QRIS ${event.kode ?? ""} diterima`);
         onPaid?.();
       }
@@ -754,6 +756,7 @@ export function PosPage() {
     nominal: number;
   } | null>(null);
   const [pilihanSatuan, setPilihanSatuan] = useState<OpsiSatuan[] | null>(null);
+  const sumberPilihan = useRef<"scan" | "product">("product");
   const [validasiKeranjangHasil, setValidasiKeranjangHasil] =
     useState<HasilValidasiKeranjang | null>(null);
 
@@ -861,6 +864,7 @@ export function PosPage() {
   }, [kategoriAktif]);
 
   const ketikDigit = useCallback((d: string) => {
+    playPosSound("keypad");
     setBayarInput((prev) => {
       const next = (prev + d).replace(/\D/g, "").replace(/^0+/, "");
       return next.length > 10 ? prev : next;
@@ -868,10 +872,14 @@ export function PosPage() {
   }, []);
 
   const hapusDigit = useCallback(() => {
+    playPosSound("keypad");
     setBayarInput((prev) => prev.slice(0, -1));
   }, []);
 
-  const hapusSemua = useCallback(() => setBayarInput(""), []);
+  const hapusSemua = useCallback(() => {
+    playPosSound("keypad");
+    setBayarInput("");
+  }, []);
 
   // Keyboard fisik untuk keypad tunai: angka, Backspace, Delete (hapus semua).
   // Diabaikan saat mengetik di kolom input, atau saat keranjang mobile tertutup.
@@ -1027,8 +1035,11 @@ export function PosPage() {
               : `Uang diterima kurang ${formatRupiah(total - nominalBayar)}.`
             : null;
 
-  const tambahKeKeranjang = (produk: Produk, satuan: SatuanJual, qty = 1): boolean => {
+  const tambahKeKeranjang = (
+    produk: Produk, satuan: SatuanJual, qty = 1, sumber: "scan" | "product" = "product"
+  ): boolean => {
     if (produk.stok <= 0) {
+      playPosSound("warning");
       toast.error(`Stok "${produk.nama}" habis.`);
       return false;
     }
@@ -1038,6 +1049,7 @@ export function PosPage() {
     const butuh = qty * satuan.faktorKonversi;
     if (terpakai + butuh > produk.stok) {
       const sisa = Math.max(0, produk.stok - terpakai);
+      playPosSound("warning");
       toast.error(
         `Stok "${produk.nama}" tidak mencukupi. Tersisa ${sisa} ${produk.satuan || "pcs"}.`
       );
@@ -1053,21 +1065,22 @@ export function PosPage() {
       },
       qty
     );
-    playBeep();
+    playPosSound(sumber);
     return true;
   };
 
-  const handleSelectProduct = (p: Produk) => {
+  const handleSelectProduct = (p: Produk, sumber: "scan" | "product" = "product") => {
     if (p.stok <= 0) {
       toast.error(`Stok "${p.nama}" habis.`);
       return;
     }
     const units = daftarSatuanJual(p);
     if (units.length > 1) {
+      sumberPilihan.current = sumber;
       setPilihanSatuan(units.map((satuan) => ({ produk: p, satuan })));
       return;
     }
-    tambahKeKeranjang(p, units[0], 1);
+    tambahKeKeranjang(p, units[0], 1, sumber);
   };
 
   const handleScanCode = (rawCode: string) => {
@@ -1075,15 +1088,17 @@ export function PosPage() {
     if (candidates.length === 0) {
       const extracted =
         ekstrakBarcodeDariTeks(rawCode) || normalisasiBarcode(rawCode);
+      playPosSound("warning");
       toast.error(`Produk dengan barcode "${extracted}" tidak ditemukan.`);
       return;
     }
     if (candidates.length > 1) {
+      sumberPilihan.current = "scan";
       setPilihanSatuan(candidates);
       return;
     }
     const found = candidates[0];
-    if (tambahKeKeranjang(found.produk, found.satuan, 1)) {
+    if (tambahKeKeranjang(found.produk, found.satuan, 1, "scan")) {
       toast.success(`${found.produk.nama} (${found.satuan.nama}) ditambahkan.`);
     }
   };
@@ -1217,6 +1232,7 @@ export function PosPage() {
         });
         setMobileCartOpen(false);
       } else {
+        playPosSound("payment");
         toast.success(`Transaksi ${res.kode ?? ""} berhasil disimpan.`);
         clear();
         setBayarInput("");
@@ -1749,12 +1765,15 @@ export function PosPage() {
         onClose={() => setScannerOpen(false)}
         onAddToCart={(p, satuan) => {
           if (satuan) {
-            tambahKeKeranjang(p, satuan, 1);
+            tambahKeKeranjang(p, satuan, 1, "scan");
           } else {
-            handleSelectProduct(p);
+            handleSelectProduct(p, "scan");
           }
         }}
-        onPilihSatuan={(opsi) => setPilihanSatuan(opsi)}
+        onPilihSatuan={(opsi) => {
+          sumberPilihan.current = "scan";
+          setPilihanSatuan(opsi);
+        }}
         onProdukUpdated={reloadProduk}
       />
 
@@ -1763,7 +1782,7 @@ export function PosPage() {
         opsi={pilihanSatuan ?? []}
         onClose={() => setPilihanSatuan(null)}
         onConfirm={(opsi, qty) => {
-          if (tambahKeKeranjang(opsi.produk, opsi.satuan, qty)) {
+          if (tambahKeKeranjang(opsi.produk, opsi.satuan, qty, sumberPilihan.current)) {
             setPilihanSatuan(null);
           }
         }}

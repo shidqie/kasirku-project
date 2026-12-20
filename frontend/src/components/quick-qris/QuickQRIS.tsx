@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { Drawer } from "@/components/ui/Drawer";
 import { formatAngka } from "@/lib/format";
 import { buildDynamicQris, decodeQrisFromImage } from "@/lib/qris";
+import { playPosSound } from "@/stores/sound.store";
 
 interface QrMatrix {
   size: number;
@@ -148,16 +149,24 @@ export function QuickQRIS({
     []
   );
 
-  const press = (k: string) =>
+  const press = (k: string) => {
+    playPosSound("keypad");
     setDigits((d) => {
       if (k === "del") return d.slice(0, -1);
       if (d === "" && (k === "0" || k === "000")) return d;
       return (d + k).slice(0, MAX_DIGITS);
     });
+  };
 
-  const clear = () => setDigits("");
+  const clear = () => {
+    playPosSound("keypad");
+    setDigits("");
+  };
 
-  const bump = (n: number) => setDigits(String(Math.min(MAX_NOMINAL, nominal + n)));
+  const bump = (n: number) => {
+    playPosSound("keypad");
+    setDigits(String(Math.min(MAX_NOMINAL, nominal + n)));
+  };
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];

@@ -16,6 +16,7 @@ type LoginError = {
   message: string;
   reason?: string | null;
   daftarUlang?: boolean;
+  verifikasiEmail?: string;
 };
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
@@ -28,14 +29,22 @@ const inputCls =
 const namaDepan = (nama: string) => nama.trim().split(/\s+/)[0] || nama;
 
 /** Status akun dari server ditampilkan sebagai pesan, bukan toast generik. */
-function toLoginError(err: unknown): LoginError | null {
+function toLoginError(err: unknown, identifier: string): LoginError | null {
   if (!(err instanceof ApiError)) return null;
 
+  if (err.code === "EMAIL_NOT_VERIFIED") {
+    return {
+      tone: "warning",
+      title: "Email belum diverifikasi",
+      message: "Masukkan kode verifikasi yang dikirim ke email kamu.",
+      verifikasiEmail: identifier.includes("@") ? identifier.trim() : "",
+    };
+  }
   if (err.code === "PENDING") {
     return {
       tone: "warning",
-      title: "Menunggu verifikasi",
-      message: "Akun Anda masih menunggu verifikasi admin.",
+      title: "Menunggu persetujuan admin",
+      message: "Akun Anda masih menunggu persetujuan admin.",
     };
   }
   if (err.code === "REJECTED") {
@@ -81,8 +90,8 @@ export function LoginPage() {
   };
 
   /* Menerjemahkan pesan teknis dari server menjadi pesan yang jelas untuk pengguna */
-  const onAuthError = (err: unknown) => {
-    const statusError = toLoginError(err);
+  const onAuthError = (err: unknown, identifier = email) => {
+    const statusError = toLoginError(err, identifier);
     if (statusError) {
       setLoginError(statusError);
       return;
@@ -115,7 +124,7 @@ export function LoginPage() {
 
       onAuthSuccess(res, `Selamat datang, ${namaDepan(res.user.nama)}`);
     } catch (err) {
-      onAuthError(err);
+      onAuthError(err, email);
     } finally {
       setLoading(false);
     }
@@ -207,16 +216,31 @@ export function LoginPage() {
                     </Link>
                   </p>
                 )}
-                {loginError.tone === "warning" && (
+                {loginError.verifikasiEmail !== undefined && (
                   <p className="mt-2">
                     <Link
-                      to="/daftar/menunggu"
+                      to={`/daftar/verifikasi-email${
+                        loginError.verifikasiEmail
+                          ? `?email=${encodeURIComponent(loginError.verifikasiEmail)}`
+                          : ""
+                      }`}
                       className="font-medium underline underline-offset-4"
                     >
-                      Lihat status pendaftaran
+                      Verifikasi email
                     </Link>
                   </p>
                 )}
+                {loginError.tone === "warning" &&
+                  loginError.verifikasiEmail === undefined && (
+                    <p className="mt-2">
+                      <Link
+                        to="/daftar/menunggu"
+                        className="font-medium underline underline-offset-4"
+                      >
+                        Lihat status pendaftaran
+                      </Link>
+                    </p>
+                  )}
               </Alert>
             )}
 
@@ -245,7 +269,7 @@ export function LoginPage() {
                     tabIndex={0}
                     className="text-xs text-app-muted underline-offset-4 transition-colors hover:text-app-text hover:underline"
                   >
-                    Lupa password?
+                    Lupa kata sandi?
                   </Link>
                 }
               >

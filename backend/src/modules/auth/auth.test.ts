@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
-import { hashResetToken, timingSafeHashEquals } from "./auth.service.js";
+import {
+  generateVerificationCode,
+  hashResetToken,
+  timingSafeHashEquals,
+} from "./auth.service.js";
+import { verifyEmailSchema } from "./auth.schema.js";
 
 describe("Auth helpers & endpoints", () => {
+  it("kode verifikasi selalu 6 digit dan skema menolak format lain", () => {
+    for (let i = 0; i < 50; i++) {
+      expect(generateVerificationCode()).toMatch(/^\d{6}$/);
+    }
+    expect(() =>
+      verifyEmailSchema.parse({ email: "a@example.com", code: "12345" })
+    ).toThrow();
+    expect(() =>
+      verifyEmailSchema.parse({ email: "a@example.com", code: "abcdef" })
+    ).toThrow();
+    expect(
+      verifyEmailSchema.parse({ email: "a@example.com", code: "042917" }).code
+    ).toBe("042917");
+  });
+
   it("menghasilkan hash SHA-256 deterministik dan perbandingan waktu-konstan", () => {
     const h1 = hashResetToken("rahasia-123");
     const h2 = hashResetToken("rahasia-123");

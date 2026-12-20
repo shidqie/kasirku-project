@@ -6,6 +6,9 @@ import { Check, Eye, EyeOff } from "lucide-react";
 import { Button, Field, IconButton, Input } from "@/components/ui";
 import { useToast } from "@/hooks/useToast";
 import { changePasswordApi } from "@/features/keamanan/api";
+import { useAuthStore } from "@/stores/auth.store";
+import { useNavigate } from "react-router-dom";
+import { ApiError } from "@/lib/api-client";
 
 type FieldKey = "lama" | "baru" | "konfirmasi";
 
@@ -53,9 +56,10 @@ function Rule({ ok, children }: { ok: boolean; children: string }) {
 
 export function UbahPasswordPage() {
   const toast = useToast();
+  const navigate = useNavigate();
+  const logout = useAuthStore((s) => s.logout);
   const uid = useId();
   const [show, setShow] = useState(EMPTY_SHOW);
-  const [saved, setSaved] = useState(false);
 
   const {
     register,
@@ -88,10 +92,10 @@ export function UbahPasswordPage() {
       toast.success("Password berhasil diubah");
       reset();
       setShow(EMPTY_SHOW);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 1500);
-    } catch (err: any) {
-      toast.error(err?.reason ?? "Gagal mengubah password");
+      logout();
+      navigate("/login", { replace: true });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Gagal mengubah password");
     }
   };
 
@@ -186,8 +190,6 @@ export function UbahPasswordPage() {
             fullWidth
             loading={isSubmitting}
             loadingLabel="Menyimpan..."
-            success={saved}
-            successLabel="Tersimpan"
           >
             Simpan password
           </Button>

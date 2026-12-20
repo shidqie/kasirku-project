@@ -24,16 +24,16 @@ export function MenungguVerifikasiPage() {
             aria-hidden="true"
           />
           <h1 className="mt-3 text-xl font-semibold">
-            Pendaftaran diterima
+            Menunggu persetujuan admin
           </h1>
           <p className="mt-1 text-sm text-app-muted">
             {email ? (
               <>
-                Akun <span className="font-medium text-app-text">{email}</span>{" "}
-                sedang menunggu verifikasi admin.
+                Email <span className="font-medium text-app-text">{email}</span>{" "}
+                sudah diverifikasi. Akunmu sedang menunggu persetujuan admin.
               </>
             ) : (
-              "Akunmu sedang menunggu verifikasi admin."
+              "Email sudah diverifikasi. Akunmu sedang menunggu persetujuan admin."
             )}
           </p>
 

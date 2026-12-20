@@ -192,7 +192,22 @@ describe("Alur registrasi -> verifikasi admin", () => {
     ).find((n) => n.relatedUserId === pendaftar.id);
     expect(notifTerkait).toBeTruthy();
 
-    // 3. Login sebelum disetujui -> PENDING.
+    // 3. Login sebelum email terverifikasi ditolak.
+    const loginBelumVerifikasi = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { email: pendaftarEmail, password: PASSWORD },
+    });
+    expect(loginBelumVerifikasi.statusCode).toBe(403);
+    expect(loginBelumVerifikasi.json().code).toBe("EMAIL_NOT_VERIFIED");
+
+    // Tandai email terverifikasi (kode mentah disimpan hashed di DB).
+    await prisma.user.update({
+      where: { id: pendaftar.id },
+      data: { emailVerifiedAt: new Date() },
+    });
+
+    // Login sebelum disetujui admin -> PENDING.
     const loginPending = await app.inject({
       method: "POST",
       url: "/api/auth/login",

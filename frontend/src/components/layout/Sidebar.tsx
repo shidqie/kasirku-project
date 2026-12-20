@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/useToast";
 import { transaksiApi } from "@/features/transaksi/api";
 import { uploadQuickQrisProof } from "@/features/qris/upload-proof";
 import { Logo } from "@/components/layout/Logo";
+import { useProfilToko } from "@/lib/profileToko";
 import {
   Avatar,
   Badge,
@@ -61,6 +62,8 @@ export function Sidebar() {
 
   const nama = user?.nama ?? "Pengguna";
   const peran = user ? ROLE_LABEL[user.role] : "";
+  const profilToko = useProfilToko();
+  const namaToko = profilToko.namaToko.trim() || "Kasirku";
 
   // Shortcut: Ctrl/Cmd + B untuk tutup/buka sidebar
   useEffect(() => {
@@ -123,7 +126,7 @@ export function Sidebar() {
               >
                 <Logo className="h-7 w-7 shrink-0" />
                 <p className="truncate text-base font-semibold tracking-tight text-app-text">
-                  Kasirku
+                  {namaToko}
                 </p>
               </Link>
               <IconButton

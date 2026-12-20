@@ -11,9 +11,11 @@ import {
   NEUTRAL,
   PAGE_HEIGHT,
   RIGHT_X,
+  jalankanAksiPdf,
   tableStyleBase,
   tanggalFileWib,
   txt,
+  type AksiPdf,
   type Rgb,
 } from "./pdfShared";
 import { buatHeaderFooter, muatLogo } from "./buatPdfHeader";
@@ -41,6 +43,8 @@ export interface BuatPdfDaftarPiutangInput {
   keterangan?: string;
   /** Opsional. Default: diambil otomatis dari halaman Profil Toko. */
   toko?: TokoInfo;
+  action?: AksiPdf;
+  namaFile?: string;
 }
 
 /* -------------------------------- Helper -------------------------------- */
@@ -64,7 +68,7 @@ const KOLOM_ALIGN: Align[] = ["left", "left", "right", "right", "center", "left"
  */
 export async function buatPdfDaftarPiutang(
   input: BuatPdfDaftarPiutangInput,
-): Promise<void> {
+): Promise<{ fileName: string; blob: Blob; blobUrl?: string }> {
   // Dynamic import: jspdf hanya dimuat saat tombol Unduh PDF diklik.
   const { jsPDF } = await import("jspdf");
   const { default: autoTable } = await import("jspdf-autotable");
@@ -379,7 +383,7 @@ export async function buatPdfDaftarPiutang(
 
         /* Nama panjang dibungkus agar tidak bertabrakan. */
         const infoLines = [
-          `Yang mengambil: ${g.diambilOleh?.trim() || "-"}`,
+          `Yang mengambil: ${g.diambilOleh?.trim() || "—"}`,
           `Kasir: ${g.kasir?.trim() || "-"}`,
         ];
         doc.setFont("helvetica", "normal");
@@ -494,5 +498,6 @@ export async function buatPdfDaftarPiutang(
   /* Footer */
   cetakFooter();
 
-  doc.save(`Daftar Semua Utang ${fileDate}.pdf`);
+  const fileName = `${input.namaFile?.trim() || "Daftar Semua Utang"} ${fileDate}.pdf`;
+  return jalankanAksiPdf(doc, fileName, input.action ?? "download");
 }

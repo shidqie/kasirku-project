@@ -26,6 +26,7 @@ import type { FilterConfig, FilterValues } from "@/components/table/DataTableToo
 import type { PiutangSummaryItem } from "../types";
 import { Stat, StatGroup } from "@/components/ui/Stat";
 import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
+import { EksporPdfPiutangModal } from "../components/EksporPdfPiutangModal";
 import { PiutangRowMenu } from "../components/PiutangRowMenu";
 import { AddKasbonForm } from "../components/AddKasbonForm";
 import { PayItemModal } from "../components/PayItemModal";
@@ -150,6 +151,7 @@ export function PiutangPage() {
   const [query, setQuery] = useState("");
   const [filterValues, setFilterValues] = useState<FilterValues>({});
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
 
   // Kolom input selalu langsung mengikuti ketikan; penyaringan tabel boleh
   // tertinggal sebentar supaya mengetik tetap mulus saat datanya banyak.
@@ -255,7 +257,12 @@ export function PiutangPage() {
         ]
       : []),
     {
-      label: pdfLoading ? "Menyiapkan PDF..." : "Unduh PDF",
+      label: "Ekspor PDF (pilih pelanggan / ZIP)",
+      icon: <FileDown className="h-4 w-4" />,
+      onClick: () => setPdfModalOpen(true),
+    },
+    {
+      label: pdfLoading ? "Menyiapkan PDF..." : "Unduh PDF (hasil filter)",
       icon: <FileDown className="h-4 w-4" />,
       onClick: unduhPdf,
     },
@@ -423,6 +430,12 @@ export function PiutangPage() {
           />
         </div>
       </div>
+
+      <EksporPdfPiutangModal
+        open={pdfModalOpen}
+        onClose={() => setPdfModalOpen(false)}
+        items={items}
+      />
 
       <AddKasbonForm open={openAdd && canCreatePiutang} onClose={() => setOpenAdd(false)} onSuccess={silentReload} />
 

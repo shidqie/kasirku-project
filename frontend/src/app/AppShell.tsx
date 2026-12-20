@@ -27,15 +27,19 @@ export function AppShell() {
       <Sidebar />
 
       <div
-        className={`transition-[padding] duration-200 ease-out ${
+        className={`flex min-h-screen flex-col transition-[padding] duration-200 ease-out ${
           collapsed ? "lg:pl-14" : "lg:pl-64"
         }`}
       >
         <Header title={title} />
 
-        <main className="min-w-0 px-4 py-4 pb-24 [--page-offset:10.75rem] sm:px-6 sm:py-6 lg:pb-10 lg:[--page-offset:7.25rem]">
+        <main className="min-w-0 flex-1 px-4 py-4 pb-4 [--page-offset:10.75rem] sm:px-6 sm:py-6 lg:pb-6 lg:[--page-offset:7.25rem]">
           <Outlet />
         </main>
+
+        <footer className="select-none px-4 pb-24 pt-2 text-center text-[11px] text-app-muted/60 print:hidden lg:pb-4">
+          Kasirku by Alvadev
+        </footer>
       </div>
 
       <BottomNav />

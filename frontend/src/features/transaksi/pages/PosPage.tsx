@@ -56,6 +56,7 @@ import {
   type PelangganRow,
 } from "@/features/pelanggan";
 import { transaksiApi } from "@/features/transaksi/api";
+import { StrukDigitalModal } from "@/features/transaksi/components/StrukDigitalModal";
 import { useAuthStore } from "@/stores/auth.store";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { qrisApi, type PaymentSettingsConfig } from "@/features/qris";
@@ -756,6 +757,7 @@ export function PosPage() {
     nominal: number;
   } | null>(null);
   const [pilihanSatuan, setPilihanSatuan] = useState<OpsiSatuan[] | null>(null);
+  const [strukTransaksi, setStrukTransaksi] = useState<TransaksiDTO | null>(null);
   const sumberPilihan = useRef<"scan" | "product">("product");
   const [validasiKeranjangHasil, setValidasiKeranjangHasil] =
     useState<HasilValidasiKeranjang | null>(null);
@@ -1232,6 +1234,7 @@ export function PosPage() {
         });
         setMobileCartOpen(false);
       } else {
+        const pelangganTransaksi = pelangganAktif;
         playPosSound("payment");
         toast.success(`Transaksi ${res.kode ?? ""} berhasil disimpan.`);
         clear();
@@ -1239,6 +1242,26 @@ export function PosPage() {
         setAnggotaId("");
         setMobileCartOpen(false);
         await reloadProduk();
+
+        let struk: TransaksiDTO = {
+          ...res,
+          pelanggan:
+            res.pelanggan ??
+            (pelangganTransaksi
+              ? {
+                  id: pelangganTransaksi.id,
+                  nama: pelangganTransaksi.nama,
+                  telepon: pelangganTransaksi.telepon,
+                }
+              : null),
+          user: res.user ?? (user ? { id: user.id, nama: user.nama } : null),
+        };
+        try {
+          struk = await transaksiApi.detail(res.id);
+        } catch {
+          // Tetap tampilkan struk dari data transaksi yang baru tersimpan.
+        }
+        setStrukTransaksi(struk);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Gagal memproses transaksi.";
@@ -1806,12 +1829,31 @@ export function PosPage() {
         merchantName={qrisConfig?.qrisMerchantName ?? undefined}
         onClose={() => setQrisAktif(null)}
         onPaid={() => {
+          const transaksiId = qrisAktif?.transaksiId;
           setQrisAktif(null);
           clear();
           setBayarInput("");
           setAnggotaId("");
-          reloadProduk();
+          void reloadProduk();
+          if (!transaksiId) return;
+          void transaksiApi
+            .detail(transaksiId)
+            .then((detail) => {
+              if (detail.paymentStatus === "PAID") setStrukTransaksi(detail);
+            })
+            .catch(() => {
+              toast.error(
+                "Pembayaran diterima, tetapi struk gagal dimuat. Buka dari Riwayat Transaksi."
+              );
+            });
         }}
+      />
+
+      <StrukDigitalModal
+        open={Boolean(strukTransaksi)}
+        transaksi={strukTransaksi}
+        onClose={() => setStrukTransaksi(null)}
+        onTransaksiBaru={() => setStrukTransaksi(null)}
       />
 
       {/* Konfirmasi perubahan keranjang setelah validasi ulang ke backend */}

@@ -317,6 +317,14 @@ export const MENU_GROUPS: MenuGroup[] = [
         icon: "preferensi",
         access: { permissions: [PERMISSIONS.pengaturanRead] },
       },
+      {
+        id: "backup",
+        label: "Backup & Restore",
+        title: "Backup & Restore",
+        path: "/pengaturan/backup",
+        icon: "backup",
+        access: { permissions: [PERMISSIONS.pengaturanRead] },
+      },
     ],
   },
   {

@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { X } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
-import { Button, IconButton } from "@/components/ui";
+import { Alert, Badge, Button, Checkbox, ListRow, Tabs } from "@/components/ui";
+import { SliderDrawer } from "@/components/ui/SliderDrawer";
 import type { PiutangBon } from "../types";
 import type { Proof } from "@/components/quick-qris/QuickQRIS";
 // Container mengambil config QRIS (gambar + nama merchant) dari /qris/config sendiri
@@ -14,6 +13,8 @@ const METODE: { key: Metode; label: string }[] = [
   { key: "TUNAI", label: "Tunai" },
   { key: "QRIS", label: "QRIS" },
 ];
+
+type Mode = "pilih" | "kecualikan";
 
 type Loose = Record<string, unknown>;
 
@@ -29,8 +30,6 @@ type Props = {
   /** Pada mode lunasi semua, itemIds kosong. */
   onConfirm: (itemIds: string[], metode: Metode, bukti?: Proof) => void | Promise<void>;
 };
-
-const DURASI = 300;
 
 const asList = (v: unknown): Loose[] => (Array.isArray(v) ? (v as Loose[]) : []);
 
@@ -93,12 +92,12 @@ export function PayItemModal({
   const [metode, setMetode] = useState<Metode>("TUNAI");
   const [showQris, setShowQris] = useState(false);
   const [pesan, setPesan] = useState("");
-  const [mounted, setMounted] = useState(open);
-  const [visible, setVisible] = useState(false);
   // Simpan data terakhir supaya isi drawer tidak hilang saat animasi tutup
   const [shown, setShown] = useState<PiutangBon | null>(bon);
   const [shownSemua, setShownSemua] = useState<Semua | null>(semua);
+  // Item yang dicentang. Artinya tergantung mode: dibayar (Pilih) atau dikecualikan (Kecualikan).
   const [selected, setSelected] = useState<string[]>([]);
+  const [mode, setMode] = useState<Mode>("pilih");
 
   const namaSemua = semua?.nama;
   const totalSemua = semua?.total;
@@ -112,55 +111,46 @@ export function PayItemModal({
     setShown(bon);
     setShownSemua(dataSemua);
     setSelected([]);
+    setMode("pilih");
     setMetode("TUNAI");
     setShowQris(false);
     setPesan("");
   }, [bon, namaSemua, totalSemua]);
 
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      const t = window.setTimeout(() => setVisible(true), 20);
-      return () => window.clearTimeout(t);
-    }
-    setVisible(false);
-    const t = window.setTimeout(() => setMounted(false), DURASI);
-    return () => window.clearTimeout(t);
-  }, [open]);
+  if (!shown && !shownSemua) return null;
 
-  // Kunci scroll halaman selama drawer terbuka
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open || showQris) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !loading) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, showQris, loading, onClose]);
-
-  if (!mounted || (!shown && !shownSemua)) return null;
-
+  const kecualikan = mode === "kecualikan";
   const items = itemsOf(shown);
+
+  // Item yang benar-benar akan dibayar
+  const dibayarIds = kecualikan
+    ? items.filter((it) => !selected.includes(it.id)).map((it) => it.id)
+    : selected;
+
   const total = shownSemua
     ? shownSemua.total
-    : items.filter((it) => selected.includes(it.id)).reduce((a, it) => a + it.subtotal, 0);
+    : items.filter((it) => dibayarIds.includes(it.id)).reduce((a, it) => a + it.subtotal, 0);
   const judul = shownSemua ? "Bayar Semua" : "Bayar Item";
   const kode = shownSemua
     ? shownSemua.nama
     : String((shown as unknown as Loose).kodeBon ?? shown?.id);
-  const bisaBayar = shownSemua ? total > 0 : selected.length > 0;
+  const bisaBayar = shownSemua ? total > 0 : dibayarIds.length > 0;
+
+  const semuaTerpilih = items.length > 0 && items.every((it) => selected.includes(it.id));
+  const sebagianTerpilih = selected.length > 0 && !semuaTerpilih;
 
   const toggle = (id: string) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+
+  const toggleSemua = () => setSelected(semuaTerpilih ? [] : items.map((it) => it.id));
+
+  // Ganti mode: centangan direset supaya artinya tidak tertukar
+  const gantiMode = (next: string) => {
+    if (next === mode) return;
+    setMode(next as Mode);
+    setSelected([]);
+    setPesan("");
+  };
 
   const tutup = () => {
     if (!loading) onClose();
@@ -169,7 +159,7 @@ export function PayItemModal({
   const bayar = () => {
     setPesan("");
     if (metode === "QRIS") setShowQris(true);
-    else void onConfirm(selected, "TUNAI");
+    else void onConfirm(dibayarIds, "TUNAI");
   };
 
   const selesaiQris = async (nominal: number, bukti: Proof) => {
@@ -180,7 +170,7 @@ export function PayItemModal({
       setPesan(`Nominal QRIS harus ${formatRupiah(total)}. Pembayaran belum disimpan.`);
       return;
     }
-    await onConfirm(selected, "QRIS", bukti);
+    await onConfirm(dibayarIds, "QRIS", bukti);
     URL.revokeObjectURL(bukti.url);
   };
 
@@ -197,116 +187,153 @@ export function PayItemModal({
     );
   }
 
-  return createPortal(
-    <div className="fixed inset-0 z-50">
-      <div
-        aria-hidden="true"
-        onClick={tutup}
-        className={`absolute inset-0 bg-black/50 transition-opacity duration-300 ${
-          visible ? "opacity-100" : "opacity-0"
-        }`}
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${judul} ${kode}`}
-        className={`absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-white text-app-text shadow-xl transition-transform duration-300 ease-out motion-reduce:transition-none ${
-          visible ? "translate-x-0" : "translate-x-full"
-        }`}
-      >
-        <header className="flex items-center justify-between gap-3 border-b border-app-border px-5 py-4">
-          <h2 className="min-w-0 truncate text-base font-semibold">{judul}</h2>
-          <IconButton
-            label="Tutup"
-            icon={<X className="h-4 w-4" />}
-            variant="ghost"
-            size="sm"
-            onClick={tutup}
-          />
-        </header>
-
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4">
-          {shownSemua ? (
-            <p className="text-sm text-app-muted [overflow-wrap:anywhere]">
-              Melunasi seluruh sisa kasbon{" "}
-              <span className="font-semibold text-app-text">{shownSemua.nama}</span>.
-            </p>
-          ) : (
-            items.length === 0 && (
-              <p className="py-8 text-center text-sm text-app-muted">
-                Tidak ada item yang perlu dibayar.
-              </p>
-            )
-          )}
-          {!shownSemua &&
-            items.map((it) => (
-              <label
-                key={it.id}
-                className="flex cursor-pointer items-center gap-3 rounded-lg border border-app-border p-3 text-sm has-[:checked]:border-app-primary"
-              >
-                <input
-                  type="checkbox"
-                  checked={selected.includes(it.id)}
-                  onChange={() => toggle(it.id)}
-                  className="h-4 w-4 shrink-0 accent-current"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium capitalize [overflow-wrap:anywhere]">
-                    {it.nama}
-                  </span>
-                  <span className="block text-xs text-app-muted tabular-nums">
-                    {it.qty} {it.satuan} × {formatRupiah(it.harga)}
-                  </span>
-                </span>
-                <span className="shrink-0 font-semibold tabular-nums">
-                  {formatRupiah(it.subtotal)}
-                </span>
-              </label>
-            ))}
+  /* Daftar item. Dipakai di kedua tab; Tabs hanya menampilkan tab yang aktif. */
+  const daftarItem = (
+    <div>
+      {kecualikan ? (
+        <div className="flex items-center justify-between gap-3 pb-2 text-xs text-app-muted">
+          <span>Centang item yang tidak ikut dibayar.</span>
+          <Badge tone={selected.length > 0 ? "warning" : "neutral"}>
+            {selected.length} dikecualikan
+          </Badge>
         </div>
+      ) : (
+        <div className="flex items-center justify-between gap-3 border-b border-app-border pb-3">
+          <Checkbox
+            label="Pilih semua"
+            checked={semuaTerpilih}
+            ref={(el) => {
+              if (el) el.indeterminate = sebagianTerpilih;
+            }}
+            onChange={toggleSemua}
+            disabled={loading}
+            className="items-center"
+          />
+          <Badge>
+            {selected.length}/{items.length}
+          </Badge>
+        </div>
+      )}
 
-        <footer className="space-y-3 border-t border-app-border px-5 py-4">
-          <div className="flex items-baseline justify-between gap-4">
-            <span className="text-sm text-app-muted">
-              {shownSemua ? "Total Tagihan" : "Total Dipilih"}
-            </span>
-            <span className="text-2xl font-semibold tabular-nums">{formatRupiah(total)}</span>
-          </div>
+      <ul>
+        {items.map((it) => {
+          const dicentang = selected.includes(it.id);
+          const dikecualikan = kecualikan && dicentang;
+          return (
+            <li key={it.id}>
+              <ListRow
+                className={dikecualikan ? "opacity-50" : undefined}
+                title={
+                  <Checkbox
+                    checked={dicentang}
+                    onChange={() => toggle(it.id)}
+                    disabled={loading}
+                    className="items-center [&>span]:min-w-0 [&>span]:flex-1"
+                    label={
+                      <span
+                        className={`block capitalize [overflow-wrap:anywhere] ${
+                          dikecualikan ? "line-through" : ""
+                        }`}
+                      >
+                        {it.nama}
+                      </span>
+                    }
+                    description={`${it.qty} ${it.satuan} × ${formatRupiah(it.harga)}`}
+                  />
+                }
+                trailing={
+                  <span
+                    className={`text-sm font-medium tabular-nums ${
+                      dikecualikan ? "line-through" : ""
+                    }`}
+                  >
+                    {formatRupiah(it.subtotal)}
+                  </span>
+                }
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+
+  return (
+    <SliderDrawer
+      open={open}
+      onClose={tutup}
+      closeOnOverlay={!loading}
+      showClose={!loading}
+      title={judul}
+      description={kode}
+      size="md"
+      footer={
+        <div className="space-y-3">
+          <ListRow
+            className="border-b-0 py-0"
+            title={shownSemua ? "Total tagihan" : "Total dibayar"}
+            description={
+              !shownSemua && dibayarIds.length > 0 ? `${dibayarIds.length} item` : undefined
+            }
+            trailing={
+              <span className="text-xl font-semibold tabular-nums">{formatRupiah(total)}</span>
+            }
+          />
+
           <div role="radiogroup" aria-label="Metode pembayaran" className="grid grid-cols-2 gap-2">
             {METODE.map((m) => (
-              <button
+              <Button
                 key={m.key}
-                type="button"
                 role="radio"
                 aria-checked={metode === m.key}
+                size="sm"
+                variant={metode === m.key ? "primary" : "outline"}
                 disabled={loading}
                 onClick={() => setMetode(m.key)}
-                className={`h-10 rounded-lg border text-sm font-medium transition-colors ${
-                  metode === m.key
-                    ? "border-app-primary bg-app-primary/10 text-app-primary"
-                    : "border-app-border text-app-muted"
-                }`}
               >
                 {m.label}
-              </button>
+              </Button>
             ))}
           </div>
-          {pesan && (
-            <p role="alert" className="text-sm text-danger">
-              {pesan}
-            </p>
-          )}
+
+          {pesan && <Alert tone="danger">{pesan}</Alert>}
+
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={tutup} disabled={loading}>
+            <Button variant="ghost" onClick={tutup} disabled={loading}>
               Batal
             </Button>
-            <Button variant="primary" disabled={loading || !bisaBayar} onClick={bayar}>
-              {loading ? "Memproses..." : metode === "QRIS" ? "Lanjut ke QRIS" : judul}
+            <Button
+              variant="primary"
+              disabled={!bisaBayar}
+              loading={loading}
+              onClick={bayar}
+            >
+              {metode === "QRIS" ? "Lanjut ke QRIS" : judul}
             </Button>
           </div>
-        </footer>
-      </aside>
-    </div>,
-    document.body,
+        </div>
+      }
+    >
+      {shownSemua ? (
+        <p className="py-2 text-sm text-app-muted [overflow-wrap:anywhere]">
+          Melunasi seluruh sisa kasbon{" "}
+          <span className="font-semibold text-app-text">{shownSemua.nama}</span>.
+        </p>
+      ) : items.length === 0 ? (
+        <p className="py-10 text-center text-sm text-app-muted">
+          Tidak ada item yang perlu dibayar.
+        </p>
+      ) : (
+        <Tabs
+          value={mode}
+          onValueChange={gantiMode}
+          panelClassName="pt-3"
+          items={[
+            { id: "pilih", label: "Pilih", content: daftarItem, disabled: loading },
+            { id: "kecualikan", label: "Kecualikan", content: daftarItem, disabled: loading },
+          ]}
+        />
+      )}
+    </SliderDrawer>
   );
 }

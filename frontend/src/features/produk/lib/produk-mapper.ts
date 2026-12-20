@@ -15,6 +15,7 @@ export function mapGroup(p: ApiProduk): ProdukGroup {
     kategori: v.kategori || base.kategori,
     kategoriId: v.kategori || base.kategoriId,
     merek: p.merek ?? undefined,
+    atribut: v.atribut ?? null,
     varianOf: p.id,
   }));
   const satuanSama = varian.every((v) => v.satuan === varian[0].satuan);

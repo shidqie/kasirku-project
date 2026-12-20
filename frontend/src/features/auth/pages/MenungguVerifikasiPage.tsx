@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { Clock, MailCheck } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
+import { useProfilToko } from "@/lib/profileToko";
 import { Alert, Button } from "@/components/ui";
 
 type LocationState = { email?: string } | null;
@@ -9,12 +10,13 @@ export function MenungguVerifikasiPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const email = (location.state as LocationState)?.email;
+  const namaToko = useProfilToko().namaToko.trim() || "Kasirku";
 
   return (
     <div className="flex min-h-screen flex-col bg-app-bg px-6 py-6 text-app-text md:px-10 md:py-8">
       <div className="mx-auto flex w-full max-w-sm items-center gap-2 text-sm font-medium">
         <Logo className="h-7 w-7" />
-        Kasirku
+        {namaToko}
       </div>
 
       <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">

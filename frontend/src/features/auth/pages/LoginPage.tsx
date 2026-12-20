@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { Eye, EyeOff, Moon, Store, Sun } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
+import { useProfilToko } from "@/lib/profileToko";
 import { Alert, Button, Field, IconButton, Input } from "@/components/ui";
 import { authApi, type AuthResponse } from "@/features/auth/api";
 import { ApiError } from "@/lib/api-client";
@@ -78,6 +79,7 @@ export function LoginPage() {
   const toast = useToast();
   const uid = useId();
   const { dark, toggle } = useTheme();
+  const namaToko = useProfilToko().namaToko.trim() || "Kasirku";
 
   useEffect(() => {
     if (token && user && hydrated) navigate("/", { replace: true });
@@ -163,7 +165,7 @@ export function LoginPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-medium text-app-text">
             <Logo className="h-7 w-7" />
-            Kasirku
+            {namaToko}
           </div>
 
           <IconButton

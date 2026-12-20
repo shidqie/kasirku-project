@@ -37,6 +37,7 @@ import {
   type VarianSubmitPayload,
 } from "@/features/produk/components/ProdukDrawer";
 import { ImportProdukModal, type HasilImport } from "@/features/produk/components/ImportProdukModal";
+import { EksporPdfProdukModal } from "@/features/produk/components/EksporPdfProdukModal";
 import {
   INITIAL_KATEGORI,
   type ProdukItem,
@@ -429,6 +430,7 @@ export function ProdukPage() {
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [pdfOpen, setPdfOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(
     MODE_CONTOH_VARIAN ? Object.fromEntries(SEED_CONTOH.map((p) => [p.id, true])) : {}
   );
@@ -996,6 +998,11 @@ export function ProdukPage() {
       icon: <FileDown className="h-4 w-4" />,
       onClick: handleExport,
     },
+    {
+      label: "Ekspor PDF Daftar Harga",
+      icon: <FileDown className="h-4 w-4" />,
+      onClick: () => setPdfOpen(true),
+    },
   ];
 
   // Tombol scan di ujung kolom pencarian (di toolbar tabel).
@@ -1158,6 +1165,13 @@ export function ProdukPage() {
         kategoriValid={kategoriNama}
         barcodeTerpakai={barcodeTerpakai}
         onImport={handleImport}
+      />
+
+      <EksporPdfProdukModal
+        open={pdfOpen}
+        onClose={() => setPdfOpen(false)}
+        allRows={groups.flatMap((g) => (g.varian.length > 0 ? g.varian : [g.induk]))}
+        kategoriOptions={kategoriNama}
       />
 
       <ScannerDrawer

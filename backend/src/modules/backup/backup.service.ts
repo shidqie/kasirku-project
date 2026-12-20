@@ -1,393 +1,718 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { Role } from "@prisma/client";
 import { prisma } from "../../shared/db.js";
-import { AppError, NotFoundError } from "../../shared/errors.js";
+import { catatAudit } from "../../shared/audit.js";
+import { AppError } from "../../shared/errors.js";
 
-/**
- * Membuat backup manual penuh untuk toko.
- * @param userId - ID pengguna yang meminta backup
- * @returns {Object} - Metadata backup yang berhasil dibuat
- */
-export async function buatBackupManual(userId: string) {
-  try {
-    // Ambil state semua entitas yang perlu dibackup
-    const transaksi = await prisma.transaksi.findMany({});
-    const transaksiItems = await prisma.transaksiItem.findMany({});
-    const pelanggan = await prisma.pelanggan.findMany({});
-    const pelangganAnggota = await prisma.pelangganAnggota.findMany({});
-    const produk = await prisma.produk.findMany({});
-    const promoData = await prisma.promo.findMany({});
-    const pengaturanToko = await prisma.pengaturanToko.findFirst({});
+export const BACKUP_FORMAT_VERSION = "1.0.0";
+export const BACKUP_APP_VERSION = "1.0.0";
+export const BACKUP_STORE_ID = "default";
+export const MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
-    // Buat metadata backup
-    const backupId = "BK-" + Date.now().toString(36).toUpperCase() + "-" + Math.random().toString(36).substr(2, 8).toUpperCase();
-    const timestamp = new Date().toISOString();
-    const storeId = "default-store";
-    const appVersion = "1.0.0";
-    const schemaVersion = "1.0.0";
+export const BACKUP_SCOPES = [
+  "all",
+  "produk_harga",
+  "kategori_satuan",
+  "stok",
+  "pelanggan",
+  "piutang",
+  "pembayaran_piutang",
+  "transaksi",
+  "supplier",
+  "promo_pengaturan",
+] as const;
 
-    // Buat ringkasan metadata (manifest)
-    const manifest = {
-      backupId,
-      storeId,
-      timestamp,
-      appVersion,
-      schemaVersion,
-      jenis: "manual",
-      cakupan: {
-        transaksi: transaksi.length,
-        transaksiItems: transaksiItems.length,
-        pelanggan: pelanggan.length,
-        pelangganAnggota: pelangganAnggota.length,
-        produk: produk.length,
-        promo: promoData.length,
-      },
-      ukuranEstimasi: "Menghitung ukuran file...",
-    };
+export type BackupScope = (typeof BACKUP_SCOPES)[number];
 
-    // Nama file backup: KASIRKU-BACKUP-MANU-{tanggal}-{waktu}.kasirku
-    const tanggalFormat = timestamp.substr(0, 10).replace(/-/g, "");
-    const waktuFormat = timestamp.substr(11, 5).replace(":", "");
-    const namaFile = "KASIRKU-BACKUP-MANU-" + tanggalFormat + "-" + waktuFormat + ".kasirku";
+export type BackupTableName =
+  | "pengguna"
+  | "produk"
+  | "produkSatuan"
+  | "riwayatHarga"
+  | "pergerakanStok"
+  | "pelanggan"
+  | "pelangganAnggota"
+  | "piutang"
+  | "piutangItem"
+  | "pembayaranPiutang"
+  | "transaksi"
+  | "transaksiItem"
+  | "supplier"
+  | "supplierKategori"
+  | "supplierHari"
+  | "promo"
+  | "pengaturanToko";
 
-    // Catat audit log sederhana tanpa dependensi audit service
-    // (Implementasi lengkap akan menggunakan shared/audit.ts)
+/** Daftar kunci sensitif yang tidak pernah boleh masuk file backup. */
+const FORBIDDEN_KEYS = new Set([
+  "password",
+  "passwordHash",
+  "pinOwnerHash",
+  "tokenVersion",
+  "googleSub",
+  "jwtSecret",
+  "JWT_SECRET",
+  "databaseUrl",
+  "DATABASE_URL",
+  "apiKey",
+  "API_KEY",
+  "payloadMentah",
+]);
 
-    return {
-      success: true,
-      backupId,
-      fileName: namaFile,
-      manifest,
-      catatan: "Backup manual berhasil dibuat. Silakan unduh untuk menyimpan ke perangkat.",
-    };
-  } catch (error: any) {
-    throw new Error("Gagal membuat backup manual: " + error.message);
-  }
+export interface BackupPayload {
+  formatVersion: string;
+  appVersion: string;
+  backupId: string;
+  storeId: string;
+  namaToko: string;
+  exportedAt: string;
+  exportedAtWib: string;
+  scopes: BackupScope[];
+  counts: Partial<Record<BackupTableName, number>>;
+  totalRecords: number;
+  checksum: string;
+  data: Partial<Record<BackupTableName, Record<string, unknown>[]>>;
 }
 
-/**
- * Mendaftar jadwal backup otomatis.
- * @param storeId - ID toko
- * @param freq - frekuensi: "harian" | "mingguan" | "bulanan"
- * @param waktu - waktu dalam format HH:MM
- * @param retensiHari - lama menyimpan dalam hari
- * @returns {Object} - Jadwal yang terdaftar
- */
-export function daftarkanBackupOtomatis(storeId: string, freq: "harian" | "mingguan" | "bulanan", waktu: string, retensiHari: number) {
-  const validFreq: ("harian" | "mingguan" | "bulanan")[] = ["harian", "mingguan", "bulanan"];
-  if (!validFreq.includes(freq)) {
-    throw new Error("Frekuensi tidak valid. Pilih: harian, mingguan, bulanan");
-  }
-
-  const [jam, menit] = waktu.split(":").map(Number);
-  if (isNaN(jam) || isNaN(menit) || jam < 0 || jam > 23 || menit < 0 || menit > 59) {
-    throw new Error("Format waktu tidak valid. Gunakan HH:MM (24-jam)");
-  }
-
-  const jadwal = {
-    storeId,
-    frekuensi: freq,
-    waktuMulai: waktu,
-    lamaPenarikanHari: retensiHari,
-    isAktif: true,
-    nextJadwal: new Date(Date.now() + 24 * 60 * 60 * 1000),
-    dibuatPada: new Date(),
-  };
-
-  return {
-    success: true,
-    jadwal,
-    catatan: "Jadwal backup otomatis telah diaktifkan.",
-  };
+export interface RestoreValidationResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  meta: {
+    formatVersion: string;
+    appVersion: string;
+    backupId: string;
+    storeId: string;
+    namaToko: string;
+    exportedAtWib: string;
+    scopes: string[];
+    checksumValid: boolean;
+  } | null;
+  preview: Array<{
+    table: BackupTableName;
+    incoming: number;
+    existing: number;
+    conflicts: number;
+    toCreate: number;
+  }>;
+  totalIncoming: number;
+  totalConflicts: number;
+  totalToCreate: number;
+  isTargetEmpty: boolean;
 }
 
-/**
- * Menghapus jadwal backup otomatis.
- * @param storeId - ID toko
- * @returns {Object} - Hasil penghapusan
- */
-export function batalkanBackupOtomatis(storeId: string) {
-  return {
-    success: true,
-    terhapus: 1,
-    catatan: "Jadwal backup otomatis telah dibatalkan.",
-  };
-}
+const REFERENCE_TABLES = new Set<BackupTableName>(["pengguna", "pengaturanToko"]);
 
-/**
- * Mendapatkan riwayat backup.
- * @param storeId - ID toko (opsional)
- * @param filter - filter opsional: jenis, status, tanggal
- * @returns {Object} - Daftar backup dengan metadata
- */
-export function dapatkanRiwayatBackup(storeId?: string, filter?: { jenis?: string; status?: string; tanggal?: string }) {
-  const mockItems = [
-    {
-      backupId: "BK-20261213-001",
-      fileName: "KASIRKU-BACKUP-MANU-20261213-020000.kasirku",
-      storeId: "toko-001",
-      jenis: "manual",
-      status: "berhasil",
-      tanggalMulai: new Date("2026-12-13T02:00:00Z"),
-      tanggalSelesai: new Date("2026-12-13T02:05:00Z"),
-      ukuranFile: "52.3 MB",
-      manifest: {
-        backupId: "BK-20261213-001",
-        storeId: "toko-001",
-        namaToko: "Toko Kasirku",
-        jenis: "manual",
-        cakupan: {
-          transaksi: 125,
-          produk: 245,
-          pelanggan: 89,
-        },
-        checksum: "a1b2c3d4e5f6",
-        schemaVersion: "1.0.0",
-        appVersion: "1.0.0",
-      },
-    },
-    {
-      backupId: "BK-20261212-001",
-      fileName: "KASIRKU-BACKUP-MANU-20261212-020000.kasirku",
-      storeId: "toko-001",
-      jenis: "otomatis",
-      status: "berhasil",
-      tanggalMulai: new Date("2026-12-12T02:00:00Z"),
-      tanggalSelesai: new Date("2026-12-12T02:04:00Z"),
-      ukuranFile: "48.7 MB",
-      manifest: {
-        backupId: "BK-20261212-001",
-        storeId: "toko-001",
-        namaToko: "Toko Kasirku",
-        jenis: "otomatis",
-        cakupan: {
-          transaksi: 120,
-          produk: 245,
-          pelanggan: 88,
-        },
-        checksum: "f6e5d4c3b2a1",
-        schemaVersion: "1.0.0",
-        appVersion: "1.0.0",
-      },
-    },
-  ];
+/** Tabel referensi aman: hanya ID & nama, tanpa password/token/sesi. */
+const PENGGUNA_SELECT = {
+  id: true,
+  nama: true,
+  username: true,
+  email: true,
+  role: true,
+  aktif: true,
+} as const;
 
-  const items = mockItems
-    .filter((item) => {
-      if (filter?.jenis && item.jenis !== filter.jenis) return false;
-      if (filter?.status && item.status !== filter.status) return false;
-      if (filter?.tanggal) {
-        const tanggalBackup = item.tanggalMulai;
-        const filterTgl = new Date(filter.tanggal);
-        return (
-          tanggalBackup >= filterTgl &&
-          tanggalBackup <= new Date(filter.tanggal + "T23:59:59Z")
-        );
-      }
-      return true;
-    })
-    .sort((a, b) => b.tanggalMulai.getTime() - a.tanggalMulai.getTime());
+const SCOPE_TABLES: Record<Exclude<BackupScope, "all">, BackupTableName[]> = {
+  produk_harga: ["produk", "produkSatuan", "riwayatHarga"],
+  kategori_satuan: ["produkSatuan"],
+  stok: ["pergerakanStok"],
+  pelanggan: ["pelanggan", "pelangganAnggota"],
+  piutang: ["piutang", "piutangItem"],
+  pembayaran_piutang: ["pembayaranPiutang"],
+  transaksi: ["transaksi", "transaksiItem"],
+  supplier: ["supplier", "supplierKategori", "supplierHari"],
+  promo_pengaturan: ["promo", "pengaturanToko"],
+};
 
-  return {
-    items,
-    total: mockItems.length,
-    page: 1,
-    pageSize: 20,
-  };
-}
+const ALL_TABLES_ORDERED: BackupTableName[] = [
+  "pengguna",
+  "pengaturanToko",
+  "supplier",
+  "supplierKategori",
+  "supplierHari",
+  "produk",
+  "produkSatuan",
+  "riwayatHarga",
+  "pergerakanStok",
+  "pelanggan",
+  "pelangganAnggota",
+  "transaksi",
+  "transaksiItem",
+  "piutang",
+  "piutangItem",
+  "pembayaranPiutang",
+  "promo",
+];
 
-/**
- * Mendownload file backup.
- * @param backupId - ID backup
- * @returns {Object} - URL atau info unduhan
- */
-export function unduhBackup(backupId: string) {
-  const backup = [
-    {
-      backupId: "BK-20261213-001",
-      fileName: "KASIRKU-BACKUP-MANU-20261213-020000.kasirku",
-      storeId: "toko-001",
-      ukuranFile: "52.3 MB",
-      fileKey: "backup_kasirku_001",
-    },
-    {
-      backupId: "BK-20261212-001",
-      fileName: "KASIRKU-BACKUP-MANU-20261212-020000.kasirku",
-      storeId: "toko-001",
-      ukuranFile: "48.7 MB",
-      fileKey: "backup_kasirku_002",
-    },
-  ].find((b) => b.backupId === backupId);
-
-  if (!backup) {
-    throw new Error("Backup tidak ditemukan");
+function resolveTables(scopes: BackupScope[]): BackupTableName[] {
+  if (!scopes.length || scopes.includes("all")) {
+    return [...ALL_TABLES_ORDERED];
   }
-
-  // Validasi integritas checksum
-  const isValid = validasiIntegritasBackup(backup);
-
-  if (!isValid) {
-    throw new Error("Backup rusak atau tidak valid. Checksum tidak sesuai.");
+  const wanted = new Set<BackupTableName>(["pengguna"]);
+  for (const s of scopes) {
+    if (s === "all") continue;
+    for (const t of SCOPE_TABLES[s] ?? []) wanted.add(t);
   }
-
-  const downloadUrl = "/api/backup/download/" + backup.fileName + "?expires=" + Date.now() + 3600000;
-
-  return {
-    success: true,
-    downloadUrl,
-    fileName: backup.fileName,
-    ukuranFile: backup.ukuranFile,
-    catatan: "Link unduhan akan kedaluwarsa setelah 1 jam.",
-  };
+  return ALL_TABLES_ORDERED.filter((t) => wanted.has(t));
 }
 
-/**
- * Validasi integritas file backup.
- * @param backupRecord - Record dari database
- * @returns {boolean} - Apakah valid
- */
-function validasiIntegritasBackup(backupRecord: any): boolean {
+function formatWib(date: Date): string {
   return (
-    backupRecord?.backupId?.includes("BK-") &&
-    backupRecord?.fileName?.endsWith(".kasirku") &&
-    backupRecord?.ukuranFile !== undefined
+    new Intl.DateTimeFormat("id-ID", {
+      timeZone: "Asia/Jakarta",
+      dateStyle: "long",
+      timeStyle: "medium",
+    }).format(date) + " WIB"
   );
 }
 
-/**
- * Membuat backup pengaman sebelum restore.
- * @param storeId - ID toko
- * @param userId - ID pengguna yang meminta
- * @returns {Object} - Metadata backup pengaman
- */
-export function buatBackupPengamanSebelumRestore(storeId: string, userId: string) {
-  const result = buatBackupManual(userId);
+/** Hitung SHA-256 deterministik atas isi `data`. */
+export function computeBackupChecksum(data: unknown): string {
+  const canonical = JSON.stringify(data);
+  return createHash("sha256").update(canonical, "utf8").digest("hex");
+}
+
+function safeEqualHex(a: string, b: string): boolean {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+/** Cek rekursif apakah JSON backup mengandung field rahasia. */
+export function findForbiddenKey(value: unknown, depth = 0): string | null {
+  if (depth > 8 || value === null || typeof value !== "object") return null;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const hit = findForbiddenKey(item, depth + 1);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (FORBIDDEN_KEYS.has(k)) return k;
+    const hit = findForbiddenKey(v, depth + 1);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+const BATCH_SIZE = 500;
+
+async function fetchTableBatched(table: BackupTableName): Promise<Record<string, unknown>[]> {
+  // "pengguna" dipetakan ke model Prisma `user` dengan kolom aman saja.
+  if (table === "pengguna") {
+    return (await prisma.user.findMany({
+      select: PENGGUNA_SELECT,
+      orderBy: { id: "asc" },
+    })) as unknown as Record<string, unknown>[];
+  }
+  const model = (prisma as unknown as Record<string, { findMany: (args: unknown) => Promise<Record<string, unknown>[]> }>)[table];
+  if (!model) return [];
+  const rows: Record<string, unknown>[] = [];
+  let skip = 0;
+  // Pagination bertahap supaya memori serverless tetap terkendali.
+  while (true) {
+    const chunk = await model.findMany({
+      take: BATCH_SIZE,
+      skip,
+      orderBy: { id: "asc" },
+    });
+    if (!chunk.length) break;
+    rows.push(...chunk);
+    if (chunk.length < BATCH_SIZE) break;
+    skip += BATCH_SIZE;
+  }
+  return rows;
+}
+
+export async function getBackupMeta() {
+  const [
+    toko,
+    produkCount,
+    produkSatuanCount,
+    riwayatHargaCount,
+    pergerakanStokCount,
+    pelangganCount,
+    pelangganAnggotaCount,
+    piutangCount,
+    piutangItemCount,
+    pembayaranPiutangCount,
+    transaksiCount,
+    transaksiItemCount,
+    supplierCount,
+    promoCount,
+    lastBackup,
+    riwayatLogs,
+  ] = await Promise.all([
+    prisma.pengaturanToko.findFirst({ select: { id: true, namaToko: true } }),
+    prisma.produk.count(),
+    prisma.produkSatuan.count(),
+    prisma.riwayatHarga.count(),
+    prisma.pergerakanStok.count(),
+    prisma.pelanggan.count(),
+    prisma.pelangganAnggota.count(),
+    prisma.piutang.count(),
+    prisma.piutangItem.count(),
+    prisma.pembayaranPiutang.count(),
+    prisma.transaksi.count(),
+    prisma.transaksiItem.count(),
+    prisma.supplier.count(),
+    prisma.promo.count(),
+    prisma.auditLog.findFirst({
+      where: { entitas: "Backup", aksi: "BACKUP_CREATED" },
+      orderBy: { createdAt: "desc" },
+      include: { user: { select: { nama: true } } },
+    }),
+    prisma.auditLog.findMany({
+      where: { entitas: "Backup", aksi: { in: ["BACKUP_CREATED", "BACKUP_RESTORED", "BACKUP_RESTORE_FAILED"] } },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+      include: { user: { select: { nama: true } } },
+    }),
+  ]);
+
   return {
-    ...result,
-    jenis: "pengaman",
-    catatan: "Backup pengaman siap digunakan jika restore gagal untuk rollback.",
+    storeId: toko?.id ?? BACKUP_STORE_ID,
+    namaToko: toko?.namaToko ?? "Toko Kasirku",
+    formatVersion: BACKUP_FORMAT_VERSION,
+    appVersion: BACKUP_APP_VERSION,
+    counts: {
+      produk: produkCount,
+      produkSatuan: produkSatuanCount,
+      riwayatHarga: riwayatHargaCount,
+      pergerakanStok: pergerakanStokCount,
+      pelanggan: pelangganCount,
+      pelangganAnggota: pelangganAnggotaCount,
+      piutang: piutangCount,
+      piutangItem: piutangItemCount,
+      pembayaranPiutang: pembayaranPiutangCount,
+      transaksi: transaksiCount,
+      transaksiItem: transaksiItemCount,
+      supplier: supplierCount,
+      promo: promoCount,
+    },
+    lastBackup: lastBackup
+      ? {
+          id: lastBackup.id,
+          createdAt: lastBackup.createdAt,
+          createdBy: lastBackup.user?.nama ?? "Pengguna",
+          detail: lastBackup.detail,
+        }
+      : null,
+    riwayat: riwayatLogs.map((l) => ({
+      id: l.id,
+      aksi: l.aksi,
+      createdAt: l.createdAt,
+      createdBy: l.user?.nama ?? "Pengguna",
+      detail: l.detail,
+    })),
   };
 }
 
-/**
- * Menjalankan restore data dari backup yang sudah ada.
- * @param backupId - ID backup sumber
- * @param userId - ID pengguna yang melakukan restore
- * @param opsi - opsi restore
- * @returns {Object} - Hasil restore
- */
-export function jalankanRestore(backupId: string, userId: string, opsi: { denganPengaman?: boolean; validasiHanya?: boolean } = {}) {
-  const backupSumber = {
-    backupId: backupId,
-    fileName: "KASIRKU-BACKUP-MANU-" + new Date().toISOString().substr(0, 10) + ".kasirku",
-    status: "berhasil",
-    manifest: {
-      backupId: backupId,
-      storeId: "default-store",
-      namaToko: "Kasirku",
-      versiApp: "1.0.0",
-      schemaVersion: "1.0.0",
-      cakupan: {
-        transaksi: 150,
-        produk: 250,
-        pelanggan: 100,
-      },
-    },
-    _count: {
-      transaksi: 150,
-      produk: 250,
-      pelanggan: 100,
-    },
+export async function generateBackupJson(
+  userId: string,
+  scopes: BackupScope[]
+): Promise<{ fileName: string; payload: BackupPayload; byteSize: number }> {
+  const tables = resolveTables(scopes);
+  const toko = await prisma.pengaturanToko.findFirst({
+    select: { id: true, namaToko: true },
+  });
+
+  const data: Partial<Record<BackupTableName, Record<string, unknown>[]>> = {};
+  const counts: Partial<Record<BackupTableName, number>> = {};
+  let totalRecords = 0;
+
+  for (const table of tables) {
+    const rows = await fetchTableBatched(table);
+    data[table] = rows;
+    counts[table] = rows.length;
+    totalRecords += rows.length;
+  }
+
+  const now = new Date();
+  const backupId =
+    "BK-" +
+    now.toISOString().slice(0, 10).replace(/-/g, "") +
+    "-" +
+    Math.random().toString(36).slice(2, 8).toUpperCase();
+
+  const normalizedData = JSON.parse(JSON.stringify(data)) as Partial<
+    Record<BackupTableName, Record<string, unknown>[]>
+  >;
+  const checksum = computeBackupChecksum(normalizedData);
+
+  const payload: BackupPayload = {
+    formatVersion: BACKUP_FORMAT_VERSION,
+    appVersion: BACKUP_APP_VERSION,
+    backupId,
+    storeId: toko?.id ?? BACKUP_STORE_ID,
+    namaToko: toko?.namaToko ?? "Toko Kasirku",
+    exportedAt: now.toISOString(),
+    exportedAtWib: formatWib(now),
+    scopes: scopes.length ? scopes : ["all"],
+    counts,
+    totalRecords,
+    checksum,
+    data: normalizedData,
   };
 
-  const validasi = validasiRestore(backupSumber, opsi.validasiHanya);
+  const jsonStr = JSON.stringify(payload);
+  const byteSize = Buffer.byteLength(jsonStr, "utf8");
+  const stamp = now.toISOString().slice(0, 16).replace(/[-:T]/g, "");
+  const fileName = `KASIRKU-BACKUP-${stamp}.json`;
 
-  if (!validasi.valid) {
-    throw new Error("Validasi gagal: " + validasi.alasan);
+  await catatAudit(prisma, {
+    userId,
+    aksi: "BACKUP_CREATED",
+    entitas: "Backup",
+    entitasId: backupId,
+    detail: {
+      fileName,
+      scopes: payload.scopes,
+      counts,
+      totalRecords,
+      byteSize,
+      checksum: checksum.slice(0, 16),
+    },
+  });
+
+  return { fileName, payload, byteSize };
+}
+
+/** Validasi struktur, versi, checksum, field terlarang, dan konflik ID terhadap DB. */
+export async function validateBackupPayload(
+  raw: unknown
+): Promise<RestoreValidationResult> {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {
+      valid: false,
+      errors: ["Format file backup tidak valid (bukan objek JSON)."],
+      warnings,
+      meta: null,
+      preview: [],
+      totalIncoming: 0,
+      totalConflicts: 0,
+      totalToCreate: 0,
+      isTargetEmpty: false,
+    };
   }
+
+  const forbidden = findForbiddenKey(raw);
+  if (forbidden) {
+    errors.push(`File backup mengandung field sensitif yang dilarang: "${forbidden}".`);
+  }
+
+  const obj = raw as Partial<BackupPayload>;
+  if (!obj.formatVersion) {
+    errors.push("Versi format backup (formatVersion) tidak ditemukan.");
+  } else if (obj.formatVersion !== BACKUP_FORMAT_VERSION) {
+    errors.push(
+      `Versi format "${obj.formatVersion}" tidak didukung (didukung: ${BACKUP_FORMAT_VERSION}).`
+    );
+  }
+
+  if (!obj.data || typeof obj.data !== "object" || Array.isArray(obj.data)) {
+    errors.push("Isi data backup tidak valid atau kosong.");
+  }
+
+  let checksumValid = false;
+  if (obj.checksum && obj.data) {
+    const computed = computeBackupChecksum(obj.data);
+    checksumValid = safeEqualHex(computed, obj.checksum);
+    if (!checksumValid) {
+      errors.push("Checksum integritas tidak cocok. File backup mungkin rusak atau dimodifikasi.");
+    }
+  } else {
+    errors.push("Checksum integritas tidak ditemukan.");
+  }
+
+  const preview: RestoreValidationResult["preview"] = [];
+  let totalIncoming = 0;
+  let totalConflicts = 0;
+  let totalToCreate = 0;
+  let isTargetEmpty = true;
+
+  if (obj.data && typeof obj.data === "object" && !Array.isArray(obj.data)) {
+    const incomingData = obj.data as Record<string, unknown>;
+    const allowedTables = new Set<string>(ALL_TABLES_ORDERED);
+    for (const key of Object.keys(incomingData)) {
+      if (!allowedTables.has(key)) {
+        errors.push(`Tabel "${key}" tidak dikenali dan tidak diizinkan dalam file backup.`);
+      }
+    }
+
+    for (const table of ALL_TABLES_ORDERED) {
+      const list = incomingData[table];
+      if (list === undefined) continue;
+      if (!Array.isArray(list)) {
+        errors.push(`Isi tabel ${table} harus berupa array.`);
+        continue;
+      }
+
+      const incomingIds: string[] = [];
+      let rowInvalid = 0;
+      for (const r of list) {
+        if (!r || typeof r !== "object" || Array.isArray(r)) {
+          rowInvalid += 1;
+          continue;
+        }
+        const id = (r as { id?: unknown }).id;
+        if (typeof id !== "string" || id.trim().length === 0) rowInvalid += 1;
+        else incomingIds.push(id);
+      }
+      if (rowInvalid > 0) {
+        errors.push(`Tabel ${table} memiliki ${rowInvalid} baris tanpa objek/ID yang valid.`);
+      }
+
+      const uniqueIncoming = new Set(incomingIds);
+      if (uniqueIncoming.size !== incomingIds.length) {
+        errors.push(`Ditemukan ID duplikat pada tabel ${table} di dalam file backup.`);
+      }
+
+      const existing =
+        table === "pengguna"
+          ? await prisma.user.count()
+          : await (prisma as unknown as Record<string, { count: (args?: unknown) => Promise<number> }>)[table]?.count() ?? 0;
+      if (existing > 0 && !REFERENCE_TABLES.has(table)) isTargetEmpty = false;
+
+      const conflicts =
+        table === "pengguna"
+          ? await prisma.user.count({ where: { id: { in: Array.from(uniqueIncoming) } } })
+          : uniqueIncoming.size > 0
+            ? (await (prisma as unknown as Record<string, { count: (args?: unknown) => Promise<number> }>)[table]?.count({
+                where: { id: { in: Array.from(uniqueIncoming) } },
+              })) ?? 0
+            : 0;
+      const toCreate = Math.max(0, uniqueIncoming.size - conflicts);
+
+      preview.push({
+        table,
+        incoming: list.length,
+        existing,
+        conflicts,
+        toCreate,
+      });
+      totalIncoming += list.length;
+      totalConflicts += conflicts;
+      totalToCreate += toCreate;
+    }
+  }
+
+  // Pastikan backup berasal dari toko yang sama saat database target sudah punya identitas toko.
+  if (typeof obj.storeId === "string" && obj.storeId && !errors.length) {
+    const toko = await prisma.pengaturanToko.findFirst({ select: { id: true } });
+    if (toko && toko.id !== obj.storeId) {
+      errors.push("Backup berasal dari toko/lingkungan lain dan tidak dapat dipulihkan ke toko ini.");
+    }
+  }
+
+  // Kecocokan jumlah record dengan metadata (indikasi file terpotong/dimodifikasi).
+  if (obj.counts && typeof obj.counts === "object" && obj.data && typeof obj.data === "object") {
+    const incomingData = obj.data as Record<string, unknown>;
+    for (const [table, expected] of Object.entries(obj.counts)) {
+      if (typeof expected !== "number") continue;
+      const actual = Array.isArray(incomingData[table]) ? incomingData[table].length : 0;
+      if (actual !== expected) {
+        warnings.push(`Jumlah record ${table} di file (${actual}) berbeda dari metadata (${expected}).`);
+      }
+    }
+  }
+
+  if (totalIncoming === 0 && errors.length === 0) {
+    errors.push("File backup tidak memiliki data untuk dipulihkan.");
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+    meta: {
+      formatVersion: String(obj.formatVersion ?? "-"),
+      appVersion: String(obj.appVersion ?? "-"),
+      backupId: String(obj.backupId ?? "-"),
+      storeId: String(obj.storeId ?? "-"),
+      namaToko: String(obj.namaToko ?? "-"),
+      exportedAtWib: String(obj.exportedAtWib ?? obj.exportedAt ?? "-"),
+      scopes: Array.isArray(obj.scopes) ? obj.scopes.map(String) : [],
+      checksumValid,
+    },
+    preview,
+    totalIncoming,
+    totalConflicts,
+    totalToCreate,
+    isTargetEmpty,
+  };
+}
+
+export type RestoreMode = "simulate" | "merge" | "empty";
+
+/** Pulihkan data dari payload JSON backup dengan transaksi database penuh. */
+export async function executeRestoreFromPayload(
+  raw: unknown,
+  userId: string,
+  mode: RestoreMode,
+  confirm: boolean
+) {
+  const validation = await validateBackupPayload(raw);
+  if (!validation.valid) {
+    throw new AppError(validation.errors[0] || "File backup tidak valid.", 400);
+  }
+
+  if (mode === "simulate") {
+    return {
+      mode: "simulate",
+      simulated: true,
+      validation,
+      restored: {},
+      message: "Simulasi selesai. Tidak ada data yang ditulis ke database.",
+    };
+  }
+
+  if (!confirm) {
+    throw new AppError("Konfirmasi eksplisit diperlukan sebelum menjalankan restore.", 400);
+  }
+
+  if (mode === "empty" && !validation.isTargetEmpty) {
+    throw new AppError(
+      "Mode 'Pulihkan ke database kosong' ditolak karena database saat ini sudah berisi data produksi.",
+      409
+    );
+  }
+
+  const payload = raw as BackupPayload;
+  const restored: Partial<Record<BackupTableName, number>> = {};
+
+  // Simpan cadangan kondisi saat ini sebelum menulis apa pun ke database.
+  const safety = await generateBackupJson(userId, ["all"]);
 
   try {
-    const result = {
-      success: true,
-      restoreId: backupId,
-      dataTerikis: {
-        transaksi: backupSumber._count.transaksi,
-        produk: backupSumber._count.produk,
-        pelanggan: backupSumber._count.pelanggan,
+    await prisma.$transaction(
+      async (tx) => {
+        // 1) Siapkan referensi pengguna aman agar FK transaksi/piutang tetap valid.
+        const penggunaRows = Array.isArray(payload.data.pengguna) ? payload.data.pengguna : [];
+        let restoredPengguna = 0;
+        for (const row of penggunaRows) {
+          if (!row || typeof row !== "object") continue;
+          const id = typeof row.id === "string" ? row.id : "";
+          if (!id) continue;
+          const existing = await tx.user.findUnique({ where: { id }, select: { id: true } });
+          if (existing) continue;
+          const nama = typeof row.nama === "string" && row.nama.trim() ? row.nama : "Pengguna Restore";
+          const role = ["OWNER", "ADMIN", "KASIR"].includes(String(row.role))
+            ? (String(row.role) as Role)
+            : Role.KASIR;
+          // Akun placeholder dikunci: hash acak non-bcrypt + email tidak dapat dipakai login.
+          await tx.user.create({
+            data: {
+              id,
+              nama,
+              email: `restored-${id}@invalid.local`,
+              username: null,
+              passwordHash: `restored-locked-${randomBytes(24).toString("hex")}`,
+              role,
+              aktif: false,
+              status: "REJECTED",
+            },
+          });
+          restoredPengguna += 1;
+        }
+        if (restoredPengguna > 0 || Array.isArray(payload.data.pengguna)) {
+          restored.pengguna = restoredPengguna;
+        }
+
+        // 2) Pulihkan tabel bisnis sesuai urutan dependensi FK.
+        for (const table of ALL_TABLES_ORDERED) {
+          if (table === "pengguna") continue;
+          const rows = payload.data[table];
+          if (!Array.isArray(rows) || rows.length === 0) continue;
+          const model = (tx as unknown as Record<string, {
+            upsert: (args: { where: { id: string }; create: Record<string, unknown>; update: Record<string, unknown> }) => Promise<unknown>;
+          }>)[table];
+          if (!model) continue;
+
+          // Produk varian mereferensikan produk induk di tabel yang sama.
+          let ordered = rows;
+          if (table === "produk") {
+            const ids = new Set(rows.map((r) => String((r as { id?: unknown })?.id ?? "")));
+            const siap: Record<string, unknown>[] = [];
+            const sisa = [...rows];
+            for (let pass = 0; pass < 6 && sisa.length; pass += 1) {
+              const next: Record<string, unknown>[] = [];
+              for (const r of sisa) {
+                const indukId = (r as { indukId?: unknown }).indukId;
+                if (typeof indukId !== "string" || !ids.has(indukId) || siap.some((x) => x.id === indukId)) {
+                  siap.push(r);
+                } else {
+                  next.push(r);
+                }
+              }
+              sisa.splice(0, sisa.length, ...next);
+            }
+            ordered = [...siap, ...sisa];
+          }
+
+          let count = 0;
+          for (const row of ordered) {
+            if (!row || typeof row !== "object") continue;
+            const id = (row as { id?: unknown }).id;
+            if (typeof id !== "string" || !id) continue;
+            const clean = { ...row };
+            await model.upsert({
+              where: { id },
+              create: clean,
+              update: mode === "merge" ? {} : clean,
+            });
+            count += 1;
+          }
+          restored[table] = count;
+        }
+
+        await catatAudit(tx, {
+          userId,
+          aksi: "BACKUP_RESTORED",
+          entitas: "Backup",
+          entitasId: payload.backupId,
+          detail: {
+            mode,
+            backupId: payload.backupId,
+            restored,
+            safetyBackupId: safety.payload.backupId,
+            totalRecords: Object.values(restored).reduce((a, b) => a + (b ?? 0), 0),
+          },
+        });
       },
-      catatan: "Restore data selesai dilakukan.",
-      backupPengamanId: null,
-    };
-
-    return result;
-  } catch (error: any) {
-    throw new Error("Restore data gagal: " + error.message);
+      { timeout: 25000 }
+    );
+  } catch (err) {
+    // Transaksi sudah di-rollback Prisma; catat kegagalan tanpa membocorkan isi data.
+    const message = err instanceof Error ? err.message.slice(0, 300) : "Restore gagal";
+    await catatAudit(prisma, {
+      userId,
+      aksi: "BACKUP_RESTORE_FAILED",
+      entitas: "Backup",
+      entitasId: payload.backupId,
+      detail: { mode, backupId: payload.backupId, error: message },
+    }).catch(() => undefined);
+    throw new AppError("Restore gagal dan seluruh perubahan database telah dibatalkan.", 500);
   }
-}
-
-/**
- * Validasi restore sebelum menjalankan.
- * @param backupSumber - Backup yang akan dipulihkan
- * @param validasiHanya - hanya validasi, tidak restore
- * @returns {Object} - { valid: boolean; alasan?: string }
- */
-function validasiRestore(backupSumber: any, validasiHanya?: boolean): { valid: boolean; alasan?: string } {
-  if (!backupSumber) {
-    return { valid: false, alasan: "Backup sumber tidak ditemukan" };
-  }
-
-  if (backupSumber.status !== "berhasil") {
-    return { valid: false, alasan: "Backup sumber memiliki status tidak valid" };
-  }
-
-  const { transaksi, produk, pelanggan } = backupSumber._count;
-  if (transaksi === 0 && produk === 0 && pelanggan === 0) {
-    return { valid: false, alasan: "Backup tidak memiliki data yang valid" };
-  }
-
-  return { valid: true, alasan: "Validasi passed" };
-}
-
-/**
- * Menghapus backup yang sudah ada.
- * @param backupId - ID backup yang akan dihapus
- * @param userId - ID pengguna
- * @returns {Object} - Hasil penghapusan
- */
-export function hapusBackup(backupId: string, userId: string) {
-  // Cari backup dari daftar mock
-  const backup = [
-    {
-      backupId: "BK-20261213-001",
-      fileName: "KASIRKU-BACKUP-MANU-20261213-020000.kasirku",
-      storeId: "toko-001",
-    },
-    {
-      backupId: "BK-20261212-001",
-      fileName: "KASIRKU-BACKUP-MANU-20261212-020000.kasirku",
-      storeId: "toko-001",
-    },
-  ].find((b) => b.backupId === backupId);
-
-  if (!backup) {
-    throw new Error("Backup tidak ditemukan");
-  }
-
-  // Hapus record dari database (mock)
-  // await prisma.backupRecords.delete({ where: { backupId } });
-
-  // Hapus file dari storage
-  // await storage.hapusFile(backup.fileKey);
-
-  // Catat audit log
-  // await catatAuditLog({
-  //   userId,
-  //   action: "backup_hapus",
-  //   resourceType: "backup",
-  //   resourceId: backupId,
-  // });
 
   return {
-    success: true,
-    terhapus: 1,
-    catatan: "Backup berhasil dihapus dari sistem.",
+    mode,
+    simulated: false,
+    validation,
+    restored,
+    safetyBackup: {
+      fileName: safety.fileName,
+      byteSize: safety.byteSize,
+      payload: safety.payload,
+    },
+    message:
+      "Pemulihan data selesai dan telah dicatat pada audit log. Backup kondisi sebelumnya ikut disertakan.",
   };
 }

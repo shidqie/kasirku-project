@@ -26,6 +26,18 @@ export async function ownerLoginController(
   return reply.send({ ok: true, data: { token } });
 }
 
+export async function ownerLinkController(
+  _request: FastifyRequest,
+  reply: FastifyReply
+) {
+  return reply.send({
+    ok: true,
+    data: {
+      path: `/owner/piutang?k=${encodeURIComponent(env.OWNER_PIUTANG_SLUG)}`,
+    },
+  });
+}
+
 export async function ownerListPiutangController(
   _request: FastifyRequest,
   reply: FastifyReply

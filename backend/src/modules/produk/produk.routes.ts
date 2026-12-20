@@ -376,7 +376,7 @@ export async function produkRoutes(app: FastifyInstance) {
         },
       });
       return hasil;
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
 
     emitProdukUpdated({ id: created.id });
     return reply.status(201).send({ ok: true, data: created });
@@ -466,7 +466,7 @@ export async function produkRoutes(app: FastifyInstance) {
         detail: { nama: induk.nama, jumlahVarianBaru: body.varian.length },
       });
       return hasil;
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
 
     emitProdukUpdated({ id: result.id });
     return reply.status(201).send({ ok: true, data: result });

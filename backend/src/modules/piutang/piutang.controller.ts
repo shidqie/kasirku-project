@@ -3,11 +3,13 @@ import { FastifyReply, FastifyRequest } from "fastify";
 import {
   buktiPembayaranSchema,
   createKasbonSchema,
+  editKasbonSchema,
   payPiutangSchema,
 } from "./piutang.schema.js";
 import {
   batalKasbon,
   createKasbon,
+  editKasbon,
   getPiutangDetail,
   listPiutangSummary,
   payPiutang,
@@ -89,5 +91,13 @@ export async function batalKasbonController(
   reply: FastifyReply
 ) {
   const data = await batalKasbon(request.params.id, request.user.id, request.body?.alasan);
+  return reply.send({ ok: true, data });
+}
+
+export async function editKasbonController(
+  request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply
+) {
+  const input = editKasbonSchema.parse(request.body);
+  const data = await editKasbon(request.params.id, input, request.user.id);
   return reply.send({ ok: true, data });
 }

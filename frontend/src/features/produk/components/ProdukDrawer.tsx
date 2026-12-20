@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AlertTriangle, Image as ImageIcon, ScanBarcode, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, type InputVariant } from "@/components/ui/Input";
+import { RupiahInput } from "@/components/ui/RupiahInput";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { Tabs } from "@/components/ui/Tabs";
 import { Badge } from "@/components/ui/Badge";
@@ -307,12 +308,6 @@ function validasiDraft(drafts: VarianDraft[], varianAda: ProdukItem[]): string {
 }
 
 /** Tampilkan angka dengan pemisah ribuan gaya Indonesia: 12222222 -> 12.222.222 */
-const formatAngka = (v: string | number) => {
-  const d = String(v ?? "").replace(/\D/g, "");
-  return d ? new Intl.NumberFormat("id-ID").format(Number(d)) : "";
-};
-
-/** Input harga berformat rupiah. onChange menerima string angka murni ("12222222"). */
 function HargaInput({
   value,
   onChange,
@@ -325,18 +320,13 @@ function HargaInput({
   placeholder?: string;
 }) {
   return (
-    <div className="flex items-center gap-1.5">
-      <span className="shrink-0 text-sm text-app-muted">Rp</span>
-      <Input
-        variant={INPUT_VARIANT}
-        inputMode="numeric"
-        autoComplete="off"
-        value={formatAngka(value)}
-        disabled={disabled}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").replace(/^0+(?=\d)/, ""))}
-      />
-    </div>
+    <RupiahInput
+      variant={INPUT_VARIANT}
+      value={Number(value) || 0}
+      onValueChange={(v) => onChange(v ? String(v) : "")}
+      disabled={disabled}
+      placeholder={placeholder}
+    />
   );
 }
 

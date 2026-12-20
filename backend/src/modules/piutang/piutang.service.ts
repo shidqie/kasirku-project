@@ -595,3 +595,77 @@ export async function batalKasbon(piutangId: string, userId: string, alasan?: st
     return tx.piutang.findUniqueOrThrow({ where: { id: piutangId } });
   });
 }
+
+/** Koreksi bon manual yang belum dibayar, dengan snapshot satuan dan mutasi stok atomik. */
+export async function editKasbon(id: string, input: import("./piutang.schema.js").EditKasbonInput, userId: string) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Piutang" WHERE "id" = ${id} FOR UPDATE`;
+    const bon = await tx.piutang.findUnique({ where: { id }, include: { items: true } });
+    if (!bon) throw new NotFoundError("Bon tidak ditemukan");
+    if (bon.transaksiId || bon.terbayar > 0 || bon.status !== StatusPiutang.BELUM_LUNAS) {
+      throw new AppError("Hanya bon manual yang belum dibayar dapat diedit.", 409, "BON_TIDAK_DAPAT_DIEDIT");
+    }
+    const old = new Map(bon.items.map((item) => [item.id, item]));
+    const used = new Set<string>();
+    const items = input.items.map((item) => {
+      const snapshot = item.id ? old.get(item.id) : undefined;
+      if (item.id && (!snapshot || used.has(item.id))) {
+        throw new AppError("Item bon tidak valid.", 422, "ITEM_TIDAK_VALID");
+      }
+      if (item.id) used.add(item.id);
+      if (snapshot?.produkId && item.satuan !== snapshot.satuan) {
+        throw new AppError("Satuan produk katalog tidak dapat diubah pada bon lama.", 422, "SATUAN_TIDAK_VALID");
+      }
+      const faktorKonversi = snapshot?.faktorKonversi || 1;
+      const qtyDasar = item.qty * faktorKonversi;
+      const subtotal = item.qty * item.harga;
+      if (qtyDasar > 2_147_483_647 || subtotal > 2_147_483_647) {
+        throw new AppError("Jumlah barang atau subtotal terlalu besar.", 422, "NILAI_TERLALU_BESAR");
+      }
+      return {
+        namaItem: item.namaItem, qty: item.qty, harga: item.harga, subtotal,
+        satuan: item.satuan, produkId: snapshot?.produkId ?? null,
+        satuanJualId: snapshot?.satuanJualId ?? null, faktorKonversi, qtyDasar,
+      };
+    });
+    const total = items.reduce((sum, item) => sum + item.subtotal, 0);
+    if (total > 2_147_483_647) throw new AppError("Total bon terlalu besar.", 422, "NILAI_TERLALU_BESAR");
+    const pelanggan = await tx.pelanggan.findUniqueOrThrow({
+      where: { id: bon.pelangganId }, include: { piutang: { where: { status: { not: "LUNAS" } } } },
+    });
+    const sisaLain = pelanggan.piutang.filter((p) => p.id !== id).reduce((sum, p) => sum + p.sisa, 0);
+    validatePiutangLimit(sisaLain, total, pelanggan.limitPiutang);
+
+    const oldQty = new Map<string, number>();
+    const newQty = new Map<string, number>();
+    for (const item of bon.items) if (item.produkId) {
+      oldQty.set(item.produkId, (oldQty.get(item.produkId) ?? 0) + (item.qtyDasar || item.qty));
+    }
+    for (const item of items) if (item.produkId) {
+      newQty.set(item.produkId, (newQty.get(item.produkId) ?? 0) + item.qtyDasar);
+    }
+    const restore = [];
+    const consume = [];
+    for (const produkId of new Set([...oldQty.keys(), ...newQty.keys()])) {
+      const delta = (newQty.get(produkId) ?? 0) - (oldQty.get(produkId) ?? 0);
+      if (delta < 0) restore.push({ produkId, namaProduk: produkId, qty: -delta, qtyDasar: -delta });
+      if (delta > 0) consume.push({ produkId, namaProduk: produkId, qty: delta, qtyDasar: delta });
+    }
+    const movement = { referensiTipe: "Piutang", referensiId: id, keterangan: `Koreksi bon ${bon.kodeBon}` };
+    if (restore.length) await kembalikanStok(tx, restore, movement);
+    if (consume.length) await kurangiStok(tx, consume, movement);
+    await tx.piutangItem.deleteMany({ where: { piutangId: id } });
+    const updated = await tx.piutang.update({
+      where: { id },
+      data: {
+        total, sisa: total, createdAt: new Date(input.tanggal),
+        diambilOleh: input.diambilOleh || null, catatan: input.catatan || null,
+        items: { create: items },
+      },
+      include: { items: true },
+    });
+    await catatAudit(tx, { userId, aksi: "BON_DIEDIT", entitas: "Piutang", entitasId: id,
+      detail: { kodeBon: bon.kodeBon, totalSebelum: bon.total, totalSesudah: total } });
+    return updated;
+  });
+}

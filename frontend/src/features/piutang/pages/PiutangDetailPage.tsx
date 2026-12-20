@@ -7,6 +7,7 @@ import { Badge, Button } from "@/components/ui";
 import { AddButton } from "@/components/ui/AppButtons";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { Empty } from "@/components/ui/Empty";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { Stat, StatGroup } from "@/components/ui/Stat";
 import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
 import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
@@ -23,6 +24,7 @@ import { usePayKasbon } from "../hooks/usePayKasbon";
 import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
 import { PayItemModal } from "../components/PayItemModal";
 import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
+import { EditKasbonForm } from "../components/EditKasbonForm";
 import { AddKasbonForm } from "../components/AddKasbonForm";
 import { buatPdfPiutang } from "../utils/buatPdfPiutang";
 import { PaymentTable, BuktiPembayaran, isQris, type PaymentRow } from "../components/PaymentTable";
@@ -159,7 +161,19 @@ type DetailData = NonNullable<DetailHook["data"]>;
 export function PiutangDetailPage() {
   const { pelangganId } = useParams();
   const navigate = useNavigate();
-  const { data, reload } = usePiutangDetail(pelangganId);
+  const { data, loading, error, notFound, reload } = usePiutangDetail(pelangganId);
+
+  if (loading && pelangganId) {
+    return (
+      <div className="mx-auto w-full max-w-3xl space-y-4" role="status" aria-label="Memuat piutang">
+        <Skeleton className="h-9 w-40" />
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-24 w-full" />
+      </div>
+    );
+  }
 
   if (!data || !pelangganId) {
     return (
@@ -173,7 +187,14 @@ export function PiutangDetailPage() {
         >
           Piutang
         </Button>
-        <Empty title="Data piutang pelanggan tidak ditemukan" />
+        <Empty
+          title={!pelangganId || notFound ? "Data piutang pelanggan tidak ditemukan" : "Gagal memuat piutang"}
+        />
+        {pelangganId && error && !notFound && (
+          <div className="text-center">
+            <Button variant="outline" onClick={() => void reload()}>Coba lagi</Button>
+          </div>
+        )}
       </div>
     );
   }
@@ -218,6 +239,7 @@ function PiutangDetailContent({
   const [activeBons, setActiveBons] = useState<BonView[] | null>(null);
   const [openSemua, setOpenSemua] = useState(false);
   const [openAdd, setOpenAdd] = useState(false);
+  const [editBon, setEditBon] = useState<PiutangBon | null>(null);
   const [filterValues, setFilterValues] = useState<FilterValues>({});
   const [query, setQuery] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -641,7 +663,10 @@ function PiutangDetailContent({
                     onBayar={(list) => {
                       if (canPayPiutang) setActiveBons(list);
                     }}
-                    onEdit={() => toast.info("Edit bon segera hadir.")}
+                    onEdit={canCreatePiutang ? (id) => {
+                      const selected = data.bon.find((b) => b.id === id);
+                      if (selected) setEditBon(selected);
+                    } : undefined}
                   />
                 </div>
               )}
@@ -735,6 +760,8 @@ function PiutangDetailContent({
         }}
       />
 
+      {editBon && <EditKasbonForm key={editBon.id} bon={editBon}
+        onClose={() => setEditBon(null)} onSuccess={silentReload} />}
       <AddKasbonForm
         open={openAdd && canCreatePiutang}
         onClose={() => setOpenAdd(false)}
@@ -765,7 +792,7 @@ function BonDetailPanel({
   canPay: boolean;
   /** Dipanggil dengan semua bon yang belum lunas pada hari itu. */
   onBayar: (bons: BonView[]) => void;
-  onEdit: () => void;
+  onEdit?: (id: string) => void;
 }) {
   const adaSisa = bons.some((x) => x.sisa > 0);
 
@@ -869,9 +896,14 @@ function BonDetailPanel({
 
         {/* HP: tombol berbagi lebar rata. sm ke atas: rata kanan. */}
         <div className="flex gap-2 [&>*]:flex-1 sm:flex-wrap sm:justify-end sm:[&>*]:flex-none">
-          <Button size="sm" variant="outline" onClick={onEdit}>
-            Edit Bon
-          </Button>
+          {onEdit && bons.filter((b) => {
+            const raw = b.raw as Loose;
+            return b.dibayar === 0 && b.sisa > 0 && !raw.transaksiId && raw.status === "BELUM_LUNAS";
+          }).map((b) => (
+            <Button key={b.id} size="sm" variant="outline" onClick={() => onEdit(b.id)}>
+              {bons.length > 1 ? `Edit ${b.kode}` : "Edit Bon"}
+            </Button>
+          ))}
           {/* Satu tombol untuk semua bon belum lunas pada hari ini */}
           {adaSisa && canPay && (
             <Button

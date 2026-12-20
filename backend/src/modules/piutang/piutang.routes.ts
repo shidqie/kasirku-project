@@ -6,6 +6,7 @@ import { PERMISSIONS } from "../../shared/permissions.js";
 import {
   batalKasbonController,
   createKasbonController,
+  editKasbonController,
   detailPiutangController,
   exportPiutangController,
   listPiutangController,
@@ -22,6 +23,9 @@ export async function piutangRoutes(app: FastifyInstance) {
     listPiutangController
   );
   app.post("/", { preHandler: [requirePermissions(PERMISSIONS.piutangCreate)] }, createKasbonController);
+  app.patch<{ Params: { id: string } }>(
+    "/bon/:id", { preHandler: [requirePermissions(PERMISSIONS.piutangCreate)] }, editKasbonController
+  );
   app.post<{ Params: { id: string }; Body: { alasan?: string } }>(
     "/bon/:id/batal",
     { preHandler: [requirePermissions(PERMISSIONS.piutangCreate)] },

@@ -1,3 +1,4 @@
+import { RupiahInput } from "@/components/ui/RupiahInput";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, CalendarDays, Check, History, Pencil, Tag, User } from "lucide-react";
 import {
@@ -391,11 +392,10 @@ export function HargaPage() {
         return (
           <>
             {modeUbah === "MANUAL" ? (
-              <input
-                type="number"
-                value={manualHarga[p.id] ?? p.hargaJual}
-                onChange={(e) => setManualHarga((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                className="w-28 rounded border border-app-border bg-app-surface px-2 py-1 text-right text-sm"
+              <RupiahInput
+                className="w-28 text-right"
+                value={Number(manualHarga[p.id] ?? p.hargaJual) || 0}
+                onValueChange={(v) => setManualHarga((prev) => ({ ...prev, [p.id]: v ? String(v) : "" }))}
               />
             ) : (
               <span className={cn("font-semibold", rugi ? "text-danger" : "text-app-text")}>
@@ -611,12 +611,19 @@ export function HargaPage() {
 
           {modeUbah !== "MANUAL" && (
             <Field label={modeUbah.includes("PERSEN") ? "Persentase (%)" : "Nominal (Rp)"}>
-              <Input
-                type="number"
-                min={0}
-                value={nilaiUbah}
-                onChange={(e) => setNilaiUbah(e.target.value)}
-              />
+              {modeUbah.includes("PERSEN") ? (
+                <Input
+                  type="number"
+                  min={0}
+                  value={nilaiUbah}
+                  onChange={(e) => setNilaiUbah(e.target.value)}
+                />
+              ) : (
+                <RupiahInput
+                  value={Number(nilaiUbah) || 0}
+                  onValueChange={(v) => setNilaiUbah(v ? String(v) : "")}
+                />
+              )}
             </Field>
           )}
 
@@ -737,18 +744,13 @@ export function HargaPage() {
                     </p>
                   </div>
                   <div className="w-32 shrink-0">
-                    <Input
-                      type="number"
-                      min={1}
-                      step={1}
+                    <RupiahInput
                       aria-label={`Harga ${u.nama}`}
-                      value={hargaSatuanDraft[key] ?? ""}
-                      onChange={(e) =>
-                        setHargaSatuanDraft((prev) => ({
-                          ...prev,
-                          [key]: e.target.value,
-                        }))
-                      }
+                      value={Number(hargaSatuanDraft[key]) || 0}
+                      onValueChange={(v) => setHargaSatuanDraft((prev) => ({
+                        ...prev,
+                        [key]: v ? String(v) : "",
+                      }))}
                     />
                   </div>
                 </div>

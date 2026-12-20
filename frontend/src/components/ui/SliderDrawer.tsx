@@ -82,7 +82,9 @@ export function SliderDrawer({
       const raf1 = requestAnimationFrame(() => {
         raf2 = requestAnimationFrame(() => {
           setVisible(true);
-          panelRef.current?.focus({ preventScroll: true });
+          if (!panelRef.current?.contains(document.activeElement)) {
+            panelRef.current?.focus({ preventScroll: true });
+          }
         });
       });
       return () => {

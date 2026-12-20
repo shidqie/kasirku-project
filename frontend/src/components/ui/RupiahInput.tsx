@@ -45,7 +45,7 @@ export function RupiahInput({
     // Kembalikan kursor setelah React merender nilai terformat.
     requestAnimationFrame(() => {
       const input = ref.current;
-      if (!input) return;
+      if (!input || document.activeElement !== input) return;
       const terformat = berikutnya > 0 ? formatAngka(berikutnya) : "";
       if (digitSebelum === 0) {
         input.setSelectionRange(0, 0);

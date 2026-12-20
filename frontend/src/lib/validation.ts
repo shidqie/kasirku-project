@@ -28,7 +28,8 @@ export function rapikanTeks(value: string): string {
  * Mengembalikan integer tanpa nol di depan.
  */
 export function parseRupiah(value: string): number {
-  const digits = value.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  const integerPart = value.replace(/,\d{1,2}\s*$/, "");
+  const digits = integerPart.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   if (!digits) return 0;
   const angka = Number(digits);
   if (!Number.isFinite(angka)) return 0;
@@ -78,12 +79,13 @@ export function qtySchema(desimal = false) {
 
 /** Normalisasi nomor Indonesia ke bentuk `+62xxxxxxxxx`. */
 export function normalisasiTelepon(value: string): string {
-  const bersih = value.replace(/[^\d+]/g, "").replace(/(?!^)\+/g, "");
-  if (bersih.startsWith("+62")) return `+62${bersih.slice(3).replace(/\D/g, "")}`;
-  if (bersih.startsWith("62")) return `+62${bersih.slice(2)}`;
+  const bersih = value.replace(/[\s\-().]/g, "");
+  if (!bersih) return "";
+  if (bersih.startsWith("+62")) return `+62${bersih.slice(3).replace(/^0+/, "")}`;
+  if (bersih.startsWith("62")) return `+62${bersih.slice(2).replace(/^0+/, "")}`;
   if (bersih.startsWith("0")) return `+62${bersih.slice(1)}`;
-  if (bersih.startsWith("+")) return bersih;
-  return bersih ? `+62${bersih}` : "";
+  if (bersih.startsWith("8")) return `+62${bersih}`;
+  return bersih;
 }
 
 /** Format telepon Indonesia yang dipakai UI dan backend. */
@@ -99,15 +101,18 @@ export const TELEPON_MAX_DIGITS = 12;
  */
 export function toTeleponDigits(value: string): string {
   let digits = value.replace(/\D/g, "");
+  if (digits.startsWith("0")) digits = digits.slice(1);
   if (digits.startsWith("62")) digits = digits.slice(2);
-  else if (digits.startsWith("0")) digits = digits.slice(1);
+  if (digits.startsWith("0")) digits = digits.slice(1);
   return digits.slice(0, TELEPON_MAX_DIGITS);
 }
 
-/** "81234567890" -> "812 3456 7890" (hanya untuk tampilan). */
+/** "81234567890" -> "0812 3456 7890" untuk tampilan lokal. */
 export function formatTeleponInput(digits: string): string {
   const d = digits.replace(/\D/g, "");
-  return [d.slice(0, 3), d.slice(3, 7), d.slice(7)].filter(Boolean).join(" ");
+  if (!d) return "";
+  const lokal = `0${d}`;
+  return [lokal.slice(0, 4), lokal.slice(4, 8), lokal.slice(8)].filter(Boolean).join(" ");
 }
 
 /** Samakan bentuk nomor untuk pencarian/duplikasi: "0812..." dan "+62812..." -> "812...". */
@@ -121,9 +126,8 @@ export const phoneSchema = z
   .transform((value) => normalisasiTelepon(value))
   .refine((value) => {
     if (!value) return true;
-    const digit = value.replace(/\D/g, "");
-    return digit.length >= 9 && digit.length <= 15;
-  }, "Nomor telepon harus 9–15 digit");
+    return TELEPON_REGEX.test(value);
+  }, "Nomor HP Indonesia tidak valid");
 
 /** Telepon wajib diisi. */
 export const phoneWajibSchema = phoneSchema.refine(

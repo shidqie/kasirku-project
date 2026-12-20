@@ -16,7 +16,9 @@ import { Button } from "@/components/ui/Button";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
+import { RupiahInput } from "@/components/ui/RupiahInput";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
+import { Spinner } from "@/components/ui/Spinner";
 import { Pelanggan, Produk } from "@/types";
 import { piutangApi } from "../api";
 import { addKasbonSchema } from "../schemas";
@@ -72,13 +74,7 @@ const newRow = (init?: Partial<Row>): Row => ({
 });
 
 /** "24000" -> "24.000" (tampilan). Hanya digit yang diambil. */
-const formatRibuan = (raw: string) => {
-  const digits = raw.replace(/\D/g, "");
-  return digits ? Number(digits).toLocaleString("id-ID") : "";
-};
-
 /** "24.000" -> "24000" (disimpan di state) */
-const parseDigits = (v: string) => v.replace(/\D/g, "").slice(0, 12);
 
 /** Field yang hanya ditampilkan: tidak bisa diklik, difokus, atau diketik. */
 const LOCKED_INPUT = "cursor-not-allowed select-none caret-transparent";
@@ -271,7 +267,6 @@ export function AddKasbonForm({
 
   const [pelangganId, setPelangganId] = useState("");
   const [namaPengambil, setNamaPengambil] = useState("");
-  const [dambilOleh, setDambilOleh] = useState("");
   const [catatan, setCatatan] = useState("");
   const [tanggalMode, setTanggalMode] = useState<"auto" | "manual">("auto");
   // Tanggal (yyyy-mm-dd) dan jam (HH:mm) dipisah agar bisa diisi sendiri-sendiri.
@@ -398,14 +393,8 @@ export function AddKasbonForm({
   useEffect(() => {
     if (open) {
       setNamaPengambil(pelangganAktif?.nama ?? "");
-      setDambilOleh(pelangganAktif?.nama ?? "");
     }
   }, [open, pelangganAktif]);
-
-  // Sinkronkan namaPengambil dengan dambilOleh saat berubah.
-  useEffect(() => {
-    setDambilOleh(namaPengambil);
-  }, [namaPengambil]);
 
   const filledRows = useMemo(() => rows.filter((r) => !isRowEmpty(r)), [rows]);
 
@@ -728,7 +717,7 @@ export function AddKasbonForm({
       // Saat terkunci, selalu pakai pelanggan dari halaman detail
       pelangganId: terkunci ? defaultPelangganId : pelangganId,
       namaPengambil,
-      diambilOleh: dambilOleh || undefined,
+      diambilOleh: namaPengambil,
       catatan: catatan || undefined,
       tanggal: tanggalIso,
       items: rows.map((r) => ({
@@ -752,6 +741,7 @@ export function AddKasbonForm({
       await piutangApi.createKasbon({
         pelangganId: d.pelangganId,
         namaPengambil: d.namaPengambil,
+        diambilOleh: d.namaPengambil,
         catatan: d.catatan,
         tanggal: d.tanggal,
         items: d.items.map((i) => ({
@@ -921,30 +911,27 @@ export function AddKasbonForm({
           {/* Pengambil & kasir: bertumpuk di HP, berdampingan mulai sm */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 [&>*]:min-w-0">
             <Field label="Nama yang mengambil" htmlFor={`${uid}-pengambil`} required>
-              {punyaAnggota ? (
-                // Punya anggota: pilih pelanggan sendiri atau salah satu anggotanya
-                <Dropdown
-                  id={`${uid}-pengambil`}
-                  variant="underline"
-                  placeholder="-- Pilih Pengambil --"
-                  value={namaPengambil}
-                  onChange={setNamaPengambil}
-                  options={pengambilOptions}
-                />
-              ) : (
-                // Tanpa anggota: yang mengambil pasti pelanggan itu sendiri
+              <div className="space-y-2">
+                {punyaAnggota && (
+                  <Dropdown
+                    id={`${uid}-pengambil-pilihan`}
+                    variant="underline"
+                    placeholder="Pilih pelanggan atau anggota"
+                    value={namaPengambil}
+                    onChange={setNamaPengambil}
+                    options={pengambilOptions}
+                    aria-label="Pilihan nama pengambil"
+                  />
+                )}
                 <Input
                   id={`${uid}-pengambil`}
                   variant="underline"
-                  type="text"
                   value={namaPengambil}
-                  placeholder={pelangganAktif ? undefined : "Pilih pelanggan dulu"}
-                  readOnly
-                  disabled
-                  tabIndex={-1}
-                  className={LOCKED_INPUT}
+                  onChange={(e) => setNamaPengambil(e.target.value)}
+                  maxLength={100}
+                  placeholder={pelangganAktif ? "Nama pengambil barang" : "Pilih pelanggan dulu"}
                 />
-              )}
+              </div>
             </Field>
             <Field label="Kasir" htmlFor={`${uid}-kasir`}>
               <Input
@@ -1001,7 +988,9 @@ export function AddKasbonForm({
             />
 
             {produkLoading && (
-              <p className="mt-1.5 text-xs text-app-muted">Memuat produk...</p>
+              <p className="mt-1.5 flex items-center gap-2 text-xs text-app-muted">
+                <Spinner size={14} label="Memuat produk" /> Memuat produk...
+              </p>
             )}
 
             {produkError && (
@@ -1193,16 +1182,11 @@ export function AddKasbonForm({
 
                     <div className={`${COL.harga} min-w-0`}>
                       <MobileLabel>Harga</MobileLabel>
-                      <Input
+                      <RupiahInput
                         variant="underline"
-                        type="text"
-                        inputMode="numeric"
-                        leadingIcon={<span className="text-sm">Rp</span>}
-                        className={cn("pl-7", hargaTerkunci && LOCKED_INPUT)}
-                        value={formatRibuan(r.harga)}
-                        onChange={(e) => {
-                          if (hargaTerkunci) return;
-                          updateRow(r.key, { harga: parseDigits(e.target.value) });
+                        value={Number(r.harga) || 0}
+                        onValueChange={(v) => {
+                          if (!hargaTerkunci) updateRow(r.key, { harga: v ? String(v) : "" });
                         }}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {

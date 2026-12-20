@@ -1,9 +1,25 @@
 import { useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { Trash2 } from "lucide-react";
+import { AddButton, CancelButton, SaveButton } from "@/components/ui/AppButtons";
+import { Badge } from "@/components/ui/Badge";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/Card";
+import { Empty } from "@/components/ui/Empty";
 import { Field } from "@/components/ui/Field";
+import { Grid } from "@/components/ui/Grid";
+import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
 import { RupiahInput } from "@/components/ui/RupiahInput";
+import { Section } from "@/components/ui/Section";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
+import { Stack } from "@/components/ui/Stack";
+import { Stat, StatGroup } from "@/components/ui/Stat";
+import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/hooks/useToast";
 import { formatRupiah } from "@/lib/format";
 import { piutangApi } from "../api";
@@ -59,45 +75,101 @@ export function EditKasbonForm({ bon, onClose, onSuccess }: {
   };
 
   return (
-    <SliderDrawer open onClose={onClose} title={`Edit Bon ${bon.kodeBon}`}
+    <SliderDrawer open onClose={onClose} size="lg" title={`Edit Bon ${bon.kodeBon}`}
       description="Tanggal dan waktu menggunakan WIB."
-      footer={<div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={onClose} disabled={saving}>Batal</Button>
-        <Button onClick={() => void save()} loading={saving}>Simpan</Button>
-      </div>}>
-      <div className="space-y-4">
-        <Field label="Tanggal dan jam (WIB)" htmlFor="edit-bon-tanggal">
-          <Input id="edit-bon-tanggal" type="datetime-local" value={tanggal} onChange={(e) => setTanggal(e.target.value)} />
-        </Field>
-        <Field label="Nama yang mengambil barang" htmlFor="edit-bon-pengambil">
-          <Input id="edit-bon-pengambil" value={pengambil} maxLength={100} onChange={(e) => setPengambil(e.target.value)} />
-        </Field>
-        <Field label="Catatan" htmlFor="edit-bon-catatan">
-          <Input id="edit-bon-catatan" value={catatan} maxLength={500} onChange={(e) => setCatatan(e.target.value)} />
-        </Field>
-        {rows.map((r, index) => (
-          <div key={r.key} className="space-y-2 rounded-lg border border-app-border p-3">
-            <Field label={`Barang ${index + 1}`} htmlFor={`nama-${r.key}`}>
-              <Input id={`nama-${r.key}`} value={r.namaItem} onChange={(e) => update(r.key, { namaItem: e.target.value })} />
-            </Field>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="Qty" htmlFor={`qty-${r.key}`}><Input id={`qty-${r.key}`} inputMode="numeric" value={r.qty}
-                onChange={(e) => update(r.key, { qty: e.target.value.replace(/\D/g, "") })} /></Field>
-              <Field label="Satuan" htmlFor={`satuan-${r.key}`}><Input id={`satuan-${r.key}`} value={r.satuan} readOnly={r.katalog}
-                onChange={(e) => update(r.key, { satuan: e.target.value })} /></Field>
-            </div>
-            <Field label="Harga" htmlFor={`harga-${r.key}`}><RupiahInput id={`harga-${r.key}`} value={r.harga}
-              onValueChange={(harga) => update(r.key, { harga })} /></Field>
-            <Button variant="outline" size="sm" onClick={() => setRows((prev) => prev.filter((x) => x.key !== r.key))}>
-              Hapus baris
-            </Button>
-          </div>
-        ))}
-        <Button variant="outline" onClick={() => setRows((prev) => [...prev, {
-          key: crypto.randomUUID(), namaItem: "", qty: "1", satuan: "pcs", harga: 0,
-        }])}>Tambah barang manual</Button>
-        <p className="font-semibold">Total {formatRupiah(total)}</p>
-      </div>
+      footer={
+        <Stack direction="row" gap="sm" justify="end">
+          <CancelButton onClick={onClose} disabled={saving} />
+          <SaveButton onClick={() => void save()} loading={saving} />
+        </Stack>
+      }>
+      <Stack gap="lg" className="pb-4">
+        <Section title="Informasi bon" contentClassName="space-y-4">
+          <Field label="Tanggal dan jam (WIB)" htmlFor="edit-bon-tanggal" required>
+            <Input id="edit-bon-tanggal" type="datetime-local" value={tanggal}
+              onChange={(e) => setTanggal(e.target.value)} />
+          </Field>
+          <Field label="Nama yang mengambil barang" htmlFor="edit-bon-pengambil">
+            <Input id="edit-bon-pengambil" value={pengambil} maxLength={100}
+              onChange={(e) => setPengambil(e.target.value)} />
+          </Field>
+          <Field label="Catatan" htmlFor="edit-bon-catatan">
+            <Textarea id="edit-bon-catatan" rows={2} value={catatan} maxLength={500}
+              onChange={(e) => setCatatan(e.target.value)} />
+          </Field>
+        </Section>
+
+        <Section
+          title="Daftar barang"
+          description={`${rows.length} barang`}
+          action={
+            <AddButton size="sm" responsive onClick={() => setRows((prev) => [...prev, {
+              key: crypto.randomUUID(), namaItem: "", qty: "1", satuan: "pcs", harga: 0,
+            }])}>
+              Tambah barang manual
+            </AddButton>
+          }
+          contentClassName="space-y-3"
+        >
+          {rows.length === 0 && (
+            <Empty title="Belum ada barang" description="Tambahkan minimal satu barang untuk menyimpan bon." />
+          )}
+
+          {rows.map((r, index) => (
+            <Card key={r.key}>
+              <CardHeader className="items-center">
+                <Stack direction="row" gap="sm" align="center" className="min-w-0">
+                  <CardTitle>Barang {index + 1}</CardTitle>
+                  <Badge tone={r.katalog ? "info" : "neutral"}>{r.katalog ? "Katalog" : "Manual"}</Badge>
+                </Stack>
+                <CardAction>
+                  <IconButton
+                    size="sm"
+                    label={`Hapus barang ${index + 1}`}
+                    icon={<Trash2 size={16} />}
+                    className="text-danger hover:bg-danger/10"
+                    onClick={() => setRows((prev) => prev.filter((x) => x.key !== r.key))}
+                  />
+                </CardAction>
+              </CardHeader>
+              <CardContent>
+                <Stack gap="md">
+                  <Field label="Nama barang" htmlFor={`nama-${r.key}`}>
+                    <Input id={`nama-${r.key}`} value={r.namaItem}
+                      onChange={(e) => update(r.key, { namaItem: e.target.value })} />
+                  </Field>
+                  <Grid cols={2} gap="sm">
+                    <Field label="Qty" htmlFor={`qty-${r.key}`}>
+                      <Input id={`qty-${r.key}`} inputMode="numeric" value={r.qty}
+                        onChange={(e) => update(r.key, { qty: e.target.value.replace(/\D/g, "") })} />
+                    </Field>
+                    <Field label="Satuan" htmlFor={`satuan-${r.key}`}
+                      hint={r.katalog ? "Satuan barang katalog tidak bisa diubah." : undefined}>
+                      <Input id={`satuan-${r.key}`} value={r.satuan} readOnly={r.katalog}
+                        onChange={(e) => update(r.key, { satuan: e.target.value })} />
+                    </Field>
+                  </Grid>
+                  <Field label="Harga" htmlFor={`harga-${r.key}`}>
+                    <RupiahInput id={`harga-${r.key}`} value={r.harga}
+                      onValueChange={(harga) => update(r.key, { harga })} />
+                  </Field>
+                  <Stack direction="row" justify="between" align="center" className="text-sm">
+                    <span className="text-app-muted">Subtotal</span>
+                    <span className="font-medium tabular-nums text-app-text">
+                      {formatRupiah((Number(r.qty) || 0) * r.harga)}
+                    </span>
+                  </Stack>
+                </Stack>
+              </CardContent>
+            </Card>
+          ))}
+        </Section>
+
+        <StatGroup cols={2}>
+          <Stat compact label="Jumlah barang" value={rows.length} />
+          <Stat compact label="Total" value={formatRupiah(total)} />
+        </StatGroup>
+      </Stack>
     </SliderDrawer>
   );
 }

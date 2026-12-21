@@ -773,8 +773,16 @@ export function ProdukDrawer({
     return r;
   }, [varian]);
 
+  const produkId = produk?.id ?? null;
+  const editsAwalRef = useRef(editsAwal);
+  editsAwalRef.current = editsAwal;
+  const produkRef = useRef(produk);
+  produkRef.current = produk;
+
   useEffect(() => {
     if (!open) return;
+    const currentProduk = produkRef.current;
+    const currentEditsAwal = editsAwalRef.current;
     setKonfirmTutup(false);
     setValidationError("");
     setJenisProduk("TUNGGAL");
@@ -783,9 +791,9 @@ export function ProdukDrawer({
     setTabVarian("ADA");
 
     const baseDrafts =
-      mode === "tambah-varian" ? [blankDraft("0", "5", produk?.satuan ?? "Pcs")] : [];
+      mode === "tambah-varian" ? [blankDraft("0", "5", currentProduk?.satuan ?? "Pcs")] : [];
     setDrafts(baseDrafts);
-    setEdits(editsAwal);
+    setEdits(currentEditsAwal);
 
     let filled: FormState = EMPTY_FORM;
     let units: MultiUnitRow[] = [
@@ -797,28 +805,28 @@ export function ProdukDrawer({
         aktif: true,
       }),
     ];
-    if (mode !== "create" && produk) {
+    if (mode !== "create" && currentProduk) {
       filled = {
-        nama: produk.nama,
-        merek: produk.merek ?? "",
-        sku: produk.sku,
-        barcode: produk.barcode ?? "",
-        kategori: produk.kategori || "Umum",
-        satuan: produk.satuan || "Pcs",
-        hargaBeli: String(produk.hargaBeli ?? 0),
-        hargaJual: String(produk.hargaJual ?? 0),
-        stok: String(produk.stok ?? 0),
-        stokMin: String(produk.stokMin ?? 5),
-        foto: produk.foto ?? "",
+        nama: currentProduk.nama,
+        merek: currentProduk.merek ?? "",
+        sku: currentProduk.sku,
+        barcode: currentProduk.barcode ?? "",
+        kategori: currentProduk.kategori || "Umum",
+        satuan: currentProduk.satuan || "Pcs",
+        hargaBeli: String(currentProduk.hargaBeli ?? 0),
+        hargaJual: String(currentProduk.hargaJual ?? 0),
+        stok: String(currentProduk.stok ?? 0),
+        stokMin: String(currentProduk.stokMin ?? 5),
+        foto: currentProduk.foto ?? "",
       };
-      units = barisSatuanDariProduk(produk);
+      units = barisSatuanDariProduk(currentProduk);
     }
     setForm(filled);
     setMultiUnits(units);
     setInitialSnapshot(
-      JSON.stringify({ filled, units, baseDrafts: baseDrafts.filter(adaIsi), editsAwal })
+      JSON.stringify({ filled, units, baseDrafts: baseDrafts.filter(adaIsi), editsAwal: currentEditsAwal })
     );
-  }, [open, mode, produk, editsAwal]);
+  }, [open, mode, produkId]);
 
   const isDirty = useMemo(
     () =>

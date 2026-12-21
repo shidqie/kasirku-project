@@ -402,12 +402,14 @@ export function AddKasbonForm({
   // Ganti pelanggan -> pengambil kembali ke nama pelanggan itu sendiri.
   // Tanpa anggota, pengambil selalu pelanggan itu sendiri.
   // Juga dijalankan ulang tiap form dibuka, supaya isian lama tidak tertinggal.
+  const pelangganAktifId = pelangganAktif?.id ?? "";
+  const pelangganAktifNama = pelangganAktif?.nama ?? "";
   useEffect(() => {
     if (open) {
-      setNamaPengambil(pelangganAktif?.nama ?? "");
+      setNamaPengambil(pelangganAktifNama);
       setPengambilManual(false);
     }
-  }, [open, pelangganAktif]);
+  }, [open, pelangganAktifId, pelangganAktifNama]);
 
   const filledRows = useMemo(() => rows.filter((r) => !isRowEmpty(r)), [rows]);
 

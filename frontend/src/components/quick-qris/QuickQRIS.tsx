@@ -178,6 +178,7 @@ export function QuickQRIS({
     if (!proof || nominal === 0) return;
     const result = proof;
     proofRef.current = null; // kepemilikan URL pindah ke pemanggil (jangan di-revoke di sini)
+    playPosSound("payment");
     onDone?.(nominal, result);
   };
 

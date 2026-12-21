@@ -18,6 +18,7 @@ import { normalisasiBarcode } from "@/lib/barcode";
 import { cariKandidatBarcode } from "@/features/produk/service";
 import { INITIAL_KATEGORI, INITIAL_SATUAN } from "@/features/produk/types/produk-menu.types";
 import { useToast } from "@/hooks/useToast";
+import { playPosSound } from "@/stores/sound.store";
 import type { Produk, SatuanJual } from "@/types";
 
 type ScannerMode = "scan" | "not_found" | "link" | "quick_add";
@@ -118,15 +119,18 @@ export function ScannerDrawer({
       }
       const { produk: found, satuan } = kandidat[0];
       if (!allowOutOfStock && found.stok <= 0) {
+        playPosSound("warning");
         toast.error(`Stok "${found.nama}" habis.`);
         return;
       }
+      playPosSound("scan");
       onAddToCart(found, satuan);
       toast.success(`${found.nama} (${satuan.nama}) ditambahkan ke keranjang.`);
       handleClose();
       return;
     }
 
+    playPosSound("warning");
     if (onNotFound) {
       onNotFound(extracted);
       handleClose();

@@ -1075,6 +1075,7 @@ export function PosPage() {
 
   const handleSelectProduct = (p: Produk, sumber: "scan" | "product" = "product") => {
     if (p.stok <= 0) {
+      playPosSound("warning");
       toast.error(`Stok "${p.nama}" habis.`);
       return;
     }
@@ -1090,6 +1091,7 @@ export function PosPage() {
   const handleScanCode = (rawCode: string) => {
     const candidates = cariKandidatBarcodeKatalog(produkList, rawCode);
     if (candidates.length === 0) {
+      playPosSound("warning");
       const extracted = normalisasiBarcode(rawCode);
       setInitialScanCode(extracted);
       setScannerOpen(true);

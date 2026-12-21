@@ -781,7 +781,7 @@ export function ProdukPage() {
     {
       id: "produk",
       header: "Produk",
-      className: "min-w-[140px] text-sm",
+      className: "min-w-[140px] max-w-[320px] text-sm",
       cell: (p) => {
         // Baris varian: nama lengkap + SKU / barcode bertumpuk bila kolomnya belum tampil
         if (p.varianOf) {
@@ -845,8 +845,8 @@ export function ProdukPage() {
           {
             id: "sku_barcode",
             header: "SKU / Barcode",
-            width: "11rem",
             hideBelow: "lg" as const,
+            nowrap: true,
             className: "text-xs",
             cell: (p: ProdukRow) => (
               <div className="min-w-0">
@@ -865,7 +865,6 @@ export function ProdukPage() {
     {
       id: "satuan",
       header: "Satuan",
-      width: "5rem",
       hideBelow: "md" as const,
       nowrap: true,
       className: "text-sm capitalize text-app-muted",
@@ -877,7 +876,6 @@ export function ProdukPage() {
           {
             id: "stok",
             header: "Stok",
-            width: "5rem",
             hideBelow: "sm" as const,
             align: "right" as const,
             nowrap: true,
@@ -914,7 +912,6 @@ export function ProdukPage() {
             ...currencyColumn<ProdukRow>("hargaBeli", "Harga beli", (p) => p.hargaBeli, {
               className: "whitespace-nowrap text-sm tabular-nums text-app-muted",
             }),
-            width: "8rem",
             hideBelow: "xl" as const,
             nowrap: true,
             mobileCell: () => null,
@@ -927,14 +924,12 @@ export function ProdukPage() {
       }),
       width: undefined,
       nowrap: true,
-      headerClassName: "w-28 lg:w-32",
     }),
     ...(colPrefs.margin
       ? [
           {
             id: "margin",
             header: "Margin",
-            width: "6rem",
             hideBelow: "xl" as const,
             align: "right" as const,
             nowrap: true,
@@ -1020,7 +1015,7 @@ export function ProdukPage() {
     <>
       <div
         ref={pageRef}
-        className="mx-auto flex h-[calc(100dvh-var(--page-offset,7rem))] w-full min-w-0 max-w-7xl flex-col space-y-3 sm:space-y-6 lg:space-y-4"
+        className="mx-auto flex h-[calc(100dvh-var(--page-offset,7rem))] w-full min-w-0 max-w-7xl flex-col space-y-3 sm:space-y-4"
       >
         {/* HP: judul di tengah, menu di kanan (sama seperti Piutang).
             sm ke atas: judul kiri, menu kanan. */}
@@ -1058,6 +1053,7 @@ export function ProdukPage() {
           `}</style>
           <DataTable
             columns={columns}
+            fixedLayout={false}
             scrollInside
             paginated={!isMobile}
             data={rows}

@@ -61,10 +61,10 @@ import { useAuthStore } from "@/stores/auth.store";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { qrisApi, type PaymentSettingsConfig } from "@/features/qris";
 import { formatAngka, formatRupiah } from "@/lib/format";
-import { buildDynamicQris, decodeQrisFromImage } from "@/lib/qris";
+import { validasiQrisStatisAsli, decodeQrisFromImage } from "@/lib/qris";
 import { subscribeProduk, subscribeTransaksi } from "@/lib/realtime";
 import { playPosSound } from "@/stores/sound.store";
-import { normalisasiBarcode, ekstrakBarcodeDariTeks } from "@/lib/barcode";
+import { normalisasiBarcode } from "@/lib/barcode";
 import { useToast } from "@/hooks/useToast";
 import { useOnlineStatus } from "@/offline/useOnlineStatus";
 import { enqueueOfflineOperation, forceSync } from "@/offline/queue";
@@ -315,8 +315,8 @@ function QrisPosPopup({
           throw new Error("QRIS statis belum diunggah. Atur di Pengaturan Pembayaran.");
         }
         const payload = await decodeQrisFromImage(staticQrisUrl);
-        const dynamic = buildDynamicQris(payload, nominal, merchantName?.trim());
-        if (!cancelled) setQr(buildQrMatrix(dynamic));
+        const original = validasiQrisStatisAsli(payload);
+        if (!cancelled) setQr(buildQrMatrix(original));
       } catch (e) {
         if (!cancelled) setQrError(e instanceof Error ? e.message : "Gagal membuat QRIS");
       }
@@ -408,8 +408,8 @@ function QrisPosPopup({
   const statusText = paid
     ? "Pembayaran diterima"
     : expired
-      ? "Kedaluwarsa"
-      : `Berlaku ${formatTime(seconds)}`;
+      ? "Sesi berakhir"
+      : `Sesi ${formatTime(seconds)}`;
   const good = paid || !expired;
   const name = merchantName?.trim();
 
@@ -421,7 +421,7 @@ function QrisPosPopup({
       )}
     >
       <div>
-        <p className="text-sm text-app-muted">Nominal yang harus dibayarkan</p>
+        <p className="text-sm text-app-muted">Nominal yang dimasukkan di aplikasi pembayaran</p>
         <p className="mt-1 flex items-baseline justify-center gap-1.5 tabular-nums text-app-text">
           <span className="text-xl font-normal text-app-muted">Rp</span>
           <span className="text-[40px] font-semibold leading-none tracking-tight sm:text-5xl">
@@ -745,6 +745,7 @@ export function PosPage() {
   });
 
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [initialScanCode, setInitialScanCode] = useState<string | undefined>();
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [keypadOpen, setKeypadOpen] = useState(false);
@@ -1088,22 +1089,31 @@ export function PosPage() {
   const handleScanCode = (rawCode: string) => {
     const candidates = cariKandidatBarcodeKatalog(produkList, rawCode);
     if (candidates.length === 0) {
-      const extracted =
-        ekstrakBarcodeDariTeks(rawCode) || normalisasiBarcode(rawCode);
-      playPosSound("warning");
-      toast.error(`Produk dengan barcode "${extracted}" tidak ditemukan.`);
+      const extracted = normalisasiBarcode(rawCode);
+      setInitialScanCode(extracted);
+      setScannerOpen(true);
       return;
     }
     if (candidates.length > 1) {
       sumberPilihan.current = "scan";
       setPilihanSatuan(candidates);
+      setSearch("");
       return;
     }
     const found = candidates[0];
+    setSearch("");
     if (tambahKeKeranjang(found.produk, found.satuan, 1, "scan")) {
       toast.success(`${found.produk.nama} (${found.satuan.nama}) ditambahkan.`);
     }
   };
+
+  const scanHandler = useRef(handleScanCode);
+  scanHandler.current = handleScanCode;
+  useEffect(() => {
+    if (!search.trim() || !cariKandidatBarcodeKatalog(produkList, search).length) return;
+    const timer = window.setTimeout(() => scanHandler.current(search), 180);
+    return () => window.clearTimeout(timer);
+  }, [search, produkList]);
 
   const ubahQtyKeranjang = (item: (typeof items)[number], qtyBaru: number) => {
     if (qtyBaru <= 0) {
@@ -1631,6 +1641,13 @@ export function PosPage() {
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || !search.trim()) return;
+            if (cariKandidatBarcodeKatalog(produkList, search).length || /^[\w-]{6,}$/.test(search.trim())) {
+              e.preventDefault();
+              handleScanCode(search);
+            }
+          }}
           placeholder="Cari barang, merek, atau scan barcode"
           aria-label="Cari barang"
           leadingIcon={<Search className="h-4 w-4" />}
@@ -1782,10 +1799,11 @@ export function PosPage() {
       />
 
       {/* Scanner barcode / QR */}
-      <ScannerDrawer
+      {scannerOpen && <ScannerDrawer
         open={scannerOpen}
         produkList={produkList}
-        onClose={() => setScannerOpen(false)}
+        initialCode={initialScanCode}
+        onClose={() => { setScannerOpen(false); setInitialScanCode(undefined); }}
         onAddToCart={(p, satuan) => {
           if (satuan) {
             tambahKeKeranjang(p, satuan, 1, "scan");
@@ -1798,7 +1816,7 @@ export function PosPage() {
           setPilihanSatuan(opsi);
         }}
         onProdukUpdated={reloadProduk}
-      />
+      />}
 
       <PilihSatuanModal
         open={pilihanSatuan !== null}

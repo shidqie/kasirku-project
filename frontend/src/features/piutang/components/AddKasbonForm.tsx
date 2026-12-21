@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Plus, Save, ScanLine, Search, Trash2, X } from "lucide-react";
-import { ambilKatalogPos } from "@/features/produk/service";
+import { ambilKatalogPos, cariKandidatBarcode } from "@/features/produk/service";
 import { daftarSatuanJual } from "@/features/produk/utils";
 import { ScannerDrawer } from "@/features/transaksi/components/scanner/ScannerDrawer";
 import { formatRupiah } from "@/lib/format";
@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/Input";
 import { RupiahInput } from "@/components/ui/RupiahInput";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
 import { Spinner } from "@/components/ui/Spinner";
-import { Pelanggan, Produk } from "@/types";
+import { Pelanggan, Produk, SatuanJual } from "@/types";
 import { piutangApi } from "../api";
 import { addKasbonSchema } from "../schemas";
 
@@ -468,14 +468,14 @@ export function AddKasbonForm({
     setTimeout(() => namaRefs.current[row.key]?.focus(), 0);
   };
 
-  const addProduk = (p: Produk) => {
+  const addProduk = (p: Produk, unit?: SatuanJual) => {
     const units = daftarSatuanJual(p);
-    const base = units.find((u) => u.isDasar) ?? units[0];
+    const base = unit ?? units.find((u) => u.isDasar) ?? units[0];
     const harga = String(base?.hargaJual ?? p.hargaJual ?? 0);
     const satuan = base?.nama || p.satuan || "pcs";
     setRows((prev) => {
       // Produk yang sama -> tambah qty, jangan buat baris baru.
-      const exist = prev.find((r) => r.produkId === p.id);
+      const exist = prev.find((r) => r.produkId === p.id && r.satuanJualId === (base?.id || undefined));
       if (exist) {
         return prev.map((r) =>
           r.key === exist.key
@@ -511,6 +511,17 @@ export function AddKasbonForm({
     searchRef.current?.focus();
   };
 
+  const scanHandler = useRef<(code: string) => void>(() => {});
+  scanHandler.current = (code) => {
+    const candidates = cariKandidatBarcode(produkMaster, code);
+    if (candidates.length === 1) addProduk(candidates[0].produk, candidates[0].satuan);
+  };
+  useEffect(() => {
+    if (!search.trim() || cariKandidatBarcode(produkMaster, search).length !== 1) return;
+    const timer = window.setTimeout(() => scanHandler.current(search), 180);
+    return () => window.clearTimeout(timer);
+  }, [search, produkMaster]);
+
   const onSearchChange = (value: string) => {
     setSearch(value);
     setActiveIndex(0);
@@ -543,6 +554,11 @@ export function AddKasbonForm({
     if (!raw) return;
 
     // Scanner fisik mengirim barcode + Enter: cocokkan barcode/SKU persis dulu.
+    const candidates = cariKandidatBarcode(produkMaster, raw);
+    if (candidates.length === 1) {
+      addProduk(candidates[0].produk, candidates[0].satuan);
+      return;
+    }
     const exact = exactBarcode;
     if (exact) {
       addProduk(exact);
@@ -1066,7 +1082,7 @@ export function AddKasbonForm({
                 label="Hasil pencarian produk"
                 results={searchResults}
                 activeIndex={activeIndex}
-                onPick={addProduk}
+                onPick={(p) => addProduk(p)}
                 onHover={setActiveIndex}
                 className="mt-2"
               />
@@ -1296,8 +1312,8 @@ export function AddKasbonForm({
         open={scannerOpen}
         produkList={produkMaster}
         onClose={() => setScannerOpen(false)}
-        onAddToCart={(p) => {
-          addProduk(p);
+        onAddToCart={(p, unit) => {
+          addProduk(p, unit);
         }}
         onProdukUpdated={muatProduk}
         allowOutOfStock

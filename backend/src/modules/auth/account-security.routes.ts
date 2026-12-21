@@ -32,11 +32,6 @@ function requireFullSession(request: FastifyRequest) {
   if (request.user.scope) throw new ForbiddenError("Gunakan sesi akun utama.");
 }
 
-function requireOwner(request: FastifyRequest) {
-  requireFullSession(request);
-  if (request.user.role !== "OWNER") throw new ForbiddenError("PIN ini hanya untuk pemilik toko.");
-}
-
 async function accountWithPassword(id: string, password: string) {
   const user = await prisma.user.findUnique({
     where: { id },
@@ -53,7 +48,6 @@ export async function accountSecurityRoutes(app: FastifyInstance) {
 
   app.get("/pin-status", { preHandler: [authenticate] }, async (request) => {
     requireFullSession(request);
-    if (request.user.role !== "OWNER") return { ok: true, data: { canManage: false, configured: false } };
     const user = await prisma.user.findUnique({
       where: { id: request.user.id }, select: { pinOwnerHash: true },
     });
@@ -61,14 +55,14 @@ export async function accountSecurityRoutes(app: FastifyInstance) {
   });
 
   app.post("/set-pin", protectedAction, async (request) => {
-    requireOwner(request);
+    requireFullSession(request);
     const input = setPin.parse(request.body);
     const user = await accountWithPassword(request.user.id, input.password);
     const hash = await bcrypt.hash(input.pinBaru, 10);
     await prisma.$transaction(async (tx) => {
       const updated = await tx.user.updateMany({
         where: { id: user.id, passwordHash: user.passwordHash, pinOwnerHash: user.pinOwnerHash,
-          tokenVersion: user.tokenVersion, aktif: true, status: "ACTIVE", role: "OWNER" },
+          tokenVersion: user.tokenVersion, aktif: true, status: "ACTIVE" },
         data: { pinOwnerHash: hash },
       });
       if (updated.count !== 1) throw new ConflictError("Akun berubah. Muat ulang lalu coba lagi.");

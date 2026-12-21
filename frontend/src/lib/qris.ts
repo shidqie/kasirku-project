@@ -71,6 +71,20 @@ export function isValidQrisPayload(payload: string): boolean {
   }
 }
 
+export function validasiQrisStatisAsli(payload: string): string {
+  const text = payload.trim();
+  if (!isValidQrisPayload(text)) throw new Error("Kode QRIS atau checksum tidak valid.");
+  const items = parseTlv(text);
+  if (items.find((item) => item.tag === "01")?.value === "12" || items.some((item) => item.tag === "54")) {
+    throw new Error("Gunakan QRIS statis tanpa nominal dari penyedia QRIS toko.");
+  }
+  if (items.find((item) => item.tag === "53")?.value !== "360" ||
+      items.find((item) => item.tag === "58")?.value !== "ID") {
+    throw new Error("Gunakan QRIS Indonesia dalam rupiah.");
+  }
+  return text;
+}
+
 /** Ambil nama merchant (tag 59) dari payload QRIS. Kosong jika tidak ada. */
 export function getQrisMerchantName(payload: string): string {
   try {

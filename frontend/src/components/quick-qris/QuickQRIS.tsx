@@ -4,7 +4,7 @@ import { ImagePlus, Maximize2, Trash2, X } from "lucide-react";
 import QRCode from "qrcode";
 import { Drawer } from "@/components/ui/Drawer";
 import { formatAngka } from "@/lib/format";
-import { buildDynamicQris, decodeQrisFromImage } from "@/lib/qris";
+import { validasiQrisStatisAsli, decodeQrisFromImage } from "@/lib/qris";
 import { playPosSound } from "@/stores/sound.store";
 
 interface QrMatrix {
@@ -110,8 +110,8 @@ export function QuickQRIS({
           throw new Error("QRIS statis belum diunggah. Atur di Pengaturan > Settings QRIS.");
         }
         const staticPayload = await decodeQrisFromImage(staticQrisUrl);
-        const dynamicPayload = buildDynamicQris(staticPayload, nominal, merchant);
-        if (!cancelled) setQr(buildQrMatrix(dynamicPayload));
+        const original = validasiQrisStatisAsli(staticPayload);
+        if (!cancelled) setQr(buildQrMatrix(original));
       } catch (e) {
         if (!cancelled) setQrError(e instanceof Error ? e.message : "Gagal membuat QRIS");
       }
@@ -292,9 +292,9 @@ export function QuickQRIS({
         </div>
       ) : (
         <div className="flex flex-col gap-4 pt-2">
-          {/* Nominal yang harus dibayarkan */}
+          {/* Nominal yang dimasukkan di aplikasi pembayaran */}
           <div className="flex flex-col gap-1.5">
-            <p className="text-center text-sm text-app-muted">Nominal yang harus dibayarkan</p>
+            <p className="text-center text-sm text-app-muted">Nominal yang dimasukkan di aplikasi pembayaran</p>
             <p className="text-center text-4xl font-semibold tabular-nums text-app-text">
               <span className="mr-1.5 text-lg font-normal text-app-muted">Rp</span>
               {formatAngka(nominal)}
@@ -325,7 +325,7 @@ export function QuickQRIS({
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${tone.badge}`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
-                {expired ? "Kedaluwarsa" : `Berlaku ${formatTime(seconds)}`}
+                {expired ? "Sesi berakhir" : `Sesi ${formatTime(seconds)}`}
               </p>
               <button
                 type="button"
@@ -407,7 +407,7 @@ export function QuickQRIS({
             </button>
 
             <div className="flex flex-col items-center gap-1.5">
-              <p className="text-sm text-app-muted">Nominal yang harus dibayarkan</p>
+              <p className="text-sm text-app-muted">Nominal yang dimasukkan di aplikasi pembayaran</p>
               <p className="text-4xl font-semibold tabular-nums text-app-text">
                 <span className="mr-1.5 text-lg font-normal text-app-muted">Rp</span>
                 {formatAngka(nominal)}
@@ -424,7 +424,7 @@ export function QuickQRIS({
             </div>
 
             <p className={`text-sm font-medium tabular-nums ${tone.text}`}>
-              {expired ? "Kedaluwarsa" : `Berlaku ${formatTime(seconds)}`}
+              {expired ? "Sesi berakhir" : `Sesi ${formatTime(seconds)}`}
             </p>
             <p className="text-xs text-app-muted">Ketuk di mana saja untuk menutup</p>
           </div>,

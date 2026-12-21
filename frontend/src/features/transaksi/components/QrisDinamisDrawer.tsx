@@ -8,7 +8,7 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/hooks/useToast";
 import { subscribeTransaksi } from "@/lib/realtime";
 import { formatAngka } from "@/lib/format";
-import { buildDynamicQris, decodeQrisFromImage } from "@/lib/qris";
+import { validasiQrisStatisAsli, decodeQrisFromImage } from "@/lib/qris";
 import { cn } from "@/lib/cn";
 import { qrisApi } from "@/features/qris";
 import { transaksiApi } from "../api";
@@ -141,8 +141,8 @@ export function QrisDinamisDrawer({
           throw new Error("QRIS statis belum diunggah. Atur di Pengaturan Pembayaran.");
         }
         const payload = await decodeQrisFromImage(staticQrisUrl);
-        const dynamic = buildDynamicQris(payload, nominal, merchantName?.trim());
-        if (!cancelled) setQr(buildQrMatrix(dynamic));
+        const original = validasiQrisStatisAsli(payload);
+        if (!cancelled) setQr(buildQrMatrix(original));
       } catch (e) {
         if (!cancelled) setQrError(e instanceof Error ? e.message : "Gagal membuat QRIS");
       }
@@ -232,8 +232,8 @@ export function QrisDinamisDrawer({
   const statusText = paid
     ? "Pembayaran diterima"
     : expired
-      ? "Kedaluwarsa"
-      : `Berlaku ${formatTime(seconds)}`;
+      ? "Sesi berakhir"
+      : `Sesi ${formatTime(seconds)}`;
   const good = paid || !expired;
   const name = merchantName?.trim();
 
@@ -245,7 +245,7 @@ export function QrisDinamisDrawer({
           )}
         >
           <div>
-            <p className="text-sm text-app-muted">Nominal yang harus dibayarkan</p>
+            <p className="text-sm text-app-muted">Nominal yang dimasukkan di aplikasi pembayaran</p>
             <p className="mt-1 flex items-baseline justify-center gap-1.5 tabular-nums text-app-text">
               <span className="text-xl font-normal text-app-muted">Rp</span>
               <span className="text-[40px] font-semibold leading-none tracking-tight sm:text-5xl">

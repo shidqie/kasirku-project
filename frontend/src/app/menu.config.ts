@@ -250,6 +250,13 @@ export const MENU_GROUPS: MenuGroup[] = [
         icon: "ubahPassword",
       },
       {
+        id: "lupa-password",
+        label: "Lupa Kata Sandi",
+        title: "Lupa Kata Sandi",
+        path: "/keamanan/lupa-password",
+        icon: "lupaPassword",
+      },
+      {
         id: "atur-pin",
         label: "Atur PIN",
         title: "Atur PIN",

@@ -2,7 +2,7 @@ import { produkApi, type ApiProduk, type ProdukStatusFilter } from "./api";
 import { buatNamaLengkapVarian, daftarSatuanJual } from "./utils";
 import { mapGroup } from "./lib/produk-mapper";
 import type { ProdukGroup } from "./types/produk-row.types";
-import { normalisasiBarcode, ekstrakBarcodeDariTeks } from "@/lib/barcode";
+import { normalisasiBarcode } from "@/lib/barcode";
 import type { CartItem } from "@/stores/cart.store";
 import type { Produk, SatuanJual } from "@/types";
 
@@ -84,24 +84,17 @@ export function cariKandidatBarcode(
   rawCode: string
 ): OpsiSatuan[] {
   const normalized = normalisasiBarcode(rawCode);
-  const extracted = ekstrakBarcodeDariTeks(rawCode) || normalized;
+  if (!normalized) return [];
+  const cocok = (kode?: string | null) => Boolean(kode && normalisasiBarcode(kode) === normalized);
   const hasil: OpsiSatuan[] = [];
 
   for (const p of produkList) {
     if (p.aktif === false) continue;
     const units = daftarSatuanJual(p);
-    for (const satuan of units) {
-      if (
-        satuan.barcode &&
-        (satuan.barcode === extracted || satuan.barcode === normalized)
-      ) {
-        hasil.push({ produk: p, satuan });
-      }
-    }
-    const cocokProduk =
-      (p.barcode && (p.barcode === extracted || p.barcode === normalized)) ||
-      p.sku.toLowerCase() === extracted.toLowerCase();
-    if (cocokProduk && !hasil.some((h) => h.produk.id === p.id)) {
+    const unitCocok = units.filter((satuan) => cocok(satuan.barcode));
+    if (unitCocok.length) {
+      hasil.push(...unitCocok.map((satuan) => ({ produk: p, satuan })));
+    } else if (cocok(p.barcode) || cocok(p.sku)) {
       const base = units.find((s) => s.isDasar) ?? units[0];
       if (base) hasil.push({ produk: p, satuan: base });
     }

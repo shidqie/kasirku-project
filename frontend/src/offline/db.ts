@@ -71,6 +71,7 @@ export interface PromoSnapshot {
 }
 
 export interface SyncMetadata {
+  id: string;
   lastSync: string;
   version: number;
   deviceId: string;
@@ -111,7 +112,7 @@ export class KasirkuOfflineDB extends Dexie {
   storeSettings!: Table<StoreSettingsSnapshot, number>;
   cashierSessions!: Table<CashierSessionSnapshot, number>;
   promos!: Table<PromoSnapshot, number>;
-  syncMetadata!: Table<SyncMetadata, number>;
+  syncMetadata!: Table<SyncMetadata, string>;
   localTransactions!: Table<LocalTransaction, number>;
 
   constructor() {

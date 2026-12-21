@@ -281,8 +281,8 @@ function marginText(beli: number, jual: number) {
 // Gaya semua input di drawer ini. Ganti ke "default" untuk kotak penuh.
 const INPUT_VARIANT: InputVariant = "underline";
 
-const labelClass = "mb-1 block text-xs font-medium text-app-muted";
-const sectionTitle = "text-xs font-semibold uppercase tracking-wide text-app-muted";
+const labelClass = "mb-1.5 block text-xs font-medium text-app-muted";
+const sectionTitle = "text-sm font-semibold tracking-tight text-app-text";
 
 /** Draft dianggap "ada isi" bila pengguna sudah mengetik sesuatu; baris kosong tidak memicu konfirmasi tutup. */
 const adaIsi = (d: VarianDraft) => Boolean(d.atribut.trim() || d.barcode.trim() || d.hargaJual.trim());
@@ -425,7 +425,7 @@ function SatuanJualEditor({
         </Button>
       </div>
 
-      <div className="space-y-2 sm:space-y-0 sm:rounded-lg sm:bg-app-subtle/40 sm:p-2">
+      <div className="space-y-3 sm:space-y-0">
         {/* Header kolom: hanya di layar lebar */}
         <div
           className={cn(
@@ -450,8 +450,8 @@ function SatuanJualEditor({
             <div
               key={r.id}
               className={cn(
-                "grid grid-cols-2 items-end gap-x-3 gap-y-2 rounded-xl bg-app-subtle/40 p-3",
-                "sm:items-start sm:gap-x-2 sm:rounded-none sm:bg-transparent sm:p-0 sm:py-1",
+                "grid grid-cols-2 items-end gap-x-3 gap-y-2 border-b border-app-border/70 py-3 first:pt-1 last:border-b-0",
+                "sm:items-start sm:gap-x-2 sm:rounded-none sm:bg-transparent sm:px-0 sm:py-2",
                 KOLOM_SATUAN,
                 nonaktif && "opacity-60"
               )}
@@ -600,7 +600,7 @@ function VarianBaruCard({
   const m = marginText(num(draft.hargaBeli), num(draft.hargaJual));
   const preview = draft.atribut.trim() ? buatNamaLengkapVarian(namaInduk, draft.atribut) : "";
   return (
-    <div className="space-y-2 rounded-xl bg-app-subtle/40 p-3 text-xs">
+    <div className="space-y-3 border-b border-app-border/70 pb-4 text-xs last:border-b-0">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-app-muted">
         Varian {nomor}
       </p>
@@ -1074,7 +1074,7 @@ export function ProdukDrawer({
     <div>
       <label className={labelClass}>Foto Produk (opsional)</label>
       <div className="flex items-center gap-3">
-        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-app-subtle text-app-muted">
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-app-border bg-app-surface text-app-muted">
           {form.foto ? (
             <img src={form.foto} alt="Preview produk" className="h-full w-full object-cover" />
           ) : (
@@ -1082,7 +1082,7 @@ export function ProdukDrawer({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="cursor-pointer rounded-lg bg-app-subtle px-3 py-1.5 text-xs font-medium text-app-text hover:bg-app-subtle/70">
+          <label className="cursor-pointer rounded-md border border-app-border px-3 py-1.5 text-xs font-medium text-app-text transition hover:bg-app-subtle">
             {form.foto ? "Ganti Foto" : "Pilih Foto"}
             <input
               type="file"
@@ -1127,7 +1127,7 @@ export function ProdukDrawer({
         return (
           <div
             key={v.id}
-            className="space-y-2 rounded-xl bg-app-subtle/40 p-3 text-xs"
+            className="space-y-3 border-b border-app-border/70 pb-4 text-xs last:border-b-0"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
@@ -1269,7 +1269,7 @@ export function ProdukDrawer({
   const panelProduk = (
     <>
       {mode === "create" && (
-        <p className="rounded-lg bg-app-subtle/60 px-3 py-2 text-xs text-app-muted">
+        <p className="border-l-2 border-app-border pl-3 py-1 text-xs leading-relaxed text-app-muted">
           {jenisProduk === "TUNGGAL"
             ? "Satu produk dengan satu harga dan stok. Cocok untuk barang tanpa pilihan rasa, ukuran, atau warna."
             : "Satu produk induk dengan beberapa pilihan (rasa, ukuran, warna). Setiap varian punya harga, stok, dan SKU sendiri."}
@@ -1351,7 +1351,7 @@ export function ProdukDrawer({
       </section>
 
       {buatInduk && (
-        <section className="space-y-3 pt-2">
+        <section className="space-y-3 border-t border-app-border pt-5">
           <div className="flex items-center justify-between">
             <h3 className={sectionTitle}>Varian Produk</h3>
             <Button
@@ -1409,7 +1409,7 @@ export function ProdukDrawer({
 
       {!buatInduk && !editInduk && (
         <>
-          <section className="space-y-3 pt-2">
+          <section className="space-y-3 border-t border-app-border pt-5">
             <h3 className={sectionTitle}>Harga Produk</h3>
             <div className="grid grid-cols-2 gap-3">
               {tampilBeli && (
@@ -1430,13 +1430,13 @@ export function ProdukDrawer({
               </div>
               {tampilMargin && (
                 <>
-                  <div className="rounded-lg bg-app-subtle/60 px-3 py-2">
+                  <div className="border-t border-app-border/70 pt-2">
                     <span className="block text-[11px] text-app-muted">Laba Kotor / Unit</span>
                     <span className="text-sm font-semibold tabular-nums text-app-text">
                       {formatRupiah(labaKotor)}
                     </span>
                   </div>
-                  <div className="rounded-lg bg-app-subtle/60 px-3 py-2">
+                  <div className="border-t border-app-border/70 pt-2">
                     <span className="block text-[11px] text-app-muted">Margin</span>
                     <span
                       className={cn(
@@ -1478,7 +1478,7 @@ export function ProdukDrawer({
             </div>
           </section>
 
-          <section className="space-y-3 pt-2">
+          <section className="space-y-3 border-t border-app-border pt-5">
             <h3 className={sectionTitle}>Persediaan</h3>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -1514,9 +1514,9 @@ export function ProdukDrawer({
 
   // Dirender lewat portal ke <body> agar berada di atas menu bawah aplikasi (Beranda, Quick Action, dst).
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex justify-end bg-black/40 backdrop-blur-[1px] transition-opacity">
+    <div className="fixed inset-0 z-[100] flex justify-end bg-black/35 transition-opacity">
       <div
-        className="flex h-[100dvh] max-h-[100dvh] w-full flex-col bg-app-surface shadow-xl sm:w-[580px]"
+        className="flex h-[100dvh] max-h-[100dvh] w-full flex-col border-l border-app-border bg-app-surface shadow-2xl sm:w-[580px]"
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -1540,11 +1540,11 @@ export function ProdukDrawer({
         </div>
 
         {/* Konten Scrollable */}
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
           {mode === "detail" && produk ? (
             <div className="space-y-6">
               <div className="flex items-center gap-4">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-app-subtle text-app-muted">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-app-border bg-app-surface text-app-muted">
                   {produk.foto ? (
                     <img
                       src={produk.foto}
@@ -1568,7 +1568,7 @@ export function ProdukDrawer({
 
               <section className="space-y-2">
                 <h4 className={sectionTitle}>Informasi Produk</h4>
-                <dl className="grid grid-cols-2 gap-3 rounded-xl bg-app-subtle/40 p-3.5 text-sm">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-y border-app-border py-3 text-sm">
                   <div>
                     <dt className="text-xs text-app-muted">Kode Produk</dt>
                     <dd className="font-mono-label font-medium text-app-text">{produk.sku}</dd>
@@ -1601,7 +1601,7 @@ export function ProdukDrawer({
               {isInduk ? (
                 <section className="space-y-2">
                   <h4 className={sectionTitle}>Varian ({varian.length})</h4>
-                  <div className="divide-y divide-app-border/50 rounded-xl bg-app-subtle/40 text-sm">
+                  <div className="divide-y divide-app-border text-sm">
                     {varian.map((v) => {
                       const m = marginText(v.hargaBeli, v.hargaJual);
                       return (
@@ -1636,7 +1636,7 @@ export function ProdukDrawer({
                 <>
                   <section className="space-y-2">
                     <h4 className={sectionTitle}>Informasi Harga</h4>
-                    <dl className="grid grid-cols-2 gap-3 rounded-xl bg-app-subtle/40 p-3.5 text-sm">
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-y border-app-border py-3 text-sm">
                       {tampilBeli && (
                         <div>
                           <dt className="text-xs text-app-muted">Harga Beli</dt>
@@ -1679,7 +1679,7 @@ export function ProdukDrawer({
 
                   <section className="space-y-2">
                     <h4 className={sectionTitle}>Informasi Persediaan</h4>
-                    <dl className="grid grid-cols-3 gap-3 rounded-xl bg-app-subtle/40 p-3.5 text-sm">
+                    <dl className="grid grid-cols-3 gap-3 border-y border-app-border py-3 text-sm">
                       <div>
                         <dt className="text-xs text-app-muted">Stok Saat Ini</dt>
                         <dd className="font-semibold tabular-nums text-app-text">
@@ -1704,7 +1704,7 @@ export function ProdukDrawer({
               )}
             </div>
           ) : (
-            <form id="produk-drawer-form" onSubmit={handleFormSubmit} className="space-y-5">
+            <form id="produk-drawer-form" onSubmit={handleFormSubmit} className="space-y-6">
               {(validationError || serverError) && (
                 <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
                   {validationError || serverError}
@@ -1717,7 +1717,7 @@ export function ProdukDrawer({
                     <Tabs
                       value={tabVarian}
                       onValueChange={(v) => setTabVarian(v as "ADA" | "BARU")}
-                      panelClassName="space-y-5"
+                      panelClassName="space-y-6"
                       items={[
                         {
                           id: "ADA",
@@ -1739,7 +1739,7 @@ export function ProdukDrawer({
                 <Tabs
                   value={jenisProduk}
                   onValueChange={(v) => gantiJenis(v as "TUNGGAL" | "VARIAN")}
-                  panelClassName="space-y-5"
+                  panelClassName="space-y-6"
                   items={[
                     { id: "TUNGGAL", label: "Produk Tunggal", content: panelProduk },
                     {
@@ -1757,7 +1757,7 @@ export function ProdukDrawer({
         </div>
 
         {/* Footer Sticky */}
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-app-border px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-app-border bg-app-surface px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
           {mode === "detail" ? (
             <>
               <Button type="button" variant="ghost" onClick={handleRequestClose}>

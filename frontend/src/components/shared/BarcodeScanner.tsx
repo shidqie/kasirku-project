@@ -8,6 +8,7 @@ import {
   SwitchCamera,
 } from "lucide-react";
 import { Button, Input } from "@/components/ui";
+import { playPosSound } from "@/stores/sound.store";
 
 interface BarcodeScannerProps {
   onScan: (code: string) => void;
@@ -79,7 +80,10 @@ export function BarcodeScanner({ onScan }: BarcodeScannerProps) {
       const duplicate = value === lastState.code && now - lastState.time < 800;
       lastState.code = value;
       lastState.time = now;
-      if (!duplicate) onScanRef.current(value);
+      if (!duplicate) {
+        playPosSound("scan");
+        onScanRef.current(value);
+      }
     },
     []
   );

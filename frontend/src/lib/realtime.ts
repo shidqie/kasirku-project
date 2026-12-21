@@ -20,9 +20,33 @@ export interface ProdukUpdatedEvent {
 }
 
 /**
- * Berlangganan event `transaksi.updated` lewat SSE backend.
- * Mengembalikan fungsi unsubscribe, atau null bila EventSource tidak tersedia.
- * EventSource otomatis reconnect; pemanggil tetap disarankan menyiapkan polling.
+ * Fallback polling ringan untuk deployment serverless (multi-instance)
+ * agar halaman tetap ter-update otomatis saat tab aktif tanpa refresh manual.
+ */
+const FALLBACK_POLL_MS = 30_000;
+
+function attachVisibilityRefresh(onRefresh: () => void): () => void {
+  const onVisible = () => {
+    if (document.visibilityState === "visible" && navigator.onLine) {
+      onRefresh();
+    }
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  const timer = window.setInterval(() => {
+    if (document.visibilityState === "visible" && navigator.onLine) {
+      onRefresh();
+    }
+  }, FALLBACK_POLL_MS);
+
+  return () => {
+    document.removeEventListener("visibilitychange", onVisible);
+    window.clearInterval(timer);
+  };
+}
+
+/**
+ * Berlangganan event `transaksi.updated` lewat SSE backend + refresh otomatis
+ * saat tab kembali aktif. EventSource otomatis reconnect setelah server menutup stream.
  */
 export function subscribeTransaksi(
   onEvent: (event: TransaksiUpdatedEvent) => void
@@ -45,7 +69,12 @@ export function subscribeTransaksi(
   };
 
   es.addEventListener("transaksi.updated", handler as EventListener);
+  const stopRefresh = attachVisibilityRefresh(() =>
+    onEvent({ id: "", status: "", metode: "", totalBayar: 0 })
+  );
+
   return () => {
+    stopRefresh();
     es.removeEventListener("transaksi.updated", handler as EventListener);
     es.close();
   };
@@ -72,7 +101,10 @@ export function subscribeProduk(
   };
 
   es.addEventListener("produk.updated", handler as EventListener);
+  const stopRefresh = attachVisibilityRefresh(() => onEvent({}));
+
   return () => {
+    stopRefresh();
     es.removeEventListener("produk.updated", handler as EventListener);
     es.close();
   };

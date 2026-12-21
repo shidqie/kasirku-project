@@ -123,7 +123,6 @@ export function ScannerDrawer({
         toast.error(`Stok "${found.nama}" habis.`);
         return;
       }
-      playPosSound("scan");
       onAddToCart(found, satuan);
       toast.success(`${found.nama} (${satuan.nama}) ditambahkan ke keranjang.`);
       handleClose();

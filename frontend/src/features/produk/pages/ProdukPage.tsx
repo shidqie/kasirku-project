@@ -398,6 +398,8 @@ function dashUntukInduk(col: DataTableColumn<ProdukRow>): DataTableColumn<Produk
   };
 }
 
+const EMPTY_VARIAN: ProdukItem[] = [];
+
 const getProdukId = (p: ProdukRow) => p.id;
 /** Induk dan variannya satu kelompok: pagination tidak boleh memisahkannya. */
 const getKelompokId = (p: ProdukRow) => p.varianOf ?? p.id;
@@ -582,7 +584,10 @@ export function ProdukPage() {
   }, [groups]);
 
   const selectedVarian = useMemo<ProdukItem[]>(
-    () => groups.find((g) => g.induk.id === selectedProduk?.id)?.varian ?? [],
+    () =>
+      selectedProduk
+        ? groups.find((g) => g.induk.id === selectedProduk.id)?.varian ?? EMPTY_VARIAN
+        : EMPTY_VARIAN,
     [groups, selectedProduk]
   );
 

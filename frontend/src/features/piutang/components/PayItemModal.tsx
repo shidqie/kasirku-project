@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatRupiah } from "@/lib/format";
 import { Alert, Badge, Button, Checkbox, ListRow, Tabs } from "@/components/ui";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
@@ -101,21 +101,25 @@ export function PayItemModal({
 
   const namaSemua = semua?.nama;
   const totalSemua = semua?.total;
+  const bonId = bon?.id ?? null;
+  const bonRef = useRef(bon);
+  bonRef.current = bon;
 
   useEffect(() => {
+    const currentBon = bonRef.current;
     const dataSemua =
       namaSemua !== undefined && totalSemua !== undefined
         ? { nama: namaSemua, total: totalSemua }
         : null;
-    if (!bon && !dataSemua) return;
-    setShown(bon);
+    if (!currentBon && !dataSemua) return;
+    setShown(currentBon);
     setShownSemua(dataSemua);
     setSelected([]);
     setMode("pilih");
     setMetode("TUNAI");
     setShowQris(false);
     setPesan("");
-  }, [bon, namaSemua, totalSemua]);
+  }, [open, bonId, namaSemua, totalSemua]);
 
   if (!shown && !shownSemua) return null;
 

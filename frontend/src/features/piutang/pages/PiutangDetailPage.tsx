@@ -250,7 +250,6 @@ function PiutangDetailContent({
 
   // Bon belum lunas pada hari yang dibuka; dibayar lewat satu tombol "Bayar"
   const [activeBons, setActiveBons] = useState<BonView[] | null>(null);
-  const [openSemua, setOpenSemua] = useState(false);
   const [openAdd, setOpenAdd] = useState(false);
   // Simpan hasil edit inline untuk satu bon (dipanggil dari tabel detail).
   // PATCH /piutang/bon/:id menerima seluruh isi bon, jadi barang yang tidak
@@ -542,19 +541,18 @@ function PiutangDetailContent({
     },
   ];
 
-  const bayarSemua = () => {
+  const bayarPerItem = () => {
     if (paying) return;
-    if (totalSisa <= 0) {
+    const aktif = hariList.flatMap((h) => h.bons).filter((b) => b.sisa > 0);
+    if (aktif.length === 0) {
       toast.info("Tidak ada sisa piutang untuk dibayar.");
       return;
     }
-    // Buka drawer bayar dulu, jangan langsung melunasi
-    setOpenSemua(true);
+    setActiveBons(aktif);
   };
 
   const tutupBayar = () => {
     setActiveBons(null);
-    setOpenSemua(false);
   };
 
   const unduhPdf = async () => {
@@ -600,12 +598,9 @@ function PiutangDetailContent({
     ...(canPayPiutang
       ? [
           {
-            label:
-              totalSisa > 0
-                ? `Bayar semua (${formatRupiah(totalSisa)})`
-                : "Bayar Semua Bon",
+            label: "Bayar Bon",
             icon: <Wallet className="h-4 w-4" />,
-            onClick: bayarSemua,
+            onClick: bayarPerItem,
           },
         ]
       : []),
@@ -800,12 +795,11 @@ function PiutangDetailContent({
         pembayaran={pembayaranTerurut}
       />
 
-      {/* Drawer bayar: per item (activeBon) atau lunasi semua (openSemua) */}
+      {/* Drawer bayar bon per item */}
       <PayItemModal
-        open={(Boolean(activeBon) || openSemua) && canPayPiutang}
+        open={Boolean(activeBon) && canPayPiutang}
         onClose={tutupBayar}
         bon={activeBon}
-        semua={openSemua ? { nama: pelanggan.nama, total: totalSisa } : null}
         loading={paying}
         onConfirm={async (itemIds, metode, bukti) => {
           let buktiPayload: Awaited<ReturnType<typeof encodeImageFromUrl>> | undefined;
@@ -817,16 +811,6 @@ function PiutangDetailContent({
             toast.error(
               err instanceof Error ? err.message : "Gagal memproses bukti pembayaran.",
             );
-            return;
-          }
-
-          if (openSemua) {
-            const berhasil = await pay(pelangganId, {
-              mode: "SEMUA",
-              metode,
-              ...(buktiPayload ? { bukti: buktiPayload } : {}),
-            });
-            if (berhasil) tutupBayar();
             return;
           }
           if (!activeBons) return;

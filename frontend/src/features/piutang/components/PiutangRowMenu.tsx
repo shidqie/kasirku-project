@@ -142,7 +142,7 @@ export function PiutangRowMenu({ onViewDetail, canPayAll, onPayAll }: PiutangRow
                 className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-app-text hover:bg-app-border/40"
               >
                 <Wallet className="h-4 w-4 text-app-muted" />
-                Bayar semua
+                Bayar Bon
               </button>
             )}
           </div>,

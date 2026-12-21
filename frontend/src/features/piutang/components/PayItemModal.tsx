@@ -54,22 +54,49 @@ function namaBarang(it: Loose): string {
   return teks ? String(teks) : "Tanpa nama";
 }
 
+const WIB_DATE_OPTS: Intl.DateTimeFormatOptions = {
+  weekday: "long",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "Asia/Jakarta",
+};
+
+function dateGroupInfo(rawDate: unknown): { key: string; label: string } {
+  if (typeof rawDate !== "string" || !rawDate) return { key: "", label: "" };
+  const d = new Date(rawDate);
+  if (Number.isNaN(d.getTime())) return { key: "", label: "" };
+  const key = d.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+  const label = d.toLocaleDateString("id-ID", WIB_DATE_OPTS);
+  return { key, label };
+}
+
 /** Item bisa langsung di bon.items atau dikelompokkan di bon.pengambilan[].items. */
 function itemsOf(bon: PiutangBon | null) {
   if (!bon) return [];
   const x = bon as unknown as Loose;
   const grup = asList(x.pengambilan ?? x.pengambilanBon);
-  const raw = grup.length
-    ? grup.flatMap((g) => asList(g.items ?? g.details))
-    : asList(x.items ?? x.details ?? x.detail);
+  const raw: Array<{ it: Loose; tanggalRaw: unknown }> = grup.length
+    ? grup.flatMap((g) => {
+        const tg = g.tanggal ?? g.createdAt ?? x.createdAt ?? x.tanggal;
+        return asList(g.items ?? g.details).map((it) => ({
+          it,
+          tanggalRaw: it.tanggalPengambilan ?? it.createdAt ?? tg,
+        }));
+      })
+    : asList(x.items ?? x.details ?? x.detail).map((it) => ({
+        it,
+        tanggalRaw: it.tanggalPengambilan ?? it.createdAt ?? x.createdAt ?? x.tanggal,
+      }));
 
   return raw
     // Item yang sudah lunas tidak ditampilkan
-    .filter((it) => !(it.lunas || it.isPaid || it.sudahDibayar || it.status === "LUNAS"))
-    .map((it) => {
+    .filter(({ it }) => !(it.lunas || it.isPaid || it.sudahDibayar || it.status === "LUNAS"))
+    .map(({ it, tanggalRaw }) => {
       const produk = (it.produk ?? it.barang ?? {}) as Loose;
       const qty = Number(it.qty ?? it.jumlah ?? 1);
       const harga = Number(it.harga ?? it.hargaSatuan ?? produk.harga ?? 0);
+      const { key: tanggalKey, label: tanggalLabel } = dateGroupInfo(tanggalRaw);
       return {
         id: String(it.id),
         nama: namaBarang(it),
@@ -77,6 +104,8 @@ function itemsOf(bon: PiutangBon | null) {
         harga,
         satuan: String(it.satuan ?? produk.satuan ?? "pcs"),
         subtotal: Number(it.subtotal ?? it.subTotal ?? qty * harga),
+        tanggalKey,
+        tanggalLabel,
       };
     });
 }
@@ -219,46 +248,76 @@ export function PayItemModal({
         </div>
       )}
 
-      <ul>
-        {items.map((it) => {
-          const dicentang = selected.includes(it.id);
-          const dikecualikan = kecualikan && dicentang;
-          return (
-            <li key={it.id}>
-              <ListRow
-                className={dikecualikan ? "opacity-50" : undefined}
-                title={
-                  <Checkbox
-                    checked={dicentang}
-                    onChange={() => toggle(it.id)}
-                    disabled={loading}
-                    className="items-center [&>span]:min-w-0 [&>span]:flex-1"
-                    label={
-                      <span
-                        className={`block capitalize [overflow-wrap:anywhere] ${
-                          dikecualikan ? "line-through" : ""
-                        }`}
-                      >
-                        {it.nama}
-                      </span>
-                    }
-                    description={`${it.qty} ${it.satuan} × ${formatRupiah(it.harga)}`}
-                  />
-                }
-                trailing={
-                  <span
-                    className={`text-sm font-medium tabular-nums ${
-                      dikecualikan ? "line-through" : ""
-                    }`}
-                  >
-                    {formatRupiah(it.subtotal)}
-                  </span>
-                }
-              />
-            </li>
-          );
-        })}
-      </ul>
+      {(() => {
+        const groups: Array<{ key: string; label: string; items: typeof items }> = [];
+        for (const it of items) {
+          const last = groups[groups.length - 1];
+          if (last && last.key === it.tanggalKey) {
+            last.items.push(it);
+          } else {
+            groups.push({
+              key: it.tanggalKey || `g-${groups.length}`,
+              label: it.tanggalLabel,
+              items: [it],
+            });
+          }
+        }
+        const showHeaders = groups.length > 1 || Boolean(groups[0]?.label);
+
+        return (
+          <div className="space-y-4">
+            {groups.map((group) => (
+              <div key={group.key} className="space-y-0">
+                {showHeaders && group.label && (
+                  <p className="pt-3 pb-1 text-xs font-medium text-app-muted">
+                    {group.label}
+                  </p>
+                )}
+                <ul>
+                  {group.items.map((it) => {
+                    const dicentang = selected.includes(it.id);
+                    const dikecualikan = kecualikan && dicentang;
+                    return (
+                      <li key={it.id}>
+                        <ListRow
+                          className={dikecualikan ? "opacity-50" : undefined}
+                          title={
+                            <Checkbox
+                              checked={dicentang}
+                              onChange={() => toggle(it.id)}
+                              disabled={loading}
+                              className="items-center [&>span]:min-w-0 [&>span]:flex-1"
+                              label={
+                                <span
+                                  className={`block capitalize [overflow-wrap:anywhere] ${
+                                    dikecualikan ? "line-through" : ""
+                                  }`}
+                                >
+                                  {it.nama}
+                                </span>
+                              }
+                              description={`${it.qty} ${it.satuan} × ${formatRupiah(it.harga)}`}
+                            />
+                          }
+                          trailing={
+                            <span
+                              className={`text-sm font-medium tabular-nums ${
+                                dikecualikan ? "line-through" : ""
+                              }`}
+                            >
+                              {formatRupiah(it.subtotal)}
+                            </span>
+                          }
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
     </div>
   );
 

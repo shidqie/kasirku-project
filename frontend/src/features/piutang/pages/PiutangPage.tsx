@@ -189,7 +189,12 @@ export function PiutangPage() {
     return {
       ...payBons[0],
       kodeBon: payTarget?.nama ?? payBons[0].kodeBon,
-      items: payBons.flatMap((b) => b.items ?? []),
+      items: payBons.flatMap((b) =>
+        (b.items ?? []).map((it) => ({
+          ...it,
+          tanggalPengambilan: b.createdAt,
+        }))
+      ),
       total: payBons.reduce((a, b) => a + Number(b.total ?? 0), 0),
       sisa: payBons.reduce((a, b) => a + Number(b.sisa ?? 0), 0),
     };

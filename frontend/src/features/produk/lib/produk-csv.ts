@@ -5,13 +5,16 @@ import type { ProdukGroup } from "@/features/produk/types/produk-row.types";
  * bisa diedit lalu diimpor lagi):
  *
  *   nama; kategori; merek; satuan; barcode; stok; stok_min; harga_beli;
- *   harga_jual; induk; atribut_varian; sku
+ *   harga_jual; induk; atribut_varian; sku; satuan_jual
  *
  * - Baris tanpa "induk"  -> produk tunggal.
  * - Baris dengan "induk" -> varian dari produk induk bernama itu. Varian satu
  *   induk dikelompokkan berdasarkan nama induk + kategori. "atribut_varian"
  *   wajib diisi (mis. "Strawberry"), "nama" boleh kosong.
  * - Kolom "sku" hanya informasi, diabaikan saat impor (SKU dibuat backend).
+ * - Kolom "satuan_jual" opsional untuk multi-satuan selain satuan dasar:
+ *   format: Nama=Isi:HargaJual[:Barcode] dipisah "|", contoh:
+ *   Dus=40:130000:899123456001|Pack=10:35000
  * - Produk induk tidak diekspor, hanya yang bisa dijual (tunggal + varian).
  * ------------------------------------------------------------------------- */
 
@@ -28,6 +31,7 @@ export const CSV_KOLOM = [
   "induk",
   "atribut_varian",
   "sku",
+  "satuan_jual",
 ] as const;
 
 /** Excel berbahasa Indonesia memakai titik koma sebagai pemisah. Impor mendeteksi keduanya. */
@@ -71,6 +75,68 @@ function ambilAtribut(nama: string, namaInduk: string): string {
 
 const KOLOM_ANGKA = [5, 6, 7, 8];
 
+type SatuanJualCsv = {
+  nama: string;
+  faktorKonversi: number;
+  hargaJual: number;
+  barcode?: string | null;
+  isDasar?: boolean;
+  aktif?: boolean;
+};
+
+/** Serialisasi satuan tambahan (selain satuan dasar) ke string CSV. */
+function serializeSatuanJual(list?: readonly SatuanJualCsv[]): string {
+  if (!list || list.length === 0) return "";
+  return list
+    .filter((u) => !u.isDasar && u.aktif !== false && u.faktorKonversi > 0 && u.hargaJual > 0)
+    .map((u) => {
+      const nama = u.nama.replace(/[=:|]/g, " ").trim();
+      const barcode = (u.barcode ?? "").trim().replace(/[|]/g, "");
+      return barcode
+        ? `${nama}=${Math.round(u.faktorKonversi)}:${Math.round(u.hargaJual)}:${barcode}`
+        : `${nama}=${Math.round(u.faktorKonversi)}:${Math.round(u.hargaJual)}`;
+    })
+    .join("|");
+}
+
+/** Parse string `satuan_jual` (Nama=Isi:Harga[:Barcode]|...). */
+function parseSatuanJual(mentah: string): { list: SatuanJualCsv[]; error?: string } {
+  const s = mentah.trim();
+  if (!s) return { list: [] };
+  const out: SatuanJualCsv[] = [];
+  for (const bagian of s.split("|").map((x) => x.trim()).filter(Boolean)) {
+    const eqIdx = bagian.indexOf("=");
+    if (eqIdx <= 0) {
+      return { list: [], error: `Format satuan_jual "${bagian}" tidak valid (gunakan Nama=Isi:Harga).` };
+    }
+    const nama = bagian.slice(0, eqIdx).trim();
+    const rest = bagian.slice(eqIdx + 1).split(":");
+    const isi = Math.round(parseAngka(rest[0] ?? ""));
+    const harga = Math.round(parseAngka(rest[1] ?? ""));
+    const barcode = (rest[2] ?? "").trim() || null;
+    if (!nama || !Number.isFinite(isi) || isi <= 0 || !Number.isFinite(harga) || harga <= 0) {
+      return { list: [], error: `Nilai satuan_jual "${bagian}" harus memiliki nama, isi > 0, dan harga > 0.` };
+    }
+    out.push({ nama, faktorKonversi: isi, hargaJual: harga, barcode, isDasar: false, aktif: true });
+  }
+  return { list: out };
+}
+
+function susunSatuanJualPayload(b: BarisImport): SatuanJualCsv[] | undefined {
+  if (!b.satuanJual || b.satuanJual.length === 0) return undefined;
+  return [
+    {
+      nama: b.satuan,
+      faktorKonversi: 1,
+      hargaJual: Math.round(b.hargaJual),
+      barcode: b.barcode || null,
+      isDasar: true,
+      aktif: true,
+    },
+    ...b.satuanJual,
+  ];
+}
+
 export function buatCsvProduk(groups: ProdukGroup[]): string {
   const baris: string[] = [BARIS_SEP, CSV_KOLOM.join(PEMISAH_EKSPOR)];
   for (const g of groups) {
@@ -94,6 +160,7 @@ export function buatCsvProduk(groups: ProdukGroup[]): string {
               g.induk.nama,
               ambilAtribut(v.nama, g.induk.nama),
               v.sku ?? "",
+              serializeSatuanJual(v.satuanJual),
             ],
             KOLOM_ANGKA
           )
@@ -116,6 +183,7 @@ export function buatCsvProduk(groups: ProdukGroup[]): string {
             "",
             "",
             p.sku ?? "",
+            serializeSatuanJual(p.satuanJual),
           ],
           KOLOM_ANGKA
         )
@@ -129,9 +197,9 @@ export function buatTemplateCsv(kategoriContoh = "Minuman"): string {
   return [
     BARIS_SEP,
     CSV_KOLOM.join(PEMISAH_EKSPOR),
-    buatBaris(["Air Mineral 600ml", kategoriContoh, "Aqua", "pcs", "8999999000011", 48, 10, 2500, 4000, "", "", ""], KOLOM_ANGKA),
-    buatBaris(["", kategoriContoh, "Cimory", "pcs", "8999999000028", 12, 5, 6000, 9000, "Cimory Yogurt", "Strawberry", ""], KOLOM_ANGKA),
-    buatBaris(["", kategoriContoh, "Cimory", "pcs", "8999999000035", 12, 5, 6000, 9000, "Cimory Yogurt", "Blueberry", ""], KOLOM_ANGKA),
+    buatBaris(["Air Mineral 600ml", kategoriContoh, "Aqua", "pcs", "8999999000011", 48, 10, 2500, 4000, "", "", "", "Dus=24:90000"], KOLOM_ANGKA),
+    buatBaris(["", kategoriContoh, "Cimory", "pcs", "8999999000028", 12, 5, 6000, 9000, "Cimory Yogurt", "Strawberry", "", ""], KOLOM_ANGKA),
+    buatBaris(["", kategoriContoh, "Cimory", "pcs", "8999999000035", 12, 5, 6000, 9000, "Cimory Yogurt", "Blueberry", "", ""], KOLOM_ANGKA),
   ].join("\r\n");
 }
 
@@ -150,6 +218,160 @@ export function unduhCsv(namaFile: string, isi: string) {
 
 export function namaFileProduk(): string {
   return `produk-${new Date().toISOString().slice(0, 10)}.csv`;
+}
+
+export function namaFileProdukXlsx(): string {
+  return `produk-${new Date().toISOString().slice(0, 10)}.xlsx`;
+}
+
+const XLSX_HEADER = [
+  "Nama Produk",
+  "Kategori",
+  "Merek",
+  "Satuan",
+  "Barcode",
+  "Stok",
+  "Stok Minimum",
+  "Harga Beli",
+  "Harga Jual",
+  "Produk Induk",
+  "Atribut Varian",
+  "SKU",
+  "Satuan Jual",
+] as const;
+
+/** Konversi kelompok produk menjadi baris array (baris 0 = header) untuk ekspor XLSX. */
+function buatTabelProduk(groups: ProdukGroup[]): Array<Array<string | number>> {
+  const rows: Array<Array<string | number>> = [[...XLSX_HEADER]];
+  for (const g of groups) {
+    if (g.induk.varianCount) {
+      for (const v of g.varian) {
+        rows.push([
+          v.nama.toLowerCase().startsWith(g.induk.nama.toLowerCase())
+            ? v.nama
+            : `${g.induk.nama} ${ambilAtribut(v.nama, g.induk.nama)}`,
+          v.kategori || g.induk.kategori || "Umum",
+          g.induk.merek ?? "",
+          v.satuan,
+          v.barcode ?? "",
+          v.stok,
+          v.stokMin,
+          v.hargaBeli,
+          v.hargaJual,
+          g.induk.nama,
+          ambilAtribut(v.nama, g.induk.nama),
+          v.sku ?? "",
+          serializeSatuanJual(v.satuanJual),
+        ]);
+      }
+    } else {
+      const p = g.induk;
+      rows.push([
+        p.nama,
+        p.kategori || "Umum",
+        p.merek ?? "",
+        p.satuan,
+        p.barcode ?? "",
+        p.stok,
+        p.stokMin,
+        p.hargaBeli,
+        p.hargaJual,
+        "",
+        "",
+        p.sku ?? "",
+        serializeSatuanJual(p.satuanJual),
+      ]);
+    }
+  }
+  return rows;
+}
+
+/** Tulis workbook XLSX rapi: header jelas, lebar kolom otomatis, format angka, dan filter. */
+async function unduhTabelXlsx(namaFile: string, rows: Array<Array<string | number>>) {
+  const XLSX = await import("xlsx");
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const colCount = rows[0]?.length ?? 0;
+
+  for (let r = 1; r < rows.length; r++) {
+    // Barcode dipaksa teks agar tidak jadi notasi ilmiah di Excel.
+    const barcodeAddr = XLSX.utils.encode_cell({ r, c: KOLOM_BARCODE });
+    const barcodeCell = ws[barcodeAddr];
+    if (barcodeCell) {
+      barcodeCell.t = "s";
+      barcodeCell.v = String(rows[r][KOLOM_BARCODE] ?? "");
+      barcodeCell.z = "@";
+    }
+    // Stok dan harga diberi pemisah ribuan.
+    for (const c of KOLOM_ANGKA) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      const cell = ws[addr];
+      if (cell && typeof cell.v === "number") {
+        cell.z = "#,##0";
+      }
+    }
+  }
+
+  // Lebar kolom otomatis mengikuti isi terpanjang + ruang napas.
+  const minWidths = [24, 15, 14, 10, 18, 8, 14, 13, 13, 18, 16, 22, 24];
+  ws["!cols"] = Array.from({ length: colCount }, (_, c) => {
+    let maxLen = minWidths[c] ?? 12;
+    for (let r = 0; r < rows.length; r++) {
+      const raw = rows[r]?.[c];
+      const len = String(raw ?? "").length;
+      if (len + 4 > maxLen) maxLen = len + 4;
+    }
+    return { wch: Math.min(maxLen, 48) };
+  });
+
+  // Tinggi baris lebih lega (header sedikit lebih tinggi).
+  ws["!rows"] = rows.map((_, r) => ({ hpt: r === 0 ? 24 : 20 }));
+
+  // Auto-filter di baris header agar mudah disortir & difilter di Excel.
+  if (colCount > 0 && rows.length > 0) {
+    const lastCol = XLSX.utils.encode_col(colCount - 1);
+    ws["!autofilter"] = { ref: `A1:${lastCol}${rows.length}` };
+  }
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Produk");
+  XLSX.writeFile(wb, namaFile);
+}
+
+export async function unduhXlsxProduk(namaFile: string, groups: ProdukGroup[]) {
+  await unduhTabelXlsx(namaFile, buatTabelProduk(groups));
+}
+
+export async function unduhTemplateXlsx(kategoriContoh = "Minuman") {
+  await unduhTabelXlsx("template-produk.xlsx", [
+    [...XLSX_HEADER],
+    ["Air Mineral 600ml", kategoriContoh, "Aqua", "pcs", "8999999000011", 48, 10, 2500, 4000, "", "", "", "Dus=24:90000"],
+    ["", kategoriContoh, "Cimory", "pcs", "8999999000028", 12, 5, 6000, 9000, "Cimory Yogurt", "Strawberry", "", ""],
+    ["", kategoriContoh, "Cimory", "pcs", "8999999000035", 12, 5, 6000, 9000, "Cimory Yogurt", "Blueberry", "", ""],
+  ]);
+}
+
+/** Baca file Excel (.xlsx/.xls) lalu validasi memakai aturan yang sama dengan CSV. */
+export async function bacaProdukXlsx(
+  buffer: ArrayBuffer,
+  kategoriValid: string[] = [],
+  barcodeTerpakai?: Set<string>
+): Promise<HasilParse> {
+  const XLSX = await import("xlsx");
+  const wb = XLSX.read(buffer, { type: "array" });
+  const sheetName = wb.SheetNames[0];
+  if (!sheetName) {
+    return { items: [], errors: [{ baris: 1, pesan: "Sheet Excel kosong." }] };
+  }
+  const ws = wb.Sheets[sheetName];
+  const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+    header: 1,
+    defval: "",
+    raw: false,
+  });
+  const tabel = rawRows
+    .map((r) => (Array.isArray(r) ? r.map((cell) => String(cell ?? "")) : []))
+    .filter((r) => r.some((cell) => cell.trim() !== ""));
+  return validasiTabel(tabel, kategoriValid, barcodeTerpakai);
 }
 
 /* ----- baca ----- */
@@ -226,6 +448,10 @@ const ALIAS: Record<string, (typeof CSV_KOLOM)[number]> = {
   atribut: "atribut_varian",
   varian: "atribut_varian",
   sku: "sku",
+  kodeproduk: "sku",
+  satuanjual: "satuan_jual",
+  multisatuan: "satuan_jual",
+  konversisatuan: "satuan_jual",
 };
 
 export type BarisImport = {
@@ -241,6 +467,7 @@ export type BarisImport = {
   hargaJual: number;
   induk: string;
   atribut: string;
+  satuanJual?: SatuanJualCsv[];
 };
 
 export type ErrorImport = { baris: number; pesan: string };
@@ -274,7 +501,7 @@ export function validasiTabel(
     const kunci = ALIAS[h.toLowerCase().replace(/[^a-z0-9]/g, "")];
     if (kunci && !idx.has(kunci)) idx.set(kunci, i);
   });
-  const wajib = ["kategori", "harga_jual"] as const;
+  const wajib = ["harga_jual"] as const;
   const hilang = wajib.filter((k) => !idx.has(k));
   if (!idx.has("nama") && !idx.has("induk")) hilang.unshift("nama" as never);
   if (hilang.length) {
@@ -307,22 +534,26 @@ export function validasiTabel(
     }
 
     if (!kategori) {
-      galat("Kategori wajib diisi.");
-      continue;
-    }
-    if (kategoriMap.size > 0) {
+      kategori = kategoriValid[0] || "Umum";
+    } else if (kategoriMap.size > 0) {
       const cocok = kategoriMap.get(kategori.toLowerCase());
       if (cocok) kategori = cocok;
     }
 
     const angka = {
-      stok: parseAngka(ambil(r, "stok")),
-      stokMin: parseAngka(ambil(r, "stok_min")),
-      hargaBeli: parseAngka(ambil(r, "harga_beli")),
-      hargaJual: parseAngka(ambil(r, "harga_jual")),
+      stok: Math.round(parseAngka(ambil(r, "stok"))),
+      stokMin: Math.round(parseAngka(ambil(r, "stok_min"))),
+      hargaBeli: Math.round(parseAngka(ambil(r, "harga_beli"))),
+      hargaJual: Math.round(parseAngka(ambil(r, "harga_jual"))),
     };
     if (Object.values(angka).some((n) => Number.isNaN(n) || n < 0)) {
       galat("Stok dan harga harus berupa angka nol atau lebih.");
+      continue;
+    }
+
+    const satuanParsed = parseSatuanJual(ambil(r, "satuan_jual"));
+    if (satuanParsed.error) {
+      galat(satuanParsed.error);
       continue;
     }
 
@@ -352,6 +583,7 @@ export function validasiTabel(
       barcode,
       induk,
       atribut,
+      satuanJual: satuanParsed.list.length > 0 ? satuanParsed.list : undefined,
       ...angka,
     });
   }
@@ -401,16 +633,18 @@ export function kelompokkanImport(items: BarisImport[]): KelompokImport {
  * SESUAIKAN nama field di sini bila ProdukSubmitPayload di ProdukDrawer berbeda.
  */
 export function payloadTunggal(b: BarisImport): Record<string, unknown> {
+  const satuanJual = susunSatuanJualPayload(b);
   return {
     nama: b.nama,
     kategori: b.kategori,
     merek: b.merek || undefined,
     satuan: b.satuan,
     barcode: b.barcode || undefined,
-    stok: b.stok,
-    stokMin: b.stokMin,
-    hargaBeli: b.hargaBeli,
-    hargaJual: b.hargaJual,
+    stok: Math.round(b.stok),
+    stokMin: Math.round(b.stokMin),
+    hargaBeli: Math.round(b.hargaBeli),
+    hargaJual: Math.round(b.hargaJual),
+    ...(satuanJual ? { satuanJual } : {}),
   };
 }
 
@@ -420,13 +654,18 @@ export function payloadInduk(g: IndukImport): Record<string, unknown> {
     kategori: g.kategori,
     merek: g.merek || undefined,
     satuan: g.varian[0]?.satuan ?? "pcs",
-    varian: g.varian.map((v) => ({
-      atribut: v.atribut,
-      barcode: v.barcode || undefined,
-      hargaBeli: v.hargaBeli,
-      hargaJual: v.hargaJual,
-      stok: v.stok,
-      stokMin: v.stokMin,
-    })),
+    varian: g.varian.map((v) => {
+      const satuanJual = susunSatuanJualPayload(v);
+      return {
+        atribut: v.atribut,
+        satuan: v.satuan,
+        barcode: v.barcode || undefined,
+        hargaBeli: Math.round(v.hargaBeli),
+        hargaJual: Math.round(v.hargaJual),
+        stok: Math.round(v.stok),
+        stokMin: Math.round(v.stokMin),
+        ...(satuanJual ? { satuanJual } : {}),
+      };
+    }),
   };
 }

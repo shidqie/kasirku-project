@@ -48,11 +48,10 @@ import { readProdukCols } from "@/features/preferensi/storage";
 import { cekKondisi } from "@/features/produk/lib/produk-mapper";
 import { MODE_CONTOH_VARIAN, SEED_CONTOH, sedangContoh } from "@/features/produk/lib/produk-contoh";
 import {
-  buatCsvProduk,
-  namaFileProduk,
+  namaFileProdukXlsx,
   payloadInduk,
   payloadTunggal,
-  unduhCsv,
+  unduhXlsxProduk,
   type KelompokImport,
 } from "@/features/produk/lib/produk-csv";
 import type {
@@ -706,14 +705,18 @@ export function ProdukPage() {
   /* ----- ekspor / impor CSV ----- */
 
   // Mengekspor hasil pencarian + filter yang sedang aktif, semua halaman (bukan hanya yang tampil).
-  function handleExport() {
+  async function handleExport() {
     if (loading) return;
     if (filteredGroups.length === 0) {
       toast.error("Tidak ada produk untuk diekspor.");
       return;
     }
-    unduhCsv(namaFileProduk(), buatCsvProduk(filteredGroups));
-    toast.success("CSV berhasil diunduh.");
+    try {
+      await unduhXlsxProduk(namaFileProdukXlsx(), filteredGroups);
+      toast.success("File Excel (.xlsx) berhasil diunduh.");
+    } catch {
+      toast.error("Gagal mengekspor file Excel.");
+    }
   }
 
   // Impor hanya menambah produk baru. Satu pemanggilan simpanProduk per produk tunggal
@@ -786,7 +789,7 @@ export function ProdukPage() {
     {
       id: "produk",
       header: "Produk",
-      className: "min-w-[140px] max-w-[320px] text-sm",
+      className: "min-w-0 max-w-[320px] text-sm",
       cell: (p) => {
         // Baris varian: nama lengkap + SKU / barcode bertumpuk bila kolomnya belum tampil
         if (p.varianOf) {
@@ -800,10 +803,9 @@ export function ProdukPage() {
                 </div>
                 <p className="truncate text-xs text-app-muted">
                   {p.kategori}
-                  <span className="lg:hidden">
-                    {p.sku && ` · ${p.sku}`}
-                    {p.barcode && ` · ${p.barcode}`}
-                  </span>
+                  {p.barcode && (
+                    <span className="lg:hidden">{` · ${p.barcode}`}</span>
+                  )}
                 </p>
               </div>
             </div>
@@ -824,8 +826,9 @@ export function ProdukPage() {
               </div>
               <p className="truncate text-xs text-app-muted">
                 {p.kategori}
-                {p.merek && ` · ${p.merek}`}
-                <span className="lg:hidden">{p.sku && ` · ${p.sku}`}</span>
+                {p.merek && (
+                  <span className="hidden sm:inline">{` · ${p.merek}`}</span>
+                )}
                 {!p.varianCount && p.barcode && (
                   <span className="lg:hidden">{` · ${p.barcode}`}</span>
                 )}
@@ -849,20 +852,18 @@ export function ProdukPage() {
       ? [
           {
             id: "sku_barcode",
-            header: "SKU / Barcode",
+            header: "Barcode",
             hideBelow: "lg" as const,
             nowrap: true,
             className: "text-xs",
-            cell: (p: ProdukRow) => (
-              <div className="min-w-0">
-                <p className="truncate font-medium text-app-text">{p.sku || <Dash />}</p>
-                {!p.varianCount && (
-                  <p className="truncate font-mono-label text-app-muted">
-                    {p.barcode || <Dash />}
-                  </p>
-                )}
-              </div>
-            ),
+            cell: (p: ProdukRow) =>
+              !p.varianCount ? (
+                <p className="truncate font-mono-label text-app-muted">
+                  {p.barcode || <Dash />}
+                </p>
+              ) : (
+                <Dash />
+              ),
             mobileCell: () => null,
           },
         ]
@@ -929,6 +930,7 @@ export function ProdukPage() {
       }),
       width: undefined,
       nowrap: true,
+      headerClassName: "w-24 sm:w-auto",
     }),
     ...(colPrefs.margin
       ? [
@@ -952,7 +954,7 @@ export function ProdukPage() {
       id: "aksi",
       header: "Aksi",
       align: "center",
-      headerClassName: "w-12",
+      headerClassName: "w-11 sm:w-12",
       cell: (p) => (
         <ProdukActions
           produk={p}
@@ -994,9 +996,9 @@ export function ProdukPage() {
         ]
       : []),
     {
-      label: "Export CSV",
+      label: "Export Excel (.xlsx)",
       icon: <FileDown className="h-4 w-4" />,
-      onClick: handleExport,
+      onClick: () => void handleExport(),
     },
     {
       label: "Ekspor PDF Daftar Harga",
@@ -1058,7 +1060,7 @@ export function ProdukPage() {
           `}</style>
           <DataTable
             columns={columns}
-            fixedLayout={false}
+            fixedLayout={isMobile}
             scrollInside
             paginated={!isMobile}
             data={rows}

@@ -410,7 +410,12 @@ function PiutangDetailContent({
       Number((r as unknown as Loose)[k] ?? 0);
     return {
       ...raws[0],
-      items: raws.flatMap(rawItems),
+      items: raws.flatMap((r) =>
+        rawItems(r).map((it) => ({
+          ...it,
+          tanggalPengambilan: r.createdAt,
+        }))
+      ),
       total: raws.reduce((a, r) => a + angka(r, "total"), 0),
       sisa: raws.reduce((a, r) => a + angka(r, "sisa"), 0),
     } as unknown as PiutangBon;

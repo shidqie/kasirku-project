@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/Button";
 import { IconButton, Input, Modal, RupiahInput, Select, Tabs } from "@/components/ui";
 import {
   bacaProdukCsv,
-  buatTemplateCsv,
+  bacaProdukXlsx,
   kelompokkanImport,
   parseAngka,
-  unduhCsv,
+  unduhTemplateXlsx,
   validasiTabel,
   type ErrorImport,
   type KelompokImport,
@@ -298,9 +298,16 @@ export function ImportProdukModal({
       setErrFile([{ baris: 0, pesan: "Ukuran file maksimal 2 MB." }]);
       return;
     }
-    const { items, errors } = bacaProdukCsv(await file.text(), kategoriValid, barcodeTerpakai);
-    setErrFile(errors);
-    setKelompokFile(errors.length === 0 ? kelompokkanImport(items) : null);
+    const isExcel = /\.(xlsx|xls)$/i.test(file.name);
+    try {
+      const { items, errors } = isExcel
+        ? await bacaProdukXlsx(await file.arrayBuffer(), kategoriValid, barcodeTerpakai)
+        : bacaProdukCsv(await file.text(), kategoriValid, barcodeTerpakai);
+      setErrFile(errors);
+      setKelompokFile(errors.length === 0 ? kelompokkanImport(items) : null);
+    } catch {
+      setErrFile([{ baris: 0, pesan: "File tidak dapat dibaca. Pastikan formatnya .xlsx, .xls, atau .csv." }]);
+    }
   }
 
   /* ----- kirim ----- */
@@ -545,26 +552,26 @@ export function ImportProdukModal({
   const tabFile = (
     <div className="space-y-4">
       <p className="text-sm leading-relaxed text-app-muted">
-        Punya data di Excel? Unduh template, isi, simpan sebagai CSV, lalu unggah di sini. Baris
+        Unggah file Excel (<code>.xlsx</code> / <code>.xls</code>) atau <code>.csv</code>. Baris
         tanpa kolom <code>induk</code> menjadi produk tunggal; baris dengan <code>induk</code> dan{" "}
-        <code>atribut_varian</code> menjadi varian.
+        <code>atribut_varian</code> menjadi varian. Jika kategori kosong, akan diisi otomatis.
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
         <input
           ref={inputRef}
           type="file"
-          accept=".csv,text/csv"
+          accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
           className="hidden"
           onChange={(e) => void pilihFile(e.target.files?.[0])}
         />
         <ImportButton onClick={() => inputRef.current?.click()} disabled={busy}>
-          Pilih file CSV
+          Pilih file Excel / CSV
         </ImportButton>
         <DownloadButton
-          onClick={() => unduhCsv("template-produk.csv", buatTemplateCsv(kategoriValid[0]))}
+          onClick={() => void unduhTemplateXlsx(kategoriValid[0])}
         >
-          Template
+          Template (.xlsx)
         </DownloadButton>
         {namaFile && <span className="truncate text-xs text-app-muted">{namaFile}</span>}
       </div>
@@ -654,7 +661,7 @@ export function ImportProdukModal({
           onValueChange={(v) => setTab(v as "form" | "file")}
           items={[
             { id: "form", label: "Isi langsung", content: tabForm },
-            { id: "file", label: "Dari file CSV", content: tabFile },
+            { id: "file", label: "Dari file Excel / CSV", content: tabFile },
           ]}
         />
       )}

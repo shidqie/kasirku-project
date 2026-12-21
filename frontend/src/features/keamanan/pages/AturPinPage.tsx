@@ -70,7 +70,7 @@ export function AturPinPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold text-app-text">Atur PIN</h1>
-        <p className="text-sm text-app-muted">PIN pemilik digunakan untuk akses sensitif.</p>
+        <p className="text-sm text-app-muted">Atur PIN 4–8 digit untuk verifikasi cepat akunmu.</p>
       </div>
       {loading ? <p>Memuat status PIN...</p> : error ? (
         <div>
@@ -78,7 +78,7 @@ export function AturPinPage() {
           <Button type="button" onClick={refetch}>Coba lagi</Button>
         </div>
       ) : data?.canManage ? <FormPin configured={data.configured} onSaved={refetch} /> : (
-        <p className="text-sm text-app-muted">PIN ini hanya dapat diatur oleh pemilik toko.</p>
+        <p className="text-sm text-app-muted">Gunakan sesi akun utama untuk mengatur PIN.</p>
       )}
     </div>
   );

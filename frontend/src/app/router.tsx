@@ -40,6 +40,7 @@ import { SatuanKonversiPage } from "@/features/satuan/pages/SatuanKonversiPage";
 import { KategoriProdukPage } from "@/features/kategori/pages/KategoriProdukPage";
 import { SupplierPage } from "@/features/supplier/pages/SupplierPage";
 import { UbahPasswordPage } from "@/features/keamanan/pages/UbahPasswordPage";
+import { LupaPasswordKeamananPage } from "@/features/keamanan/pages/LupaPasswordKeamananPage";
 import { AturPinPage } from "@/features/keamanan/pages/AturPinPage";
 import { RiwayatLoginPage } from "@/features/keamanan/pages/RiwayatLoginPage";
 import { PenggunaPeranPage } from "@/features/pengguna/pages/PenggunaPeranPage";
@@ -95,6 +96,7 @@ const ROUTE_ELEMENTS: Record<string, ReactNode> = {
   "/laporan/persediaan": <LaporanPersediaanPage />,
   "/laporan/piutang": <LaporanPiutangPage />,
   "/keamanan/password": <UbahPasswordPage />,
+  "/keamanan/lupa-password": <LupaPasswordKeamananPage />,
   "/keamanan/pin": <AturPinPage />,
   "/keamanan/riwayat": <RiwayatLoginPage />,
   "/pengaturan/pengguna": <PenggunaPeranPage />,

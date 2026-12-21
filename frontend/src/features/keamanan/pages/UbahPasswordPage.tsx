@@ -7,7 +7,7 @@ import { Button, Field, IconButton, Input } from "@/components/ui";
 import { useToast } from "@/hooks/useToast";
 import { changePasswordApi } from "@/features/keamanan/api";
 import { useAuthStore } from "@/stores/auth.store";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "@/lib/api-client";
 
 type FieldKey = "lama" | "baru" | "konfirmasi";
@@ -193,6 +193,14 @@ export function UbahPasswordPage() {
           >
             Simpan password
           </Button>
+          <p className="mt-4 text-center text-sm text-app-muted">
+            <Link
+              to="/keamanan/lupa-password"
+              className="font-medium text-app-text underline underline-offset-4"
+            >
+              Lupa kata sandi?
+            </Link>
+          </p>
         </div>
       </form>
       </div>

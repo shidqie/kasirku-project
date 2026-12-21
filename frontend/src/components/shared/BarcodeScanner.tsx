@@ -6,87 +6,80 @@ interface BarcodeScannerProps {
   onScan: (code: string) => void;
 }
 
-interface BarcodeDetectorLike {
-  detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
-}
-
-declare global {
-  interface Window {
-    BarcodeDetector?: new (options?: { formats?: string[] }) => BarcodeDetectorLike;
-  }
-}
-
 export function BarcodeScanner({ onScan }: BarcodeScannerProps) {
   const [mode, setMode] = useState<"camera" | "manual">("camera");
   const [code, setCode] = useState("");
   const [statusText, setStatusText] = useState("Membuka kamera...");
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
+  const onScanRef = useRef(onScan);
+  onScanRef.current = onScan;
+
   useEffect(() => {
     if (mode !== "camera") return;
-
     let active = true;
-    let stream: MediaStream | null = null;
-    let timer: number | undefined;
+    let controls: { stop: () => void } | undefined;
+    let lastCode = "";
+    let lastSeen = 0;
 
     async function startCamera() {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        if (active) setStatusText("Kamera tidak didukung di browser ini.");
+      if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) {
+        setStatusText("Kamera memerlukan HTTPS atau localhost.");
         return;
       }
-
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
-          audio: false,
+        const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] =
+          await Promise.all([import("@zxing/browser"), import("@zxing/library")]);
+        if (!active || !videoRef.current) return;
+        const hints = new Map();
+        hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+          BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A,
+          BarcodeFormat.UPC_E, BarcodeFormat.CODE_128, BarcodeFormat.CODE_39,
+          BarcodeFormat.CODE_93, BarcodeFormat.ITF, BarcodeFormat.CODABAR,
+          BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX, BarcodeFormat.PDF_417,
+          BarcodeFormat.AZTEC,
+        ]);
+        const reader = new BrowserMultiFormatReader(hints, {
+          delayBetweenScanAttempts: 100,
+          delayBetweenScanSuccess: 150,
         });
+        const scanner = await reader.decodeFromConstraints(
+          { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false },
+          videoRef.current,
+          (result, _error, currentControls) => {
+            if (!active) {
+              currentControls.stop();
+              return;
+            }
+            if (!result) return;
+            const value = result.getText();
+            const now = Date.now();
+            const duplicate = value === lastCode && now - lastSeen < 800;
+            lastCode = value;
+            lastSeen = now;
+            if (!duplicate && value) onScanRef.current(value);
+          }
+        );
         if (!active) {
-          stream.getTracks().forEach((t) => t.stop());
+          scanner.stop();
           return;
         }
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-          setStatusText("");
-        }
-
-        if (window.BarcodeDetector) {
-          const detector = new window.BarcodeDetector({
-            formats: ["ean_13", "ean_8", "code_128", "code_39", "qr_code", "upc_a"],
-          });
-          const scanLoop = async () => {
-            if (!active || !videoRef.current) return;
-            try {
-              const results = await detector.detect(videoRef.current);
-              const hit = results.find((r) => r.rawValue)?.rawValue;
-              if (hit) {
-                onScan(hit);
-                return;
-              }
-            } catch {
-              // abaikan frame error
-            }
-            timer = window.setTimeout(scanLoop, 350);
-          };
-          timer = window.setTimeout(scanLoop, 400);
-        }
+        controls = scanner;
+        setStatusText("");
       } catch {
-        if (active) {
-          setStatusText("Izin kamera ditolak atau kamera tidak tersedia.");
-        }
+        if (active) setStatusText("Kamera tidak tersedia atau izin kamera ditolak.");
       }
     }
 
-    startCamera();
-
+    void startCamera();
     return () => {
       active = false;
-      if (timer) window.clearTimeout(timer);
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-      }
+      controls?.stop();
+      const video = videoRef.current;
+      const stream = video?.srcObject;
+      if (stream instanceof MediaStream) stream.getTracks().forEach((track) => track.stop());
     };
-  }, [mode, onScan]);
+  }, [mode]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

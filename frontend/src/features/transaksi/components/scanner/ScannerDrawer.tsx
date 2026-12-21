@@ -14,7 +14,7 @@ import { produkApi } from "@/features/produk/api";
 import { readProdukCols } from "@/features/preferensi/storage";
 import { formatRupiah } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { normalisasiBarcode, ekstrakBarcodeDariTeks } from "@/lib/barcode";
+import { normalisasiBarcode } from "@/lib/barcode";
 import { cariKandidatBarcode } from "@/features/produk/service";
 import { INITIAL_KATEGORI, INITIAL_SATUAN } from "@/features/produk/types/produk-menu.types";
 import { useToast } from "@/hooks/useToast";
@@ -33,6 +33,7 @@ interface ScannerDrawerProps {
   allowOutOfStock?: boolean;
   /** Kode tidak dikenali master produk; jika diisi, mode not_found bawaan dilewati. */
   onNotFound?: (code: string) => void;
+  initialCode?: string;
 }
 
 // Gaya input sama dengan drawer produk. Ganti ke "default" untuk kotak penuh.
@@ -59,10 +60,11 @@ export function ScannerDrawer({
   onProdukUpdated,
   allowOutOfStock = false,
   onNotFound,
+  initialCode,
 }: ScannerDrawerProps) {
   const toast = useToast();
-  const [mode, setMode] = useState<ScannerMode>("scan");
-  const [scannedCode, setScannedCode] = useState("");
+  const [mode, setMode] = useState<ScannerMode>(initialCode ? "not_found" : "scan");
+  const [scannedCode, setScannedCode] = useState(initialCode ?? "");
   const [linkSearch, setLinkSearch] = useState("");
   const [selectedLinkId, setSelectedLinkId] = useState("");
   const [saving, setSaving] = useState(false);
@@ -83,8 +85,9 @@ export function ScannerDrawer({
 
   const filteredLinkProduk = useMemo(() => {
     const q = linkSearch.trim().toLowerCase();
-    if (!q) return produkList.slice(0, 12);
-    return produkList
+    const tanpaBarcode = produkList.filter((p) => !p.barcode && !(p.satuanJual ?? []).some((s) => s.isDasar && s.barcode));
+    if (!q) return tanpaBarcode.slice(0, 12);
+    return tanpaBarcode
       .filter(
         (p) =>
           p.nama.toLowerCase().includes(q) ||
@@ -104,7 +107,7 @@ export function ScannerDrawer({
 
   const handleDetected = (rawCode: string) => {
     const normalized = normalisasiBarcode(rawCode);
-    const extracted = ekstrakBarcodeDariTeks(rawCode) || normalized;
+    const extracted = normalized;
     const kandidat = cariKandidatBarcode(produkList, rawCode);
 
     if (kandidat.length > 0) {
@@ -136,7 +139,7 @@ export function ScannerDrawer({
 
   const handleLinkSubmit = async (addToCartAfter: boolean) => {
     const target = produkList.find((p) => p.id === selectedLinkId);
-    if (!target) {
+    if (!target || target.barcode || (target.satuanJual ?? []).some((s) => s.isDasar && s.barcode)) {
       toast.error("Pilih produk terlebih dahulu.");
       return;
     }

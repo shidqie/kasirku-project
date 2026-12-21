@@ -387,7 +387,7 @@ export function PiutangPage() {
         {/* Ringkasan disembunyikan di layar pendek (HP landscape) supaya area tabel
             dan pagination tidak terjepit, sama seperti Riwayat. */}
         <div className="shrink-0 [@media(max-height:520px)]:hidden">
-          <StatGroup cols={2} variant="cards" aria-label="Ringkasan piutang">
+          <StatGroup cols={2} variant="cards" className="grid-cols-2 gap-2 sm:gap-3" aria-label="Ringkasan piutang">
             <Stat
               label="Total piutang"
               value={formatRupiah(data?.ringkasan.totalSisa ?? 0)}
@@ -402,7 +402,7 @@ export function PiutangPage() {
 
         <div
           onClick={handleRowClick}
-          className="min-h-0 min-w-0 flex-1 [&_tbody_tr:has([data-pelanggan-id])]:cursor-pointer"
+          className="min-h-0 min-w-0 flex-1 [&_tbody_tr:has([data-pelanggan-id])]:cursor-pointer [&_*]:[scrollbar-width:none] [&_*]:[-ms-overflow-style:none] [&_*::-webkit-scrollbar]:!hidden"
         >
           <DataTable
             columns={columns}

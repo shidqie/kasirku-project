@@ -154,10 +154,6 @@ function groupByDay(list: BonView[]): HariBon[] {
 
 const NUM = "whitespace-nowrap tabular-nums";
 
-/* Ringkasan dirapatkan lewat halaman ini (pakai ! supaya menang atas sm:p-6 / sm:text-3xl
-   bawaan Stat, jadi tetap rapat walau Stat.tsx belum punya prop `compact`). */
-const STAT_COMPACT = "!p-3 sm:!gap-0.5 sm:!px-4 sm:!py-2.5";
-const STAT_VALUE_COMPACT = "sm:!text-xl";
 const getHariId = (h: HariBon) => h.id;
 
 /** Waktu baris (ms) untuk pengurutan; baris tanpa tanggal dianggap 0. */
@@ -685,20 +681,14 @@ function PiutangDetailContent({
 
         {/* Ringkasan: disembunyikan di layar pendek (HP landscape) supaya tabel tidak terjepit */}
         <section aria-label="Ringkasan kasbon" className="shrink-0 [@media(max-height:520px)]:hidden">
-          <StatGroup cols={2}>
+          <StatGroup cols={2} variant="cards" className="grid-cols-2 gap-2 sm:gap-3">
             <Stat
-              compact
               label="Total Piutang"
               value={formatRupiah(totalSisa)}
-              className={STAT_COMPACT}
-              valueClassName={STAT_VALUE_COMPACT}
             />
             <Stat
-              compact
               label="Limit Piutang"
               value={formatRupiah(limitPiutang)}
-              className={STAT_COMPACT}
-              valueClassName={STAT_VALUE_COMPACT}
             />
           </StatGroup>
         </section>
@@ -1017,7 +1007,7 @@ function BonDetailPanel({
     <div className="space-y-5 sm:space-y-6 [&_th]:!static">
       {/* Barang per pengambilan */}
       <section aria-label="Barang kasbon" className="space-y-4">
-        <h3 className="text-center text-xs font-medium uppercase tracking-wide text-app-muted">Kasbon</h3>
+        <h3 className="text-center text-xs font-bold uppercase tracking-wide text-app-text">Kasbon</h3>
         {bon.pengambilan.length === 0 ? (
           <p className="text-sm text-app-muted">Tidak ada data barang.</p>
         ) : (

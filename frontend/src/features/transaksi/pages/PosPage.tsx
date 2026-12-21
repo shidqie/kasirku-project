@@ -67,7 +67,8 @@ import { playPosSound } from "@/stores/sound.store";
 import { normalisasiBarcode } from "@/lib/barcode";
 import { useToast } from "@/hooks/useToast";
 import { useOnlineStatus } from "@/offline/useOnlineStatus";
-import { enqueueOfflineOperation, forceSync } from "@/offline/queue";
+import { enqueueOfflineOperation } from "@/offline/queue";
+import { forceSync } from "@/offline/sync";
 import { cn } from "@/lib/cn";
 import type { TransaksiDTO } from "@/features/transaksi/types";
 import type { Produk, SatuanJual } from "@/types";
@@ -1074,6 +1075,7 @@ export function PosPage() {
 
   const handleSelectProduct = (p: Produk, sumber: "scan" | "product" = "product") => {
     if (p.stok <= 0) {
+      playPosSound("warning");
       toast.error(`Stok "${p.nama}" habis.`);
       return;
     }
@@ -1089,6 +1091,7 @@ export function PosPage() {
   const handleScanCode = (rawCode: string) => {
     const candidates = cariKandidatBarcodeKatalog(produkList, rawCode);
     if (candidates.length === 0) {
+      playPosSound("warning");
       const extracted = normalisasiBarcode(rawCode);
       setInitialScanCode(extracted);
       setScannerOpen(true);
@@ -1158,13 +1161,24 @@ export function PosPage() {
     }
 
     if (!online) {
-      // Simpan ke antrean offline sebelum clear
+      // Simpan ke antrean offline (bilangan bulat rupiah)
+      const subtotalBulat = Math.round(subtotal);
+      const diskonBulat = Math.round(diskon);
+      const totalBulat = Math.round(total);
+      const bayarBulat =
+        metode === "TUNAI" ? Math.round(nominalBayar) : undefined;
+      const kembalianBulat =
+        bayarBulat !== undefined ? Math.max(0, bayarBulat - totalBulat) : undefined;
+
       const payload = {
         metodeBayar: metode,
         pelangganId: pelangganId || undefined,
         anggotaId: anggotaId || undefined,
-        diskon,
-        bayar: metode === "TUNAI" ? nominalBayar : undefined,
+        subtotal: subtotalBulat,
+        diskon: diskonBulat,
+        total: totalBulat,
+        bayar: bayarBulat,
+        kembalian: kembalianBulat,
         clientRef: clientRefRef.current,
         items: items.map((i) => ({
           produkId: i.produk.id,
@@ -1180,18 +1194,20 @@ export function PosPage() {
         type: "TRANSAKSI_CREATE",
         payload,
         createdAt: Date.now(),
+        clientRef: clientRefRef.current,
         clientTransactionId: clientRefRef.current,
       });
 
-      toast.success(`Offline: transaksi ${clientRef} disimpan ke antrean sinkronisasi.`);
-
-      // JANGKA TIDAK langsung clear - biarkan user melihat antrean atau melanjutkan
-      // setBayarInput(""); // Dihapus: user bisa masih melihat keranjang
-      // setAnggotaId(""); // Dihapus: user bisa masih melihat data pelanggan
-      // setMobileCartOpen(false); // Dihapus: drawer tetap terbuka
-
-      // Update state local untuk menunjukkan transaksi menunggu sinkron
-      setSubmitting(false); // hentikan loading submit
+      playPosSound("payment");
+      toast.info(
+        `Tersimpan di perangkat, menunggu sinkronisasi (${clientRef}).`
+      );
+      clear();
+      setBayarInput("");
+      setAnggotaId("");
+      setMobileCartOpen(false);
+      clientRefRef.current = null;
+      setSubmitting(false);
 
       return;
     }

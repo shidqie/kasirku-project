@@ -32,15 +32,20 @@ export default defineConfig(({ mode }) => {
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
-              // data produk: dipakai kasir saat offline
+              // data master katalog & pelanggan: dipakai kasir saat offline
               urlPattern: ({ url }) =>
-                url.pathname.startsWith("/api/products"),
+                url.pathname.startsWith("/api/produk") ||
+                url.pathname.startsWith("/api/products") ||
+                url.pathname.startsWith("/api/kategori") ||
+                url.pathname.startsWith("/api/satuan") ||
+                url.pathname.startsWith("/api/pelanggan") ||
+                url.pathname.startsWith("/api/promo"),
               handler: "NetworkFirst",
               options: {
-                cacheName: "api-products",
+                cacheName: "api-pos-offline",
                 networkTimeoutSeconds: 3,
                 expiration: {
-                  maxEntries: 50,
+                  maxEntries: 100,
                   maxAgeSeconds: 60 * 60 * 24 * 7,
                 },
               },

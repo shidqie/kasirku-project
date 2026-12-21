@@ -9,7 +9,7 @@ const sizeClasses: Record<InputSize, string> = {
   md: "h-10 text-sm",
   lg: "h-11 text-base",
   // compact di mobile, sedikit lebih besar di desktop
-  responsive: "h-9 text-sm lg:h-10",
+  responsive: "h-8 text-xs sm:h-9 sm:text-sm lg:h-10",
 };
 
 export interface InputProps extends ComponentPropsWithRef<"input"> {

@@ -276,7 +276,7 @@ function FilterSheet({
           responsive={false}
           size="sm"
           variant={activeCount > 0 ? "secondary" : "outline"}
-          className="rounded-lg"
+          className="!h-8 !w-8 rounded-lg !p-0 sm:!h-9 sm:!w-9"
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(true)}
@@ -456,7 +456,7 @@ export function DataTableToolbar({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
             aria-label="Cari"
-            leadingIcon={<Search className="h-4 w-4" />}
+            leadingIcon={<Search className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
             trailingIcon={searchTrailing}
             className={searchTrailing ? "truncate pr-12" : "truncate"}
           />

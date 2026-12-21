@@ -11,6 +11,20 @@ export type OfflineOperationInput = {
   clientTransactionId?: string;
 };
 
+type QueueListener = () => void;
+const queueListeners = new Set<QueueListener>();
+
+export function subscribeQueueChange(listener: QueueListener): () => void {
+  queueListeners.add(listener);
+  return () => {
+    queueListeners.delete(listener);
+  };
+}
+
+export function notifyQueueChanged(): void {
+  queueListeners.forEach((listener) => listener());
+}
+
 /**
  * Simpan operasi ke IndexedDB antrean.
  * Mengembalikan clientRef yang digunakan untuk idempotensi.
@@ -22,88 +36,129 @@ export async function enqueueOfflineOperation({
   clientRef,
   clientTransactionId,
 }: OfflineOperationInput): Promise<string> {
-  // Gunakan clientRef sebagai idempotency key jika ada, else generate UUID
+  const timestampMs = createdAt ?? Date.now();
+  const createdAtIso = new Date(timestampMs).toISOString();
   const idempotencyKey =
-    clientRef ?? `POS-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    clientRef ??
+    clientTransactionId ??
+    `POS-${timestampMs}-${Math.random().toString(36).slice(2, 7)}`;
 
-  // Siapkan data untuk operasi tracking
+  const payloadWithRef: Record<string, unknown> = {
+    ...payload,
+    clientRef: (payload.clientRef as string | undefined) ?? idempotencyKey,
+  };
+
   await offlineDb.operations.add({
     clientRef: idempotencyKey,
-    type: type,
-    payload,
-    createdAt: new Date(createdAt ?? Date.now()).toISOString(),
+    type,
+    payload: payloadWithRef,
+    createdAt: createdAtIso,
     status: "pending",
     attempts: 0,
   });
 
-  // Simpan ke local transactions (data lengkap transaksi)
-  const localTx: any = {
-    clientTransactionId: clientTransactionId ?? idempotencyKey,
-    storeId: (payload as any)?.storeId ?? "default",
-    deviceId: (payload as any)?.deviceId ?? navigator.userAgent ?? "unknown",
-    cashierId: (payload as any)?.cashierId ?? "",
-    cashierSessionId: idempotencyKey,
-    createdAtLocal: createdAt ?? String(Date.now()),
-    items: (payload as any)?.items ?? [],
-    subtotal: (payload as any)?.subtotal ?? 0,
-    discount: (payload as any)?.diskon ?? 0,
-    total: (payload as any)?.total ?? 0,
-    paymentMethod: (payload as any)?.paymentMethod ?? "TUNAI",
-    paymentStatus: "PENDING",
-    amountReceived: (payload as any)?.amountReceived,
-    changeAmount: (payload as any)?.changeAmount,
-    customerId: (payload as any)?.customerId,
-    customerName: (payload as any)?.customerName,
-    clientRef: idempotencyKey,
-    syncStatus: "pending",
-    retryCount: 0,
-    lastSyncAttempt: Date.now(),
-    errorCode: undefined,
-    errorMessage: undefined,
-    serverTransactionId: undefined,
-    metadata: (payload as any)?.metadata,
-  };
+  if (type === "TRANSAKSI_CREATE") {
+    const items = Array.isArray(payload.items)
+      ? (payload.items as Record<string, unknown>[])
+      : [];
+    const total =
+      typeof payload.total === "number" ? Math.round(payload.total) : 0;
+    const subtotal =
+      typeof payload.subtotal === "number"
+        ? Math.round(payload.subtotal)
+        : total;
+    const discount =
+      typeof payload.diskon === "number" ? Math.round(payload.diskon) : 0;
+    const metodeRaw = String(payload.metodeBayar ?? "TUNAI").toUpperCase();
+    const paymentMethod: "TUNAI" | "QRIS" | "KASBON" =
+      metodeRaw === "QRIS"
+        ? "QRIS"
+        : metodeRaw === "KASBON"
+          ? "KASBON"
+          : "TUNAI";
 
-  await offlineDb.localTransactions.add(localTx);
+    await offlineDb.localTransactions.add({
+      clientTransactionId: clientTransactionId ?? idempotencyKey,
+      storeId: String(payload.storeId ?? "default"),
+      deviceId: String(
+        payload.deviceId ??
+          (typeof navigator !== "undefined" ? navigator.userAgent : "unknown")
+      ),
+      cashierId: String(payload.cashierId ?? ""),
+      cashierSessionId: idempotencyKey,
+      createdAtLocal: createdAtIso,
+      items,
+      subtotal,
+      discount,
+      total,
+      paymentMethod,
+      paymentStatus: "PENDING",
+      amountReceived:
+        typeof payload.bayar === "number" ? Math.round(payload.bayar) : undefined,
+      changeAmount:
+        typeof payload.kembalian === "number"
+          ? Math.round(payload.kembalian)
+          : undefined,
+      customerId:
+        typeof payload.pelangganId === "string" ? payload.pelangganId : undefined,
+      customerName:
+        typeof payload.customerName === "string"
+          ? payload.customerName
+          : undefined,
+      clientRef: idempotencyKey,
+      syncStatus: "pending",
+      retryCount: 0,
+      lastSyncAttempt: 0,
+      metadata:
+        payload.metadata && typeof payload.metadata === "object"
+          ? (payload.metadata as Record<string, unknown>)
+          : undefined,
+    });
+  }
 
+  notifyQueueChanged();
   return idempotencyKey;
 }
 
 /**
- * Ambil antrean operasi pending.
+ * Ambil antrean operasi yang siap disinkronkan (tertua lebih dulu).
  */
-export async function getPendingOperations(): Promise<Array<{
-  id: number;
-  clientRef: string;
-  type: string;
-  payload: Record<string, unknown>;
-  createdAt: string;
-  status: "pending" | "syncing" | "failed";
-  attempts: number;
-  lastError?: string;
-  nextRetryAt?: number;
-}>> {
-  const pending = await offlineDb.operations.where("status").equals("pending").toArray();
-  const failed = await offlineDb.operations.where("status").equals("failed").toArray();
+export async function getPendingOperations(): Promise<
+  Array<{
+    id: number;
+    clientRef: string;
+    type: string;
+    payload: Record<string, unknown>;
+    createdAt: string;
+    status: "pending" | "syncing" | "failed";
+    attempts: number;
+    lastError?: string;
+    nextRetryAt?: number;
+  }>
+> {
+  const [pending, failed] = await Promise.all([
+    offlineDb.operations.where("status").equals("pending").toArray(),
+    offlineDb.operations.where("status").equals("failed").toArray(),
+  ]);
 
   const now = Date.now();
-  const antrean: any[] = pending
-    .concat(
-      failed.filter((op: any) => !op.nextRetryAt || op.nextRetryAt <= now)
-    )
-    .sort((a: any, b: any) => a.createdAt.localeCompare(b.createdAt));
+  const antrean = pending
+    .concat(failed.filter((op) => !op.nextRetryAt || op.nextRetryAt <= now))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-  return antrean.map((op: any) => ({
-    id: op.id,
-    clientRef: op.clientRef,
-    type: op.type,
-    payload: op.payload,
-    createdAt: op.createdAt,
-    status: op.status,
-    attempts: op.attempts ?? 0,
-    lastError: op.lastError,
-    nextRetryAt: op.nextRetryAt,
-  }));
+  return antrean
+    .filter((op): op is typeof op & { id: number } => op.id !== undefined)
+    .map((op) => ({
+      id: op.id,
+      clientRef: op.clientRef,
+      type: op.type,
+      payload: op.payload,
+      createdAt: op.createdAt,
+      status: op.status,
+      attempts: op.attempts ?? 0,
+      lastError: op.lastError,
+      nextRetryAt: op.nextRetryAt,
+    }));
 }
 
 /**
@@ -118,9 +173,10 @@ export async function updateOperationStatus(
   const current = await offlineDb.operations.get(id);
   await offlineDb.operations.update(id, {
     status,
-    ...(errorCode && { lastError: errorMessage }),
+    ...(errorCode ? { lastError: errorMessage } : {}),
     attempts: current?.attempts !== undefined ? current.attempts + 1 : 1,
   });
+  notifyQueueChanged();
 }
 
 /**
@@ -133,15 +189,19 @@ export async function updateLocalTransactionStatus(
   errorCode?: string,
   errorMessage?: string
 ) {
-  const txRef = offlineDb.localTransactions.where("clientTransactionId").equals(clientTransactionId);
-  const txList: any[] = await txRef.toArray();
-  if (txList.length > 0) {
-    await offlineDb.localTransactions.update(txList[0].id, {
+  const txList = await offlineDb.localTransactions
+    .where("clientTransactionId")
+    .equals(clientTransactionId)
+    .toArray();
+  const first = txList[0];
+  if (first?.id !== undefined) {
+    await offlineDb.localTransactions.update(first.id, {
       syncStatus: status,
-      ...(serverTransactionId && { serverTransactionId }),
-      ...(errorCode && { errorCode, errorMessage }),
+      ...(serverTransactionId ? { serverTransactionId } : {}),
+      ...(errorCode ? { errorCode } : {}),
+      ...(errorMessage ? { errorMessage } : {}),
       lastSyncAttempt: Date.now(),
-      ...(status === "synced" && { retryCount: 0 }),
+      ...(status === "synced" ? { retryCount: 0 } : {}),
     });
   }
 }
@@ -149,9 +209,8 @@ export async function updateLocalTransactionStatus(
 /**
  * Ambil metadata sinkronisasi terakhir.
  */
-export async function getSyncMetadata(): Promise<any> {
-  const results: any[] = await offlineDb.syncMetadata.toArray();
-  return results.length > 0 ? results[results.length - 1] : undefined;
+export async function getSyncMetadata() {
+  return offlineDb.syncMetadata.get("latest");
 }
 
 /**
@@ -159,72 +218,39 @@ export async function getSyncMetadata(): Promise<any> {
  */
 export async function updateSyncMetadata(
   metadata: Partial<{ lastSync: string; version: number; deviceId: string }>
-): Promise<any> {
-  const existing = await getSyncMetadata();
-
-  const data: any = {
+) {
+  const data = {
+    id: "latest",
     lastSync: new Date().toISOString(),
     version: 1,
-    deviceId: navigator.userAgent ?? "unknown",
+    deviceId:
+      typeof navigator !== "undefined" ? navigator.userAgent : "unknown",
     ...metadata,
   };
-
-  if (existing) {
-    await offlineDb.syncMetadata.update(existing.id, data);
-    return data;
-  } else {
-    await offlineDb.syncMetadata.add(data);
-    return data;
-  }
+  await offlineDb.syncMetadata.put(data);
+  return data;
 }
 
 /**
- * Bersihkan antrean lama yang sudah sukses.
+ * Bersihkan antrean lama yang sudah sukses (> 24 jam).
  */
 export async function cleanupSyncedOperations(): Promise<number> {
-  const synced: any[] = await offlineDb.operations.where("status").equals("synced").toArray();
+  const synced = await offlineDb.operations
+    .where("status")
+    .equals("synced" as "pending")
+    .toArray();
   const now = Date.now();
-  const lama = synced.filter((op: any) => now - new Date(op.createdAt).getTime() > 24 * 60 * 60 * 1000);
+  const lama = synced.filter(
+    (op) => now - new Date(op.createdAt).getTime() > 24 * 60 * 60 * 1000
+  );
 
   let deleted = 0;
   for (const op of lama) {
-    await offlineDb.operations.delete(op.id);
-    deleted++;
-  }
-
-  return deleted;
-}
-
-/**
- * Jalankan sinkronisasi paksa (hanya local atau lengkap).
- */
-export async function forceSync(
-  options: { hanyaLocal?: boolean }
-): Promise<{ localProcessed: number; serverProcessed: number }> {
-  if (options.hanyaLocal) {
-    const localTxList: any[] = await offlineDb.localTransactions.where("syncStatus").equals("pending").toArray();
-    let processed = 0;
-    for (const tx of localTxList) {
-      await offlineDb.localTransactions.update(tx.id, { syncStatus: "syncing" });
-      processed += 1;
+    if (op.id !== undefined) {
+      await offlineDb.operations.delete(op.id);
+      deleted++;
     }
-    return { localProcessed: processed, serverProcessed: 0 };
   }
-
-  const result: any = await startSyncEngine();
-  return { localProcessed: result.localProcessed ?? 0, serverProcessed: result.serverProcessed ?? 0 };
-}
-
-/**
- * Engine sinkronisasi internal.
- */
-async function startSyncEngine(): Promise<{ localProcessed: number; serverProcessed: number }> {
-  // Sederhana: hanya tandai beberapa operasi sebagai syncing
-  const antrean: any[] = await offlineDb.operations.where("status").equals("pending").toArray();
-  let processed = 0;
-  for (const op of antrean.slice(0, 5)) { // Limit 5 per cycle
-    await offlineDb.operations.update(op.id, { status: "syncing" });
-    processed++;
-  }
-  return { localProcessed: processed, serverProcessed: 0 };
+  if (deleted > 0) notifyQueueChanged();
+  return deleted;
 }

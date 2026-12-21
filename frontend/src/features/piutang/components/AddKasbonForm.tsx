@@ -8,6 +8,7 @@ import { normalisasiBarcode } from "@/lib/barcode";
 import { cn } from "@/lib/cn";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { useToast } from "@/hooks/useToast";
+import { playPosSound } from "@/stores/sound.store";
 import { useAuthStore } from "@/stores/auth.store";
 import { formatTeleponLokal } from "@/features/pelanggan";
 import { pelangganApi } from "@/features/pelanggan/api";
@@ -556,11 +557,13 @@ export function AddKasbonForm({
     // Scanner fisik mengirim barcode + Enter: cocokkan barcode/SKU persis dulu.
     const candidates = cariKandidatBarcode(produkMaster, raw);
     if (candidates.length === 1) {
+      playPosSound("scan");
       addProduk(candidates[0].produk, candidates[0].satuan);
       return;
     }
     const exact = exactBarcode;
     if (exact) {
+      playPosSound("scan");
       addProduk(exact);
       return;
     }
@@ -570,10 +573,12 @@ export function AddKasbonForm({
           searchResults[0]
         : undefined;
     if (pick) {
+      playPosSound("product");
       addProduk(pick);
       return;
     }
     const kode = normalisasiBarcode(raw) || raw;
+    playPosSound("warning");
     toast.error(`Produk dengan barcode ${kode} tidak ditemukan`);
     setNotFoundCode(raw);
   };
@@ -781,6 +786,7 @@ export function AddKasbonForm({
           harga: i.harga,
         })),
       });
+      playPosSound("payment");
       toast.success("Kasbon berhasil ditambahkan");
       onSuccess();
       onClose();

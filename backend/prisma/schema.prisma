@@ -447,9 +447,9 @@ model Transaksi {
 // ======================================================
 
 model TransaksiItem {
-  id          String @id @default(cuid())
+  id          String  @id @default(cuid())
   transaksiId String
-  produkId    String
+  produkId    String?
   /// Snapshot id produk induk bila yang dijual adalah varian.
   produkIndukId String?
 
@@ -472,7 +472,7 @@ model TransaksiItem {
   qtyDasar       Int?
 
   transaksi Transaksi @relation(fields: [transaksiId], references: [id], onDelete: Cascade)
-  produk    Produk    @relation(fields: [produkId], references: [id])
+  produk    Produk?   @relation(fields: [produkId], references: [id])
 
   @@index([transaksiId])
   @@index([produkId])

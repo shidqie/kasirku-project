@@ -18,6 +18,13 @@ import {
 import type { BuktiPembayaranInput } from "./piutang.schema.js";
 import { kurangiStok, kembalikanStok } from "../transaksi/stok.js";
 
+const MANUAL_KASBON_REF_PREFIX = "kasbon-manual:";
+
+/** Bon manual yang dibuat dari halaman Piutang punya transaksi riwayat bertanda khusus. */
+export function isManualKasbonRef(clientRef: string | null | undefined): boolean {
+  return Boolean(clientRef?.startsWith(MANUAL_KASBON_REF_PREFIX));
+}
+
 export function computePiutangStatus(total: number, terbayar: number): StatusPiutang {
   if (terbayar >= total) return StatusPiutang.LUNAS;
   if (terbayar > 0) return StatusPiutang.SEBAGIAN;
@@ -116,6 +123,7 @@ export async function getPiutangDetail(pelangganId: string) {
   const bon = pelanggan.piutang.map(({ transaksi, pembayaran, dibuatOleh, ...b }) => ({
     ...b,
     dibuatOleh: dibuatOleh ?? transaksi?.user ?? null,
+    manual: !b.transaksiId || isManualKasbonRef(transaksi?.clientRef),
   }));
 
   return {
@@ -154,7 +162,7 @@ export async function generateKodeBon(tx: Tx): Promise<string> {
   return `${prefix}${String(terakhir + 1).padStart(4, "0")}`;
 }
 
-export async function createKasbon(input: CreateKasbonInput, userId?: string) {
+export async function createKasbon(input: CreateKasbonInput, userId: string) {
   const pelanggan = await prisma.pelanggan.findUnique({
     where: { id: input.pelangganId },
     include: { piutang: { where: { status: { not: "LUNAS" } } } },
@@ -261,10 +269,45 @@ export async function createKasbon(input: CreateKasbonInput, userId?: string) {
     validatePiutangLimit(sisaAktif, total, pelanggan.limitPiutang);
 
     const now = input.tanggal ? new Date(input.tanggal) : new Date();
+    const transaksi = await tx.transaksi.create({
+      data: {
+        kode: `TRX-${Date.now()}`,
+        userId,
+        pelangganId: pelanggan.id,
+        metodeBayar: "KASBON",
+        paymentStatus: "PAID",
+        paidAt: now,
+        subtotal: total,
+        diskon: 0,
+        total,
+        bayar: 0,
+        kembalian: 0,
+        catatan: input.catatan || null,
+        clientRef: `${MANUAL_KASBON_REF_PREFIX}${randomUUID()}`,
+        createdAt: now,
+        items: {
+          create: itemsPrepared.map((item) => ({
+            produkId: item.produkId,
+            namaProduk: item.namaItem,
+            qty: item.qty,
+            harga: item.harga,
+            subtotal: item.subtotal,
+            hargaBeli: item.produkId ? produkMap.get(item.produkId)?.hargaBeli ?? null : null,
+            satuanJualId: item.satuanJualId,
+            satuan: item.satuan,
+            jumlahJual: item.qty,
+            faktorKonversi: item.faktorKonversi,
+            hargaSatuan: item.harga,
+            qtyDasar: item.qtyDasar,
+          })),
+        },
+      },
+    });
     const created = await tx.piutang.create({
       data: {
         kodeBon,
         pelangganId: pelanggan.id,
+        transaksiId: transaksi.id,
         total,
         terbayar: 0,
         sisa: total,
@@ -273,7 +316,7 @@ export async function createKasbon(input: CreateKasbonInput, userId?: string) {
         catatan: input.catatan,
         diambilOleh: input.diambilOleh || null,
         dibuatOlehId: userId,
-        ...(input.tanggal ? { createdAt: new Date(input.tanggal) } : {}),
+        createdAt: now,
         items: { create: itemsPrepared },
       },
       include: { items: true },
@@ -555,10 +598,13 @@ export async function uploadBuktiPembayaranPiutang(
 
 /** Batalkan bon manual (bukan dari checkout) dan kembalikan stok item katalog. */
 export async function batalKasbon(piutangId: string, userId: string, alasan?: string) {
-  const existing = await prisma.piutang.findUnique({ where: { id: piutangId }, include: { items: true } });
+  const existing = await prisma.piutang.findUnique({
+    where: { id: piutangId },
+    include: { items: true, transaksi: { select: { clientRef: true } } },
+  });
   if (!existing) throw new NotFoundError("Bon tidak ditemukan");
   if (existing.status === StatusPiutang.DIBATALKAN) return existing;
-  if (existing.transaksiId) {
+  if (existing.transaksiId && !isManualKasbonRef(existing.transaksi?.clientRef)) {
     throw new AppError("Bon dari transaksi kasir dibatalkan lewat menu Riwayat transaksi.", 400, "BON_TERKAIT_TRANSAKSI");
   }
   if (existing.terbayar > 0) {
@@ -570,6 +616,12 @@ export async function batalKasbon(piutangId: string, userId: string, alasan?: st
       data: { status: StatusPiutang.DIBATALKAN, sisa: 0 },
     });
     if (claimed.count === 0) return existing;
+    if (existing.transaksiId) {
+      await tx.transaksi.updateMany({
+        where: { id: existing.transaksiId },
+        data: { paymentStatus: "CANCELLED", alasanBatal: alasan ?? null },
+      });
+    }
     const itemsKatalog = existing.items
       .filter((i) => Boolean(i.produkId))
       .map((i) => ({
@@ -600,9 +652,16 @@ export async function batalKasbon(piutangId: string, userId: string, alasan?: st
 export async function editKasbon(id: string, input: import("./piutang.schema.js").EditKasbonInput, userId: string) {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Piutang" WHERE "id" = ${id} FOR UPDATE`;
-    const bon = await tx.piutang.findUnique({ where: { id }, include: { items: true } });
+    const bon = await tx.piutang.findUnique({
+      where: { id },
+      include: { items: true, transaksi: { select: { clientRef: true } } },
+    });
     if (!bon) throw new NotFoundError("Bon tidak ditemukan");
-    if (bon.transaksiId || bon.terbayar > 0 || bon.status !== StatusPiutang.BELUM_LUNAS) {
+    if (
+      (bon.transaksiId && !isManualKasbonRef(bon.transaksi?.clientRef)) ||
+      bon.terbayar > 0 ||
+      bon.status !== StatusPiutang.BELUM_LUNAS
+    ) {
       throw new AppError("Hanya bon manual yang belum dibayar dapat diedit.", 409, "BON_TIDAK_DAPAT_DIEDIT");
     }
     const old = new Map(bon.items.map((item) => [item.id, item]));
@@ -664,6 +723,46 @@ export async function editKasbon(id: string, input: import("./piutang.schema.js"
       },
       include: { items: true },
     });
+    if (bon.transaksiId && isManualKasbonRef(bon.transaksi?.clientRef)) {
+      const produkIds = Array.from(
+        new Set(items.map((i) => i.produkId).filter((pid): pid is string => Boolean(pid)))
+      );
+      const produkList = produkIds.length
+        ? await tx.produk.findMany({
+            where: { id: { in: produkIds } },
+            select: { id: true, hargaBeli: true },
+          })
+        : [];
+      const hargaBeliMap = new Map(produkList.map((p) => [p.id, p.hargaBeli]));
+      const tanggal = new Date(input.tanggal);
+      await tx.transaksiItem.deleteMany({ where: { transaksiId: bon.transaksiId } });
+      await tx.transaksi.update({
+        where: { id: bon.transaksiId },
+        data: {
+          subtotal: total,
+          total,
+          createdAt: tanggal,
+          paidAt: tanggal,
+          catatan: input.catatan || null,
+          items: {
+            create: items.map((item) => ({
+              produkId: item.produkId,
+              namaProduk: item.namaItem,
+              qty: item.qty,
+              harga: item.harga,
+              subtotal: item.subtotal,
+              hargaBeli: item.produkId ? hargaBeliMap.get(item.produkId) ?? null : null,
+              satuanJualId: item.satuanJualId,
+              satuan: item.satuan,
+              jumlahJual: item.qty,
+              faktorKonversi: item.faktorKonversi,
+              hargaSatuan: item.harga,
+              qtyDasar: item.qtyDasar,
+            })),
+          },
+        },
+      });
+    }
     await catatAudit(tx, { userId, aksi: "BON_DIEDIT", entitas: "Piutang", entitasId: id,
       detail: { kodeBon: bon.kodeBon, totalSebelum: bon.total, totalSesudah: total } });
     return updated;

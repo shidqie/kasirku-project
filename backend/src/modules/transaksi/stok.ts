@@ -9,7 +9,7 @@ export interface StokMovementOptions {
 }
 
 export interface ItemStok {
-  produkId: string;
+  produkId: string | null;
   namaProduk: string;
   qty: number;
   qtyDasar?: number | null;
@@ -32,6 +32,7 @@ export function stokDasarItem(item: {
 function agregatKebutuhan(items: readonly ItemStok[]) {
   const map = new Map<string, { need: number; nama: string }>();
   for (const item of items) {
+    if (!item.produkId) continue;
     const need = stokDasarItem(item);
     const prev = map.get(item.produkId);
     map.set(item.produkId, {

@@ -39,6 +39,8 @@ export interface PiutangBon {
   id: string;
   kodeBon: string;
   transaksiId?: string | null;
+  /** Bon manual yang juga tercatat sebagai transaksi di riwayat. */
+  manual?: boolean;
   total: number;
   terbayar: number;
   sisa: number;

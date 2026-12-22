@@ -877,13 +877,13 @@ function BonDetailPanel({
   const adaSisa = bons.some((x) => x.sisa > 0);
 
   // Bon yang masih boleh diedit: belum ada pembayaran, belum lunas,
-  // dan bukan berasal dari transaksi kasir.
+  // dan bukan berasal dari transaksi kasir (bon manual tetap bisa diedit).
   const bisaEdit = bons.filter((b) => {
     const raw = b.raw as Loose;
     return (
       b.dibayar === 0 &&
       b.sisa > 0 &&
-      !raw.transaksiId &&
+      (!raw.transaksiId || raw.manual === true) &&
       raw.status === "BELUM_LUNAS"
     );
   });

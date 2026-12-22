@@ -36,7 +36,12 @@ export const piutangRepository = {
             // Hanya ambil nama, jangan kirim data user lain (mis. passwordHash).
             // diambilOleh adalah kolom String biasa, jadi ikut terambil otomatis.
             dibuatOleh: { select: { nama: true } },
-            transaksi: { select: { user: { select: { nama: true } } } },
+            transaksi: {
+              select: {
+                clientRef: true,
+                user: { select: { nama: true } },
+              },
+            },
             pembayaran: {
               orderBy: { dibayarPada: "desc" },
               include: { diterimaOleh: { select: { nama: true } } },

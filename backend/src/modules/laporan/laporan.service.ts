@@ -142,7 +142,7 @@ function whereTransaksi(query: LaporanQuery, periode: PeriodeLaporan): Prisma.Tr
 
 function itemCocokFilter(item: ItemLengkap, query: LaporanQuery): boolean {
   if (query.produkId && item.produkId !== query.produkId) return false;
-  if (query.kategori && item.produk.kategori !== query.kategori) return false;
+  if (query.kategori && item.produk?.kategori !== query.kategori) return false;
   return true;
 }
 
@@ -421,6 +421,7 @@ export async function hitungLaporanPenjualan(query: LaporanQuery) {
 
     if (trx.paymentStatus !== "PAID") continue;
     for (const item of scope.items) {
+      if (!item.produkId || !item.produk) continue;
       const key = `${item.produkId}::${item.satuan ?? ""}`;
       const row = produkMap.get(key) ?? {
         produkId: item.produkId,

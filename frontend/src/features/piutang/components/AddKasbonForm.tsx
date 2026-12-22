@@ -21,7 +21,7 @@ import { RupiahInput } from "@/components/ui/RupiahInput";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
 import { Spinner } from "@/components/ui/Spinner";
 import { Pelanggan, Produk, SatuanJual } from "@/types";
-import { piutangApi } from "../api";
+import { piutangApi, type CreateKasbonPayload } from "../api";
 import { addKasbonSchema } from "../schemas";
 
 interface AddKasbonFormProps {
@@ -30,6 +30,14 @@ interface AddKasbonFormProps {
   onSuccess: () => void;
   /** Diisi dari halaman detail piutang: pelanggan langsung terpilih. */
   defaultPelangganId?: string;
+  /**
+   * Mode halaman owner: tanpa sesi kasir. Pelanggan dimuat dan kasbon disimpan
+   * lewat API owner, dan pencarian produk katalog disembunyikan.
+   */
+  owner?: {
+    muatPelanggan: () => Promise<Pelanggan[]>;
+    simpan: (payload: CreateKasbonPayload) => Promise<unknown>;
+  };
 }
 
 /** Pelanggan dari /pelanggan, dengan daftar anggota keluarga/karyawan (jika ada). */
@@ -257,11 +265,13 @@ export function AddKasbonForm({
   onClose,
   onSuccess,
   defaultPelangganId,
+  owner,
 }: AddKasbonFormProps) {
   const uid = useId();
   const formId = `${uid}-kasbon-form`;
   const toast = useToast();
   const user = useAuthStore((s) => s.user);
+  const ownerMode = Boolean(owner);
   const kasir = user?.nama ?? "";
   const canUpdateHarga = hasPermission(user, PERMISSIONS.hargaUpdate);
   const [pelanggan, setPelanggan] = useState<PelangganDenganAnggota[]>([]);
@@ -332,9 +342,13 @@ export function AddKasbonForm({
     setTanggalMode("auto");
     setWaktuSekarang();
 
-    pelangganApi.list().then(setPelanggan).catch(() => {});
-    void muatProduk();
-  }, [open, defaultPelangganId, muatProduk, setWaktuSekarang]);
+    if (owner) {
+      owner.muatPelanggan().then(setPelanggan).catch(() => {});
+    } else {
+      pelangganApi.list().then(setPelanggan).catch(() => {});
+      void muatProduk();
+    }
+  }, [open, defaultPelangganId, muatProduk, setWaktuSekarang, owner]);
 
   // Jam realtime hanya berjalan selama mode otomatis dan drawer terbuka.
   useEffect(() => {
@@ -773,7 +787,7 @@ export function AddKasbonForm({
     const d = parsed.data;
     setLoading(true);
     try {
-      await piutangApi.createKasbon({
+      const payload: CreateKasbonPayload = {
         pelangganId: d.pelangganId,
         namaPengambil: d.namaPengambil,
         diambilOleh: d.namaPengambil,
@@ -787,8 +801,14 @@ export function AddKasbonForm({
           satuanJualId: i.satuanJualId,
           harga: i.harga,
         })),
-      });
-      playPosSound("payment");
+      };
+
+      if (owner) {
+        await owner.simpan(payload);
+      } else {
+        await piutangApi.createKasbon(payload);
+        playPosSound("payment");
+      }
       toast.success("Kasbon berhasil ditambahkan");
       onSuccess();
       onClose();
@@ -1000,18 +1020,20 @@ export function AddKasbonForm({
                 )}
               </div>
             </Field>
-            <Field label="Kasir" htmlFor={`${uid}-kasir`}>
-              <Input
-                id={`${uid}-kasir`}
-                variant="underline"
-                type="text"
-                value={kasir}
-                readOnly
-                disabled
-                tabIndex={-1}
-                className={LOCKED_INPUT}
-              />
-            </Field>
+            {!ownerMode && (
+              <Field label="Kasir" htmlFor={`${uid}-kasir`}>
+                <Input
+                  id={`${uid}-kasir`}
+                  variant="underline"
+                  type="text"
+                  value={kasir}
+                  readOnly
+                  disabled
+                  tabIndex={-1}
+                  className={LOCKED_INPUT}
+                />
+              </Field>
+            )}
           </div>
 
           <Field label="Catatan (Opsional)" htmlFor={`${uid}-catatan`}>
@@ -1025,10 +1047,11 @@ export function AddKasbonForm({
             />
           </Field>
 
-          {/* Cari produk */}
-          <div>
-            <Input
-              ref={searchRef}
+          {/* Cari produk. Di halaman owner tanpa sesi kasir, katalog tidak dimuat. */}
+          {!ownerMode && (
+            <div>
+              <Input
+                ref={searchRef}
               type="text"
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
@@ -1112,7 +1135,8 @@ export function AddKasbonForm({
                 </Button>
               </div>
             )}
-          </div>
+            </div>
+          )}
 
           {/* Daftar barang */}
           <section>

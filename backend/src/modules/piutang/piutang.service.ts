@@ -341,6 +341,24 @@ export async function createKasbon(input: CreateKasbonInput, userId: string) {
       });
     }
 
+    await catatAudit(tx, {
+      userId,
+      aksi: "BON_DIBUAT",
+      entitas: "Piutang",
+      entitasId: created.id,
+      detail: {
+        kodeBon,
+        total,
+        diambilOleh: input.diambilOleh || null,
+        items: itemsPrepared.map((item) => ({
+          namaItem: item.namaItem,
+          qty: item.qty,
+          harga: item.harga,
+          subtotal: item.subtotal,
+        })),
+      },
+    });
+
     return created;
   });
 }
@@ -763,8 +781,59 @@ export async function editKasbon(id: string, input: import("./piutang.schema.js"
         },
       });
     }
+    // Riwayat perubahan item: dicatat hanya untuk barang yang benar-benar berubah.
+    const dihapus = bon.items
+      .filter((item) => !used.has(item.id))
+      .map((item) => ({ namaItem: item.namaItem, qty: item.qty, harga: item.harga }));
+    type PerubahanRiwayat = {
+      jenis: "DITAMBAH" | "DIUBAH";
+      namaItem: string;
+      qty?: number;
+      harga?: number;
+      namaItemSebelum?: string;
+      qtySebelum?: number;
+      qtySesudah?: number;
+      hargaSebelum?: number;
+      hargaSesudah?: number;
+    };
+    const perubahan: PerubahanRiwayat[] = [];
+    input.items.forEach((src, index) => {
+      const baru = items[index];
+      const prev = src.id ? old.get(src.id) : undefined;
+      if (!prev) {
+        perubahan.push({
+          jenis: "DITAMBAH",
+          namaItem: baru.namaItem,
+          qty: baru.qty,
+          harga: baru.harga,
+        });
+        return;
+      }
+      if (
+        prev.namaItem === baru.namaItem &&
+        prev.qty === baru.qty &&
+        prev.harga === baru.harga
+      ) {
+        return;
+      }
+      perubahan.push({
+        jenis: "DIUBAH",
+        namaItem: baru.namaItem,
+        namaItemSebelum: prev.namaItem,
+        qtySebelum: prev.qty,
+        qtySesudah: baru.qty,
+        hargaSebelum: prev.harga,
+        hargaSesudah: baru.harga,
+      });
+    });
     await catatAudit(tx, { userId, aksi: "BON_DIEDIT", entitas: "Piutang", entitasId: id,
-      detail: { kodeBon: bon.kodeBon, totalSebelum: bon.total, totalSesudah: total } });
+      detail: {
+        kodeBon: bon.kodeBon,
+        totalSebelum: bon.total,
+        totalSesudah: total,
+        perubahan,
+        dihapus,
+      } });
     return updated;
   });
 }

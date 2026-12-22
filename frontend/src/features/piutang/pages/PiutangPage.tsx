@@ -10,6 +10,8 @@ import {
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
+  Copy,
+  ExternalLink,
   FileDown,
   Plus,
   ReceiptText,
@@ -34,6 +36,7 @@ import { PayItemModal } from "../components/PayItemModal";
 import { usePiutang } from "../hooks/usePiutang";
 import { usePayKasbon } from "../hooks/usePayKasbon";
 import { encodeImageFromUrl } from "@/lib/image-upload";
+import { apiFetch } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth.store";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { buatPdfDaftarPiutang } from "../utils/buatPdfDaftarPiutang";
@@ -144,6 +147,9 @@ export function PiutangPage() {
   const user = useAuthStore((s) => s.user);
   const canCreatePiutang = hasPermission(user, PERMISSIONS.piutangCreate);
   const canPayPiutang = hasPermission(user, PERMISSIONS.piutangPay);
+  const canSeeOwnerLink =
+    (user?.role === "OWNER" || user?.role === "ADMIN") &&
+    hasPermission(user, PERMISSIONS.penggunaRead);
 
   const pageRef = useRef<HTMLDivElement>(null);
   usePageScrollLockOnMobile(pageRef);
@@ -289,6 +295,45 @@ export function PiutangPage() {
     }
   };
 
+  const ambilOwnerLink = async (): Promise<string | null> => {
+    try {
+      const res = await apiFetch<{ path: string }>("/owner/link");
+      if (!res?.path) throw new Error("Link owner tidak tersedia.");
+      return res.path;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal mengambil link akses owner.");
+      return null;
+    }
+  };
+
+  const bukaLinkOwner = async () => {
+    const path = await ambilOwnerLink();
+    if (path) navigate(path);
+  };
+
+  const salinLinkOwner = async () => {
+    const path = await ambilOwnerLink();
+    if (!path) return;
+    const url = `${window.location.origin}${path}`;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const input = document.createElement("textarea");
+        input.value = url;
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand("copy");
+        input.remove();
+      }
+      toast.success("Link akses owner berhasil disalin.");
+    } catch {
+      toast.error("Gagal menyalin link. Coba salin manual dari halaman akses owner.");
+    }
+  };
+
   const headerMenuItems = [
     // Di mobile, "Tambah kasbon" pindah ke menu titik tiga
     ...(isMobile && canCreatePiutang
@@ -310,6 +355,20 @@ export function PiutangPage() {
       icon: <FileDown className="h-4 w-4" />,
       onClick: unduhPdf,
     },
+    ...(canSeeOwnerLink
+      ? [
+          {
+            label: "Akses cepat owner",
+            icon: <ExternalLink className="h-4 w-4" />,
+            onClick: () => void bukaLinkOwner(),
+          },
+          {
+            label: "Salin link akses owner",
+            icon: <Copy className="h-4 w-4" />,
+            onClick: () => void salinLinkOwner(),
+          },
+        ]
+      : []),
   ];
 
   // Kolom: Nama, No. HP / WA, Sisa piutang, Limit, Aksi

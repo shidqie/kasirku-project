@@ -6,8 +6,12 @@ import { PERMISSIONS } from "../../shared/permissions.js";
 import { ForbiddenError } from "../../shared/errors.js";
 import { authenticateOwner } from "./owner.middleware.js";
 import {
+  ownerBatalKasbonController,
+  ownerCreateKasbonController,
   ownerDetailPiutangController,
+  ownerEditKasbonController,
   ownerLinkController,
+  ownerListPelangganController,
   ownerListPiutangController,
   ownerLoginController,
   ownerUpdateHargaController,
@@ -49,10 +53,34 @@ export async function ownerRoutes(app: FastifyInstance) {
     ownerListPiutangController
   );
 
+  app.get(
+    "/pelanggan",
+    { preHandler: [authenticateOwner] },
+    ownerListPelangganController
+  );
+
+  app.post(
+    "/piutang",
+    { preHandler: [authenticateOwner] },
+    ownerCreateKasbonController
+  );
+
   app.get<{ Params: { pelangganId: string } }>(
     "/piutang/:pelangganId",
     { preHandler: [authenticateOwner] },
     ownerDetailPiutangController
+  );
+
+  app.patch<{ Params: { bonId: string } }>(
+    "/piutang/bon/:bonId",
+    { preHandler: [authenticateOwner] },
+    ownerEditKasbonController
+  );
+
+  app.delete<{ Params: { bonId: string }; Body: { alasan?: string } }>(
+    "/piutang/bon/:bonId",
+    { preHandler: [authenticateOwner] },
+    ownerBatalKasbonController
   );
 
   app.patch<{ Params: { itemId: string } }>(

@@ -12,6 +12,7 @@ import { BottomNavItem } from "./BottomNavItem";
 import { QuickActionFab, QuickActionMenuItem } from "../quickaction/QuickActionFab";
 import { useSafeBottom } from "@/hooks/useSafeBottom";
 import { QuickQRISContainer } from "@/components/quick-qris/QuickQRISContainer";
+import { AddKasbonForm } from "@/features/piutang/components/AddKasbonForm";
 import { useToast } from "@/hooks/useToast";
 import { transaksiApi } from "@/features/transaksi/api";
 import { uploadQuickQrisProof } from "@/features/qris/upload-proof";
@@ -80,8 +81,9 @@ export function BottomNav() {
     navigate(to);
   };
 
-  // State untuk sheet Quick QRIS
+  // State untuk sheet Quick QRIS & Tambah Kasbon
   const [quickQrisOpen, setQuickQrisOpen] = useState(false);
+  const [addKasbonOpen, setAddKasbonOpen] = useState(false);
 
   // Posisi tiap item diambil dari index-nya, termasuk Quick QRIS,
   // supaya tidak bertumpuk dengan item lain.
@@ -101,6 +103,20 @@ export function BottomNav() {
         onSelect: () => {
           setOpen(false); // tutup speed dial dulu
           setQuickQrisOpen(true);
+        },
+      };
+    }
+
+    if (ref.id === "tambah-piutang") {
+      return {
+        id: "tambah-piutang",
+        label: ref.label,
+        icon: <NavIcon name={item.icon} className="h-6 w-6" />,
+        x: position.x,
+        y: position.y,
+        onSelect: () => {
+          setOpen(false);
+          setAddKasbonOpen(true);
         },
       };
     }
@@ -229,6 +245,16 @@ export function BottomNav() {
           initialNominal={0}
         />
       )}
+      <AddKasbonForm
+        open={addKasbonOpen}
+        onClose={() => setAddKasbonOpen(false)}
+        onSuccess={() => {
+          setAddKasbonOpen(false);
+          if (location.pathname !== "/piutang") {
+            navigate("/piutang");
+          }
+        }}
+      />
     </>
   );
 }

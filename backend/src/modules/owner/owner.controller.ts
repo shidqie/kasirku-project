@@ -1,12 +1,19 @@
 import { FastifyReply, FastifyRequest } from "fastify";
 import { env } from "../../config/env.js";
+import { createKasbonSchema, editKasbonSchema } from "../piutang/piutang.schema.js";
 import {
+  ownerBatalSchema,
+  ownerBonParamSchema,
   ownerHargaSchema,
   ownerItemParamSchema,
   ownerLoginSchema,
 } from "./owner.schema.js";
 import {
+  batalOwnerKasbon,
+  createOwnerKasbon,
+  editOwnerKasbon,
   getOwnerPiutangDetail,
+  listOwnerPelanggan,
   listOwnerPiutang,
   updateOwnerItemHarga,
   validateOwnerLogin,
@@ -51,6 +58,43 @@ export async function ownerDetailPiutangController(
   reply: FastifyReply
 ) {
   const data = await getOwnerPiutangDetail(request.params.pelangganId);
+  return reply.send({ ok: true, data });
+}
+
+export async function ownerListPelangganController(
+  _request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const pelanggan = await listOwnerPelanggan();
+  return reply.send({ ok: true, data: { pelanggan } });
+}
+
+export async function ownerCreateKasbonController(
+  request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const input = createKasbonSchema.parse(request.body);
+  const data = await createOwnerKasbon(input, request.user.id);
+  return reply.status(201).send({ ok: true, data });
+}
+
+export async function ownerEditKasbonController(
+  request: FastifyRequest<{ Params: { bonId: string } }>,
+  reply: FastifyReply
+) {
+  const { bonId } = ownerBonParamSchema.parse(request.params);
+  const input = editKasbonSchema.parse(request.body);
+  const data = await editOwnerKasbon(bonId, input, request.user.id);
+  return reply.send({ ok: true, data });
+}
+
+export async function ownerBatalKasbonController(
+  request: FastifyRequest<{ Params: { bonId: string }; Body: { alasan?: string } }>,
+  reply: FastifyReply
+) {
+  const { bonId } = ownerBonParamSchema.parse(request.params);
+  const { alasan } = ownerBatalSchema.parse(request.body ?? {});
+  const data = await batalOwnerKasbon(bonId, request.user.id, alasan);
   return reply.send({ ok: true, data });
 }
 

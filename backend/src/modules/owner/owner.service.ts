@@ -5,7 +5,14 @@ import { env } from "../../config/env.js";
 import { prisma } from "../../shared/db.js";
 import { AppError, NotFoundError, UnauthorizedError } from "../../shared/errors.js";
 import { catatAudit } from "../../shared/audit.js";
-import { computePiutangStatus } from "../piutang/piutang.service.js";
+import {
+  batalKasbon,
+  computePiutangStatus,
+  createKasbon,
+  editKasbon,
+  isManualKasbonRef,
+} from "../piutang/piutang.service.js";
+import type { CreateKasbonInput, EditKasbonInput } from "../piutang/piutang.schema.js";
 import { OwnerLoginInput } from "./owner.schema.js";
 
 /* ------------------------------------------------------------------------- */
@@ -112,8 +119,8 @@ function attemptKeys(ip: string, slug: string): string[] {
 }
 
 /**
- * Validasi slug + PIN owner. Akun owner tetap memakai tabel User
- * (role OWNER, pinOwnerHash), bukan sistem login baru.
+ * Validasi slug + password akun owner. Akun owner tetap memakai tabel User
+ * (role OWNER, passwordHash), bukan sistem login baru.
  */
 export async function validateOwnerLogin(input: OwnerLoginInput, ip: string) {
   const keys = attemptKeys(ip, input.slug);
@@ -129,7 +136,7 @@ export async function validateOwnerLogin(input: OwnerLoginInput, ip: string) {
     if (locked) {
       assertOwnerNotLocked([`ip:${ip || "tanpa-ip"}`]);
     }
-    throw new UnauthorizedError("PIN atau link owner tidak valid.");
+    throw new UnauthorizedError("Password atau link owner tidak valid.");
   }
 
   const owners = await prisma.user.findMany({
@@ -137,7 +144,6 @@ export async function validateOwnerLogin(input: OwnerLoginInput, ip: string) {
       role: "OWNER",
       aktif: true,
       status: "ACTIVE",
-      pinOwnerHash: { not: null },
     },
     select: {
       id: true,
@@ -146,14 +152,14 @@ export async function validateOwnerLogin(input: OwnerLoginInput, ip: string) {
       role: true,
       permissions: true,
       tokenVersion: true,
-      pinOwnerHash: true,
+      passwordHash: true,
     },
   });
 
   let matched: (typeof owners)[number] | null = null;
   for (const owner of owners) {
-    const cocok = await bcrypt.compare(input.pin, owner.pinOwnerHash ?? DUMMY_PIN_HASH);
-    if (cocok && owner.pinOwnerHash) {
+    const cocok = await bcrypt.compare(input.pin, owner.passwordHash ?? DUMMY_PIN_HASH);
+    if (cocok && owner.passwordHash) {
       matched = owner;
       break;
     }
@@ -164,7 +170,7 @@ export async function validateOwnerLogin(input: OwnerLoginInput, ip: string) {
     if (locked) {
       assertOwnerNotLocked(keys);
     }
-    throw new UnauthorizedError("PIN atau link owner tidak valid.");
+    throw new UnauthorizedError("Password atau link owner tidak valid.");
   }
 
   clearOwnerAttempts(keys);
@@ -228,12 +234,17 @@ export async function getOwnerPiutangDetail(pelangganId: string) {
           sisa: true,
           status: true,
           createdAt: true,
+          diambilOleh: true,
+          catatan: true,
+          transaksiId: true,
+          transaksi: { select: { clientRef: true } },
           items: {
             orderBy: { id: "asc" },
             select: {
               id: true,
               namaItem: true,
               qty: true,
+              satuan: true,
               harga: true,
               subtotal: true,
               terbayar: true,
@@ -250,6 +261,46 @@ export async function getOwnerPiutangDetail(pelangganId: string) {
     throw new NotFoundError("Pelanggan tidak ditemukan");
   }
 
+  const bonIds = pelanggan.piutang.map((bon) => bon.id);
+  const logs = bonIds.length
+    ? await prisma.auditLog.findMany({
+        where: {
+          entitas: "Piutang",
+          entitasId: { in: bonIds },
+          aksi: { in: ["BON_DIBUAT", "BON_DIEDIT", "BON_DIBATALKAN"] },
+        },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          entitasId: true,
+          aksi: true,
+          detail: true,
+          createdAt: true,
+          user: { select: { nama: true } },
+        },
+      })
+    : [];
+
+  const riwayat = new Map<string, {
+    id: string;
+    aksi: string;
+    detail: unknown;
+    createdAt: string;
+    oleh: string | null;
+  }[]>();
+  for (const log of logs) {
+    if (!log.entitasId) continue;
+    const list = riwayat.get(log.entitasId) ?? [];
+    list.push({
+      id: log.id,
+      aksi: log.aksi,
+      detail: log.detail,
+      createdAt: log.createdAt.toISOString(),
+      oleh: log.user?.nama ?? null,
+    });
+    riwayat.set(log.entitasId, list);
+  }
+
   return {
     pelanggan: {
       id: pelanggan.id,
@@ -257,26 +308,66 @@ export async function getOwnerPiutangDetail(pelangganId: string) {
       telepon: pelanggan.telepon,
       limitPiutang: pelanggan.limitPiutang,
     },
-    bon: pelanggan.piutang.map((bon) => ({
-      id: bon.id,
-      kodeBon: bon.kodeBon,
-      tanggal: bon.createdAt.toISOString(),
-      total: bon.total,
-      terbayar: bon.terbayar,
-      sisa: bon.sisa,
-      status: bon.status,
-      items: bon.items.map((item) => ({
-        id: item.id,
-        nama: item.namaItem,
-        qty: item.qty,
-        satuan: item.produk?.satuan ?? "pcs",
-        harga: item.harga,
-        subtotal: item.subtotal,
-        terbayar: item.terbayar,
-        lunas: item.lunas,
-      })),
-    })),
+    bon: pelanggan.piutang.map((bon) => {
+      // Bon manual (termasuk buatan owner) boleh diedit/dibatalkan dari sini.
+      const manual = !bon.transaksiId || isManualKasbonRef(bon.transaksi?.clientRef);
+      return {
+        id: bon.id,
+        kodeBon: bon.kodeBon,
+        tanggal: bon.createdAt.toISOString(),
+        total: bon.total,
+        terbayar: bon.terbayar,
+        sisa: bon.sisa,
+        status: bon.status,
+        diambilOleh: bon.diambilOleh,
+        catatan: bon.catatan,
+        manual,
+        bisaEdit: manual && bon.terbayar === 0 && bon.status === "BELUM_LUNAS",
+        items: bon.items.map((item) => ({
+          id: item.id,
+          nama: item.namaItem,
+          qty: item.qty,
+          satuan: item.satuan ?? item.produk?.satuan ?? "pcs",
+          harga: item.harga,
+          subtotal: item.subtotal,
+          terbayar: item.terbayar,
+          lunas: item.lunas,
+        })),
+        riwayat: riwayat.get(bon.id) ?? [],
+      };
+    }),
   };
+}
+
+export async function listOwnerPelanggan() {
+  return prisma.pelanggan.findMany({
+    where: { status: "ACTIVE" },
+    select: { id: true, nama: true, telepon: true },
+    orderBy: { nama: "asc" },
+  });
+}
+
+/** Kasbon baru dari halaman owner memakai alur pembuatan yang sama dengan kasir. */
+export async function createOwnerKasbon(input: CreateKasbonInput, ownerId: string) {
+  return createKasbon(input, ownerId);
+}
+
+/** Edit bon manual dari owner; riwayat perubahan dicatat oleh editKasbon. */
+export async function editOwnerKasbon(
+  bonId: string,
+  input: EditKasbonInput,
+  ownerId: string
+) {
+  return editKasbon(bonId, input, ownerId);
+}
+
+/** Hapus lunak: status bon menjadi DIBATALKAN dan stok item katalog dikembalikan. */
+export async function batalOwnerKasbon(
+  bonId: string,
+  ownerId: string,
+  alasan?: string
+) {
+  return batalKasbon(bonId, ownerId, alasan);
 }
 
 /** Ringkasan bon dihitung ulang dari subtotal item, bukan dari nilai client. */

@@ -1,6 +1,6 @@
 import { formatAngka, formatRupiah } from "@/lib/format";
 import { alamatToko, getProfilToko } from "@/lib/profileToko";
-import { hari, jam, tgl, type BonView } from "../components/KasbonDetailDrawer";
+import { hari, jam, tgl, type KasbonView } from "../components/KasbonDetailDrawer";
 import type { PiutangSummaryItem } from "../types";
 import {
   DANGER,
@@ -36,7 +36,7 @@ export interface TokoInfo {
 export interface BuatPdfDaftarPiutangInput {
   items: PiutangSummaryItem[];
   /** Ambil transaksi pelanggan dari sumber yang sama dengan drawer detail kasbon. */
-  muatBon: (pelanggan: PiutangSummaryItem) => Promise<BonView[]>;
+  muatKasbon: (pelanggan: PiutangSummaryItem) => Promise<KasbonView[]>;
   /** Total sisa seluruh piutang (mengikuti data, bukan hasil filter). */
   totalSisa: number;
   /** Keterangan filter/pencarian yang sedang aktif, dicetak di bawah header. */
@@ -73,14 +73,14 @@ export async function buatPdfDaftarPiutang(
   const { jsPDF } = await import("jspdf");
   const { default: autoTable } = await import("jspdf-autotable");
 
-  const { keterangan, muatBon } = input;
+  const { keterangan, muatKasbon } = input;
   const items = input.items.filter((p) => p.totalSisa > 0);
   const totalSisa = items.reduce((jumlah, p) => jumlah + p.totalSisa, 0);
   // Muat seluruh rincian sebelum menyimpan PDF agar kegagalan API tidak
   // menghasilkan laporan yang tampak lengkap padahal datanya belum tersedia.
   const rincian = await Promise.all(items.map(async (pelanggan) => ({
     pelanggan,
-    bon: (await muatBon(pelanggan)).filter((b) => b.sisa > 0),
+    daftarKasbon: (await muatKasbon(pelanggan)).filter((b) => b.sisa > 0),
   })));
   const profil = getProfilToko();
   const toko: TokoInfo = input.toko ?? {
@@ -224,7 +224,7 @@ export async function buatPdfDaftarPiutang(
         txt("NO. HP"),
         txt("TOTAL KASBON"),
         txt("SISA TAGIHAN"),
-        txt("BON"),
+        txt("KASBON"),
         txt("STATUS"),
       ],
     ],
@@ -317,8 +317,8 @@ export async function buatPdfDaftarPiutang(
   };
 
   // Setiap pelanggan dimulai di halaman baru (1 pelanggan = 1 halaman;
-  // bila bonnya banyak, otomatis berlanjut ke halaman berikutnya).
-  rincian.forEach(({ pelanggan, bon }) => {
+  // bila kasbonnya banyak, otomatis berlanjut ke halaman berikutnya).
+  rincian.forEach(({ pelanggan, daftarKasbon }) => {
     halamanDetailBaru();
 
     /* ---- Kepala pelanggan: nama, No. HP, Total Utang ---- */
@@ -342,15 +342,15 @@ export async function buatPdfDaftarPiutang(
     hairline(MARGIN_X, detailY, RIGHT_X, detailY, 0.25, GARIS_BAGIAN);
     detailY += 8;
 
-    if (bon.length === 0) {
+    if (daftarKasbon.length === 0) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8.5);
       setText(MUTED);
-      doc.text("Tidak ada bon pada data yang diterima.", MARGIN_X, detailY);
+      doc.text("Tidak ada kasbon pada data yang diterima.", MARGIN_X, detailY);
       detailY += 9;
     }
 
-    bon.forEach((b, indeksBon) => {
+    daftarKasbon.forEach((b, indeksKasbon) => {
       pastikanRuang(40);
 
       if (!b.pengambilan.length) {
@@ -364,7 +364,7 @@ export async function buatPdfDaftarPiutang(
       b.pengambilan.forEach((g) => {
         pastikanRuang(30);
 
-        /* ---- Pengambilan N - kode bon, lalu hari/tanggal/jam ---- */
+        /* ---- Pengambilan N - kode kasbon, lalu hari/tanggal/jam ---- */
         doc.setFont("helvetica", "bold");
         doc.setFontSize(10);
         setText(NEUTRAL);
@@ -467,7 +467,7 @@ export async function buatPdfDaftarPiutang(
         detailY = tabelTerakhirY() + 7;
       });
 
-      /* ---- Total, Dibayar, Sisa (per bon, rata kanan) ---- */
+      /* ---- Total, Dibayar, Sisa (per kasbon, rata kanan) ---- */
       pastikanRuang(24);
       const labelX = RIGHT_X - 70;
       const barisTotal: Array<{ label: string; nilai: number; warna: Rgb; tebal: boolean }> = [
@@ -488,9 +488,9 @@ export async function buatPdfDaftarPiutang(
         detailY += 5.5;
       });
 
-      // Garis penutup blok total, lalu jarak ke bon berikutnya.
+      // Garis penutup blok total, lalu jarak ke kasbon berikutnya.
       hairline(MARGIN_X, detailY - 1.5, RIGHT_X, detailY - 1.5, 0.2, GARIS_BAGIAN);
-      if (indeksBon < bon.length - 1) detailY += 8;
+      if (indeksKasbon < daftarKasbon.length - 1) detailY += 8;
     });
     detailY += 10;
   });

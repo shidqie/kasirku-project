@@ -23,7 +23,7 @@ export type PengambilanView = {
   items: ItemView[];
 };
 
-export type BonView = {
+export type KasbonView = {
   raw: unknown;
   id: string;
   kode: string;
@@ -43,7 +43,7 @@ export type Pembayaran = NonNullable<
 export type Status = "Belum Lunas" | "Cicilan" | "Lunas";
 
 // Status diturunkan dari angka, jadi otomatis berubah setelah pembayaran
-export const statusOf = (b: BonView): Status =>
+export const statusOf = (b: KasbonView): Status =>
   b.sisa <= 0 ? "Lunas" : b.dibayar > 0 ? "Cicilan" : "Belum Lunas";
 
 export const STATUS_TONE: Record<Status, BadgeTone> = {
@@ -98,27 +98,27 @@ const Divider = () => <div className="border-t border-app-border" />;
 /* ------------------------------- Drawer -------------------------------- */
 interface Props {
   open: boolean;
-  bon: BonView | null;
+  kasbon: KasbonView | null;
   pembayaran: Pembayaran[];
   paying: boolean;
   onClose: () => void;
-  onLunasi: (bon: BonView) => void;
-  onPartial: (bon: BonView) => void;
+  onLunasi: (kasbon: KasbonView) => void;
+  onPartial: (kasbon: KasbonView) => void;
 }
 
 export function KasbonDetailDrawer({
   open,
-  bon,
+  kasbon,
   pembayaran,
   paying,
   onClose,
   onLunasi,
   onPartial,
 }: Props) {
-  // Simpan bon terakhir supaya isi drawer tidak kosong saat animasi tutup
-  const last = useRef<BonView | null>(null);
-  if (bon) last.current = bon;
-  const b = bon ?? last.current;
+  // Simpan kasbon terakhir supaya isi drawer tidak kosong saat animasi tutup
+  const last = useRef<KasbonView | null>(null);
+  if (kasbon) last.current = kasbon;
+  const b = kasbon ?? last.current;
 
   const status = b ? statusOf(b) : null;
   const lunas = status === "Lunas";

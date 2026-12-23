@@ -4,8 +4,8 @@ import { Alert, Button, Input, Modal } from "@/components/ui";
 import { formatRupiah } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 import type { PiutangSummaryItem } from "../types";
-import type { BonView } from "./KasbonDetailDrawer";
-import { muatBonPelanggan } from "../utils/muatBonPelanggan";
+import type { KasbonView } from "./KasbonDetailDrawer";
+import { muatKasbonPelanggan } from "../utils/muatKasbonPelanggan";
 import { buatPdfDaftarPiutang } from "../utils/buatPdfDaftarPiutang";
 import { unduhBlob, tanggalFileWib, slug, type AksiPdf } from "../utils/pdfShared";
 import { buatZip } from "../utils/zip";
@@ -75,14 +75,14 @@ export function EksporPdfPiutangModal({ open, onClose, items }: Props) {
   const toggle = (id: string) =>
     setDipilih((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  const muatBonTerfilter = async (p: PiutangSummaryItem): Promise<BonView[]> => {
-    const bons = await muatBonPelanggan(p);
-    if (!dari && !sampai) return bons;
-    return bons.filter((b) => dalamPeriode(b.tanggal, dari, sampai));
+  const muatKasbonTerfilter = async (p: PiutangSummaryItem): Promise<KasbonView[]> => {
+    const daftarKasbon = await muatKasbonPelanggan(p);
+    if (!dari && !sampai) return daftarKasbon;
+    return daftarKasbon.filter((b) => dalamPeriode(b.tanggal, dari, sampai));
   };
 
   const catatanFilter = () => {
-    const bagian = ["Hanya bon aktif (belum lunas)"];
+    const bagian = ["Hanya kasbon aktif (belum lunas)"];
     if (dari || sampai) {
       bagian.push(
         `Periode: ${dari ? new Date(`${dari}T00:00:00+07:00`).toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" }) : "awal"} s.d. ${sampai ? new Date(`${sampai}T00:00:00+07:00`).toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" }) : "sekarang"}`,
@@ -103,7 +103,7 @@ export function EksporPdfPiutangModal({ open, onClose, items }: Props) {
       if (output === "gabungan" && aksi !== "zip") {
         await buatPdfDaftarPiutang({
           items: terpilih,
-          muatBon: muatBonTerfilter,
+          muatKasbon: muatKasbonTerfilter,
           totalSisa,
           keterangan: catatanFilter(),
           action: aksi,
@@ -123,7 +123,7 @@ export function EksporPdfPiutangModal({ open, onClose, items }: Props) {
       for (const p of terpilih) {
         const hasil = await buatPdfDaftarPiutang({
           items: [p],
-          muatBon: muatBonTerfilter,
+          muatKasbon: muatKasbonTerfilter,
           totalSisa: p.totalSisa,
           keterangan: catatanFilter(),
           namaFile: `Rekap Piutang ${p.nama}`,
@@ -151,12 +151,12 @@ export function EksporPdfPiutangModal({ open, onClose, items }: Props) {
       open={open}
       onClose={() => !busy && onClose()}
       title="Ekspor PDF Piutang"
-      description="Pilih pelanggan berpiutang aktif, periode bon, dan bentuk keluaran PDF."
+      description="Pilih pelanggan berpiutang aktif, periode kasbon, dan bentuk keluaran PDF."
       size="lg"
     >
       <div className="space-y-4">
         <Alert tone="info">
-          Laporan piutang hanya memuat bon aktif (belum lunas) dan tidak dapat dipakai untuk
+          Laporan piutang hanya memuat kasbon aktif (belum lunas) dan tidak dapat dipakai untuk
           restore database. Gunakan menu Backup &amp; Restore untuk cadangan data.
         </Alert>
 
@@ -186,7 +186,7 @@ export function EksporPdfPiutangModal({ open, onClose, items }: Props) {
             </select>
           </label>
           <label className="space-y-1">
-            <span className="text-xs font-medium text-app-muted">Periode bon dari</span>
+            <span className="text-xs font-medium text-app-muted">Periode kasbon dari</span>
             <Input
               type="date"
               value={dari}
@@ -195,7 +195,7 @@ export function EksporPdfPiutangModal({ open, onClose, items }: Props) {
             />
           </label>
           <label className="space-y-1">
-            <span className="text-xs font-medium text-app-muted">Periode bon sampai</span>
+            <span className="text-xs font-medium text-app-muted">Periode kasbon sampai</span>
             <Input
               type="date"
               value={sampai}

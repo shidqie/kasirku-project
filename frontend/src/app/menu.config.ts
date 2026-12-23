@@ -369,7 +369,7 @@ export function getMenuItem(path: string): MenuItem {
 
 export function resolvePageTitle(pathname: string): string {
   if (pathname.startsWith("/piutang/")) {
-    return "Detail Bon Pelanggan";
+    return "Detail Kasbon Pelanggan";
   }
   if (pathname === "/admin/verifikasi") {
     return "Verifikasi Registrasi";

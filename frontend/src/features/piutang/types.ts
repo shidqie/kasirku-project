@@ -35,11 +35,11 @@ export interface PiutangItemDetail {
   lunas: boolean;
 }
 
-export interface PiutangBon {
+export interface PiutangKasbon {
   id: string;
   kodeBon: string;
   transaksiId?: string | null;
-  /** Bon manual yang juga tercatat sebagai transaksi di riwayat. */
+  /** Kasbon manual yang juga tercatat sebagai transaksi di riwayat. */
   manual?: boolean;
   total: number;
   terbayar: number;
@@ -47,7 +47,7 @@ export interface PiutangBon {
   status: StatusPiutang;
   catatan?: string | null;
   createdAt: string;
-  /** Nama kasir yang mencatat bon (baru, opsional sampai backend mengirimnya). */
+  /** Nama kasir yang mencatat kasbon (baru, opsional sampai backend mengirimnya). */
   kasir?: string | null;
   /** Nama orang yang mengambil barang (baru, opsional sampai backend mengirimnya). */
   diambilOleh?: string | null;
@@ -81,6 +81,6 @@ export interface PiutangDetailResponse {
     limitPiutang: number;
   };
   totalSisa: number;
-  bon: PiutangBon[];
+  bon: PiutangKasbon[];
   pembayaranPiutang: PiutangPembayaran[];
 }

@@ -22,7 +22,7 @@ import { usePayKasbon } from "../hooks/usePayKasbon";
 import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
 import { PayItemModal } from "../components/PayItemModal";
 import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
-import { EksporPdfBonModal } from "../components/EksporPdfBonModal";
+import { EksporPdfKasbonModal } from "../components/EksporPdfKasbonModal";
 import { AddKasbonForm } from "../components/AddKasbonForm";
 import { buatPdfPiutang } from "../utils/buatPdfPiutang";
 import { PaymentTable, BuktiPembayaran, isQris, type PaymentRow } from "../components/PaymentTable";
@@ -36,14 +36,14 @@ import {
   jam,
   statusOf,
   tgl,
-  type BonView,
+  type KasbonView,
   type Pembayaran,
 } from "../components/KasbonDetailDrawer";
-import type { PiutangBon } from "../types";
-import { nameOf, pick, toBonView, type Loose } from "../utils/bonAdapter";
+import type { PiutangKasbon } from "../types";
+import { nameOf, pick, toKasbonView, type Loose } from "../utils/kasbonAdapter";
 
 /* ------------------------------------------------------------------ */
-/* Adapter khusus halaman ini (pemetaan bon ada di utils/bonAdapter)   */
+/* Adapter khusus halaman ini (pemetaan kasbon ada di utils/kasbonAdapter)   */
 /* ------------------------------------------------------------------ */
 
 /** Pada pembayaran, kasir = penerima pembayaran (field diterimaOleh). */
@@ -72,9 +72,9 @@ const angkaOpsional = (o: unknown, paths: string[]): number | null => {
 };
 const rupiahAtauStrip = (n: number | null) => (n === null ? "-" : formatRupiah(n));
 
-/** Barang mentah dari satu bon asli (hanya id yang dibutuhkan untuk aksi bayar). */
+/** Barang mentah dari satu kasbon asli (hanya id yang dibutuhkan untuk aksi bayar). */
 type RawItem = { id: string };
-const rawItems = (b: PiutangBon): RawItem[] =>
+const rawItems = (b: PiutangKasbon): RawItem[] =>
   (b as unknown as { items?: RawItem[] }).items ?? [];
 
 /** Penanda barang sudah lunas pada data mentah (sama dengan yang dipakai PayItemModal). */
@@ -88,22 +88,22 @@ type PerubahanItem = { id: string; nama: string; qty: number; harga: number };
 
 const asListLoose = (v: unknown): Loose[] => (Array.isArray(v) ? (v as Loose[]) : []);
 
-/** Semua barang pada satu bon mentah; bisa di bon.items atau di bon.pengambilan[].items. */
-function itemsMentah(bon: Loose): Loose[] {
-  const grup = asListLoose(bon.pengambilan ?? bon.pengambilanBon);
+/** Semua barang pada satu kasbon mentah; bisa di kasbon.items atau di kasbon.pengambilan[].items. */
+function itemsMentah(kasbon: Loose): Loose[] {
+  const grup = asListLoose(kasbon.pengambilan ?? kasbon.pengambilanBon);
   return grup.length
     ? grup.flatMap((g) => asListLoose(g.items ?? g.details))
-    : asListLoose(bon.items ?? bon.details ?? bon.detail);
+    : asListLoose(kasbon.items ?? kasbon.details ?? kasbon.detail);
 }
 
-/* ------------------- 1 bon = 1 hari (penggabungan per tanggal) ------------------- */
-type HariBon = {
+/* ------------------- 1 kasbon = 1 hari (penggabungan per tanggal) ------------------- */
+type HariKasbon = {
   /** Kunci hari (yyyy-mm-dd, WIB); dipakai sebagai id baris dan parameter ?bon=. */
   id: string;
   /** Tampilan gabungan: total, sisa, dan seluruh pengambilan hari itu. */
-  view: BonView;
-  /** Bon asli pada hari itu (dibutuhkan untuk aksi bayar per bon). */
-  bons: BonView[];
+  view: KasbonView;
+  /** Kasbon asli pada hari itu (dibutuhkan untuk aksi bayar per kasbon). */
+  daftarKasbon: KasbonView[];
 };
 
 const dayKey = (iso: string | null, fallback: string) =>
@@ -111,21 +111,21 @@ const dayKey = (iso: string | null, fallback: string) =>
     ? new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" })
     : `tanpa-tanggal-${fallback}`;
 
-function groupByDay(list: BonView[]): HariBon[] {
-  const map = new Map<string, BonView[]>();
+function groupByDay(list: KasbonView[]): HariKasbon[] {
+  const map = new Map<string, KasbonView[]>();
   list.forEach((b) => {
     const k = dayKey(b.tanggal, b.id);
     map.set(k, [...(map.get(k) ?? []), b]);
   });
 
-  const time = (b: BonView) => (b.tanggal ? new Date(b.tanggal).getTime() : 0);
+  const time = (b: KasbonView) => (b.tanggal ? new Date(b.tanggal).getTime() : 0);
 
   return [...map.entries()].map(([id, group]) => {
     // Urut dari yang paling awal, supaya "Pengambilan ke-N" berurutan sepanjang hari
-    const bons = [...group].sort((a, c) => time(a) - time(c));
-    const first = bons[0];
+    const daftarKasbon = [...group].sort((a, c) => time(a) - time(c));
+    const first = daftarKasbon[0];
 
-    const pengambilan = bons
+    const pengambilan = daftarKasbon
       .flatMap((b) => b.pengambilan.map((g) => ({ ...g, key: `${b.id}-${g.key}` })))
       .sort(
         (a, c) =>
@@ -134,19 +134,19 @@ function groupByDay(list: BonView[]): HariBon[] {
       )
       .map((g, i) => ({ ...g, ke: i + 1 }));
 
-    const total = bons.reduce((a, b) => a + b.total, 0);
-    const sisa = bons.reduce((a, b) => a + b.sisa, 0);
+    const total = daftarKasbon.reduce((a, b) => a + b.total, 0);
+    const sisa = daftarKasbon.reduce((a, b) => a + b.sisa, 0);
 
     return {
       id,
-      bons,
+      daftarKasbon,
       view: {
         ...first,
         total,
         sisa,
         dibayar: total - sisa,
         pengambilan,
-        itemCount: bons.reduce((a, b) => a + b.itemCount, 0),
+        itemCount: daftarKasbon.reduce((a, b) => a + b.itemCount, 0),
       },
     };
   });
@@ -154,16 +154,16 @@ function groupByDay(list: BonView[]): HariBon[] {
 
 const NUM = "whitespace-nowrap tabular-nums";
 
-const getHariId = (h: HariBon) => h.id;
+const getHariId = (h: HariKasbon) => h.id;
 
 /** Waktu baris (ms) untuk pengurutan; baris tanpa tanggal dianggap 0. */
-const waktuHari = (h: HariBon) => (h.view.tanggal ? new Date(h.view.tanggal).getTime() : 0);
+const waktuHari = (h: HariKasbon) => (h.view.tanggal ? new Date(h.view.tanggal).getTime() : 0);
 
 /* ------------------------------ Tab ------------------------------- */
-type TabKey = "bon" | "pembayaran";
+type TabKey = "kasbon" | "pembayaran";
 
 const TABS: { key: TabKey; label: string }[] = [
-  { key: "bon", label: "Daftar Kasbon" },
+  { key: "kasbon", label: "Daftar Kasbon" },
   { key: "pembayaran", label: "Riwayat Pembayaran Kasbon" },
 ];
 
@@ -248,28 +248,28 @@ function PiutangDetailContent({
   const silentReload = useCallback(() => reload(true), [reload]);
   const { pay, loading: paying } = usePayKasbon(silentReload);
 
-  // Bon belum lunas pada hari yang dibuka; dibayar lewat satu tombol "Bayar"
-  const [activeBons, setActiveBons] = useState<BonView[] | null>(null);
+  // Kasbon belum lunas pada hari yang dibuka; dibayar lewat satu tombol "Bayar"
+  const [daftarKasbonAktif, setDaftarKasbonAktif] = useState<KasbonView[] | null>(null);
   const [openAdd, setOpenAdd] = useState(false);
-  // Simpan hasil edit inline untuk satu bon (dipanggil dari tabel detail).
-  // PATCH /piutang/bon/:id menerima seluruh isi bon, jadi barang yang tidak
+  // Simpan hasil edit inline untuk satu kasbon (dipanggil dari tabel detail).
+  // PATCH /piutang/kasbon/:id menerima seluruh isi kasbon, jadi barang yang tidak
   // diubah ikut dikirim apa adanya supaya tidak terhapus.
-  const simpanEditBon = async (bonId: string, perubahan: PerubahanItem[]): Promise<boolean> => {
+  const simpanEditKasbon = async (kasbonId: string, perubahan: PerubahanItem[]): Promise<boolean> => {
     try {
-      const mentah = (data.bon ?? []).find((b) => b.id === bonId) as unknown as Loose | undefined;
-      const tampilan = bonList.find((b) => b.id === bonId);
-      if (!mentah || !tampilan) throw new Error("Bon tidak ditemukan. Muat ulang halaman.");
-      if (!tampilan.tanggal) throw new Error("Tanggal bon tidak ditemukan.");
+      const mentah = (data.bon ?? []).find((b) => b.id === kasbonId) as unknown as Loose | undefined;
+      const tampilan = kasbonList.find((b) => b.id === kasbonId);
+      if (!mentah || !tampilan) throw new Error("Kasbon tidak ditemukan. Muat ulang halaman.");
+      if (!tampilan.tanggal) throw new Error("Tanggal kasbon tidak ditemukan.");
 
       const daftar = itemsMentah(mentah);
       const diubah = new Map(perubahan.map((p) => [p.id, p]));
       for (const id of diubah.keys()) {
         if (!daftar.some((it) => String(it.id) === id)) {
-          throw new Error("Barang yang diubah tidak ditemukan pada bon.");
+          throw new Error("Barang yang diubah tidak ditemukan pada kasbon.");
         }
       }
 
-      await piutangApi.editKasbon(bonId, {
+      await piutangApi.editKasbon(kasbonId, {
         tanggal: tampilan.tanggal,
         diambilOleh: String(
           mentah.diambilOleh ?? mentah.namaPengambil ?? tampilan.pengambilan[0]?.diambilOleh ?? "",
@@ -289,22 +289,22 @@ function PiutangDetailContent({
       });
 
       silentReload();
-      toast.success("Perubahan bon disimpan.");
+      toast.success("Perubahan kasbon disimpan.");
       return true;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal menyimpan perubahan bon.");
+      toast.error(err instanceof Error ? err.message : "Gagal menyimpan perubahan kasbon.");
       return false;
     }
   };
   const [filterValues, setFilterValues] = useState<FilterValues>({});
   const [query, setQuery] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
-  const [pdfBonOpen, setPdfBonOpen] = useState(false);
+  const [pdfKasbonOpen, setPdfKasbonOpen] = useState(false);
   // HP: telepon disembunyikan, muncul saat nama diketuk
   const [showTelepon, setShowTelepon] = useState(false);
 
-  const tab: TabKey = searchParams.get("tab") === "pembayaran" ? "pembayaran" : "bon";
-  const bonParam = searchParams.get("bon");
+  const tab: TabKey = searchParams.get("tab") === "pembayaran" ? "pembayaran" : "kasbon";
+  const kasbonParam = searchParams.get("bon");
 
   const update = (fn: (p: URLSearchParams) => void) => {
     const next = new URLSearchParams(searchParams);
@@ -314,19 +314,19 @@ function PiutangDetailContent({
   const setTab = (key: TabKey) =>
     update((p) => {
       p.delete("bon");
-      if (key === "bon") p.delete("tab");
+      if (key === "kasbon") p.delete("tab");
       else p.set("tab", key);
     });
-  // Detail bon dibuka sebagai dropdown di bawah barisnya (satu bon terbuka sekaligus).
+  // Detail kasbon dibuka sebagai dropdown di bawah barisnya (satu kasbon terbuka sekaligus).
   // Disimpan di parameter ?bon= supaya bisa di-link.
   const toggleDetail = (id: string) =>
     update((p) => {
       if (p.get("bon") === id) p.delete("bon");
       else p.set("bon", id);
     });
-  // Dari tab Riwayat Pembayaran: pindah ke Daftar Kasbon dan buka bon-nya
-  const openBonInList = (id: string) => {
-    // pastikan bon yang dituju tidak tersaring
+  // Dari tab Riwayat Pembayaran: pindah ke Daftar Kasbon dan buka kasbon-nya
+  const openKasbonInList = (id: string) => {
+    // pastikan kasbon yang dituju tidak tersaring
     setFilterValues({});
     setQuery("");
     update((p) => {
@@ -335,13 +335,13 @@ function PiutangDetailContent({
     });
   };
 
-  const bonList = useMemo(
-    () => (data.bon ?? []).map((b) => toBonView(b, data.pelanggan.nama ?? "")),
+  const kasbonList = useMemo(
+    () => (data.bon ?? []).map((b) => toKasbonView(b, data.pelanggan.nama ?? "")),
     [data],
   );
 
-  // 1 bon = 1 hari: bon pada tanggal yang sama digabung jadi satu baris
-  const hariList = useMemo(() => groupByDay(bonList), [bonList]);
+  // 1 kasbon = 1 hari: kasbon pada tanggal yang sama digabung jadi satu baris
+  const hariList = useMemo(() => groupByDay(kasbonList), [kasbonList]);
 
   const hitungFilter = useMemo(
     () => ({
@@ -358,7 +358,7 @@ function PiutangDetailContent({
       if (filterValues.status === "lunas" && h.view.sisa > 0) return false;
       if (!q) return true;
       return (
-        h.bons.some((b) => b.kode.toLowerCase().includes(q)) ||
+        h.daftarKasbon.some((b) => b.kode.toLowerCase().includes(q)) ||
         `${hari(h.view.tanggal)} ${tgl(h.view.tanggal)}`.toLowerCase().includes(q)
       );
     });
@@ -400,13 +400,13 @@ function PiutangDetailContent({
     [pembayaranTerurut],
   );
 
-  // Satu bon gabungan untuk modal bayar: semua barang dari bon aktif hari itu.
-  // Kalau hanya ada satu bon, dipakai apa adanya.
-  const activeBon = useMemo<PiutangBon | null>(() => {
-    if (!activeBons || activeBons.length === 0) return null;
-    const raws = activeBons.map((b) => b.raw as PiutangBon);
+  // Satu kasbon gabungan untuk modal bayar: semua barang dari kasbon aktif hari itu.
+  // Kalau hanya ada satu kasbon, dipakai apa adanya.
+  const activeKasbon = useMemo<PiutangKasbon | null>(() => {
+    if (!daftarKasbonAktif || daftarKasbonAktif.length === 0) return null;
+    const raws = daftarKasbonAktif.map((b) => b.raw as PiutangKasbon);
     if (raws.length === 1) return raws[0];
-    const angka = (r: PiutangBon, k: "total" | "sisa") =>
+    const angka = (r: PiutangKasbon, k: "total" | "sisa") =>
       Number((r as unknown as Loose)[k] ?? 0);
     return {
       ...raws[0],
@@ -418,14 +418,14 @@ function PiutangDetailContent({
       ),
       total: raws.reduce((a, r) => a + angka(r, "total"), 0),
       sisa: raws.reduce((a, r) => a + angka(r, "sisa"), 0),
-    } as unknown as PiutangBon;
-  }, [activeBons]);
+    } as unknown as PiutangKasbon;
+  }, [daftarKasbonAktif]);
 
   const { pelanggan, totalSisa } = data;
   const limitPiutang = pelanggan.limitPiutang ?? 0;
 
   /* ----- Daftar Kasbon: filter + kolom (pola sama dengan halaman Piutang) ----- */
-  const bonFilters: FilterConfig[] = [
+  const kasbonFilters: FilterConfig[] = [
     {
       key: "status",
       label: "Status pembayaran",
@@ -449,7 +449,7 @@ function PiutangDetailContent({
   //  < sm  : No. Kasbon (+ tanggal & jumlah barang bertumpuk), Sisa tagihan (+ status)
   //  sm    : + Hari/Tanggal, Status
   //  md    : + Jumlah Barang, Total
-  const bonColumns: DataTableColumn<HariBon>[] = [
+  const kasbonColumns: DataTableColumn<HariKasbon>[] = [
     {
       id: "kode",
       header: "No. Kasbon",
@@ -467,7 +467,7 @@ function PiutangDetailContent({
       cell: (h) => (
         <>
           {hari(h.view.tanggal)}, {tgl(h.view.tanggal)}
-          {h.bons.length === 1 && (
+          {h.daftarKasbon.length === 1 && (
             <p className="text-xs text-app-muted">{jam(h.view.tanggal)} WIB</p>
           )}
         </>
@@ -539,7 +539,7 @@ function PiutangDetailContent({
         <ChevronDown
           aria-hidden="true"
           className={`mx-auto h-4 w-4 text-app-muted transition-transform ${
-            bonParam === h.id ? "rotate-180" : ""
+            kasbonParam === h.id ? "rotate-180" : ""
           }`}
         />
       ),
@@ -548,16 +548,16 @@ function PiutangDetailContent({
 
   const bayarPerItem = () => {
     if (paying) return;
-    const aktif = hariList.flatMap((h) => h.bons).filter((b) => b.sisa > 0);
+    const aktif = hariList.flatMap((h) => h.daftarKasbon).filter((b) => b.sisa > 0);
     if (aktif.length === 0) {
       toast.info("Tidak ada sisa piutang untuk dibayar.");
       return;
     }
-    setActiveBons(aktif);
+    setDaftarKasbonAktif(aktif);
   };
 
   const tutupBayar = () => {
-    setActiveBons(null);
+    setDaftarKasbonAktif(null);
   };
 
   const unduhPdf = async () => {
@@ -603,16 +603,16 @@ function PiutangDetailContent({
     ...(canPayPiutang
       ? [
           {
-            label: "Bayar Bon",
+            label: "Bayar Kasbon",
             icon: <Wallet className="h-4 w-4" />,
             onClick: bayarPerItem,
           },
         ]
       : []),
     {
-      label: "Lihat / Cetak / Bagikan PDF Bon",
+      label: "Lihat / Cetak / Bagikan PDF Kasbon",
       icon: <FileDown className="h-4 w-4" />,
-      onClick: () => setPdfBonOpen(true),
+      onClick: () => setPdfKasbonOpen(true),
     },
     {
       label: pdfLoading ? "Menyiapkan PDF..." : "Unduh PDF",
@@ -723,40 +723,40 @@ function PiutangDetailContent({
 
         {/* Area tabel: mengisi sisa tinggi layar */}
         <div className="min-h-0 min-w-0 flex-1">
-          {tab === "bon" ? (
+          {tab === "kasbon" ? (
             <DataTable
-              columns={bonColumns}
+              columns={kasbonColumns}
               scrollInside
               data={hariTersaring}
               getRowId={getHariId}
               onRowClick={(h) => toggleDetail(h.id)}
-              expandedRowId={bonParam}
+              expandedRowId={kasbonParam}
               renderExpanded={(h) => (
                 // pb-6 di HP: isi paling bawah tidak menempel ke footer pagination
                 <div className="pb-6 pt-1 sm:pb-1">
-                  <BonDetailPanel
-                    bon={h.view}
-                    bons={h.bons}
+                  <KasbonDetailPanel
+                    kasbon={h.view}
+                    daftarKasbon={h.daftarKasbon}
                     pembayaran={pembayaranTerurut.filter((p) =>
-                      h.bons.some((x) => x.kode === p.kodeBon),
+                      h.daftarKasbon.some((x) => x.kode === p.kodeBon),
                     )}
                     paying={paying}
                     canPay={canPayPiutang}
                     onBayar={(list) => {
-                      if (canPayPiutang) setActiveBons(list);
+                      if (canPayPiutang) setDaftarKasbonAktif(list);
                     }}
-                    onSimpan={canCreatePiutang ? simpanEditBon : undefined}
+                    onSimpan={canCreatePiutang ? simpanEditKasbon : undefined}
                   />
                 </div>
               )}
               search={query}
               onSearchChange={setQuery}
               searchPlaceholder="Cari nomor kasbon atau tanggal..."
-              filters={bonFilters}
+              filters={kasbonFilters}
               filterValues={filterValues}
               onFilterChange={setFilterValues}
               noun="kasbon"
-              emptyTitle={hariList.length === 0 ? "Belum ada bon" : "Kasbon tidak ditemukan"}
+              emptyTitle={hariList.length === 0 ? "Belum ada kasbon" : "Kasbon tidak ditemukan"}
               emptyDescription={
                 hariList.length === 0
                   ? "Kasbon pelanggan ini akan tampil di sini."
@@ -779,17 +779,17 @@ function PiutangDetailContent({
                   : undefined
               }
               onOpenKode={(kode) => {
-                const h = hariList.find((x) => x.bons.some((y) => y.kode === kode));
-                if (h) openBonInList(h.id);
+                const h = hariList.find((x) => x.daftarKasbon.some((y) => y.kode === kode));
+                if (h) openKasbonInList(h.id);
               }}
             />
           )}
         </div>
       </div>
 
-      <EksporPdfBonModal
-        open={pdfBonOpen}
-        onClose={() => setPdfBonOpen(false)}
+      <EksporPdfKasbonModal
+        open={pdfKasbonOpen}
+        onClose={() => setPdfKasbonOpen(false)}
         pelanggan={{
           nama: pelanggan.nama,
           telepon: pelanggan.telepon,
@@ -800,11 +800,11 @@ function PiutangDetailContent({
         pembayaran={pembayaranTerurut}
       />
 
-      {/* Drawer bayar bon per item */}
+      {/* Drawer bayar kasbon per item */}
       <PayItemModal
-        open={Boolean(activeBon) && canPayPiutang}
+        open={Boolean(activeKasbon) && canPayPiutang}
         onClose={tutupBayar}
-        bon={activeBon}
+        kasbon={activeKasbon}
         loading={paying}
         onConfirm={async (itemIds, metode, bukti) => {
           let buktiPayload: Awaited<ReturnType<typeof encodeImageFromUrl>> | undefined;
@@ -818,12 +818,12 @@ function PiutangDetailContent({
             );
             return;
           }
-          if (!activeBons) return;
+          if (!daftarKasbonAktif) return;
 
-          // Backend PER_ITEM hanya menerima barang dari satu bon,
-          // jadi barang yang dipilih dipisah per bon asalnya.
-          for (const [i, b] of activeBons.entries()) {
-            const raw = b.raw as PiutangBon;
+          // Backend PER_ITEM hanya menerima barang dari satu kasbon,
+          // jadi barang yang dipilih dipisah per kasbon asalnya.
+          for (const [i, b] of daftarKasbonAktif.entries()) {
+            const raw = b.raw as PiutangKasbon;
             const ids = itemIds.filter((id) => rawItems(raw).some((x) => x.id === id));
             if (ids.length === 0) continue;
             const berhasil = await pay(pelangganId, {
@@ -853,9 +853,9 @@ function PiutangDetailContent({
 
 /* ------------------- Detail kasbon (dropdown di bawah baris) ------------------- */
 
-function BonDetailPanel({
-  bon,
-  bons,
+function KasbonDetailPanel({
+  kasbon,
+  daftarKasbon,
   pembayaran,
   paying,
   canPay,
@@ -863,22 +863,22 @@ function BonDetailPanel({
   onSimpan,
 }: {
   /** Tampilan gabungan satu hari. */
-  bon: BonView;
-  /** Bon asli pada hari itu. */
-  bons: BonView[];
+  kasbon: KasbonView;
+  /** Kasbon asli pada hari itu. */
+  daftarKasbon: KasbonView[];
   pembayaran: Pembayaran[];
   paying: boolean;
   canPay: boolean;
-  /** Dipanggil dengan semua bon yang belum lunas pada hari itu. */
-  onBayar: (bons: BonView[]) => void;
-  /** Simpan perubahan barang (qty/harga) untuk satu bon; true jika berhasil. */
-  onSimpan?: (bonId: string, items: PerubahanItem[]) => Promise<boolean>;
+  /** Dipanggil dengan semua kasbon yang belum lunas pada hari itu. */
+  onBayar: (daftarKasbon: KasbonView[]) => void;
+  /** Simpan perubahan barang (qty/harga) untuk satu kasbon; true jika berhasil. */
+  onSimpan?: (kasbonId: string, items: PerubahanItem[]) => Promise<boolean>;
 }) {
-  const adaSisa = bons.some((x) => x.sisa > 0);
+  const adaSisa = daftarKasbon.some((x) => x.sisa > 0);
 
-  // Bon yang masih boleh diedit: belum ada pembayaran, belum lunas,
-  // dan bukan berasal dari transaksi kasir (bon manual tetap bisa diedit).
-  const bisaEdit = bons.filter((b) => {
+  // Kasbon yang masih boleh diedit: belum ada pembayaran, belum lunas,
+  // dan bukan berasal dari transaksi kasir (kasbon manual tetap bisa diedit).
+  const bisaEdit = daftarKasbon.filter((b) => {
     const raw = b.raw as Loose;
     return (
       b.dibayar === 0 &&
@@ -890,7 +890,7 @@ function BonDetailPanel({
 
   /* ----- Edit inline: nama, qty, dan harga diubah langsung di tabel ----- */
   type DraftItem = {
-    bonId: string;
+    kasbonId: string;
     itemId: string;
     nama: string;
     qty: string;
@@ -905,20 +905,20 @@ function BonDetailPanel({
   const [draft, setDraft] = useState<Record<string, DraftItem>>({});
 
   const idBisaEdit = new Set(bisaEdit.map((b) => b.id));
-  const bonAsalOf = (key: string) => bons.find((b) => key.startsWith(`${b.id}-`));
+  const kasbonAsalOf = (key: string) => daftarKasbon.find((b) => key.startsWith(`${b.id}-`));
   const idItemOf = (it: { key: string }) => String((it as unknown as Loose).id ?? it.key);
-  const kunci = (bonId: string, itemId: string) => `${bonId}:${itemId}`;
+  const kunci = (kasbonId: string, itemId: string) => `${kasbonId}:${itemId}`;
   const angkaQty = (v: string) => Number(v.replace(",", "."));
 
   const mulaiEdit = () => {
     const awal: Record<string, DraftItem> = {};
-    bon.pengambilan.forEach((g) => {
-      const asal = bonAsalOf(g.key);
+    kasbon.pengambilan.forEach((g) => {
+      const asal = kasbonAsalOf(g.key);
       if (!asal || !idBisaEdit.has(asal.id)) return;
       g.items.forEach((it) => {
         const itemId = idItemOf(it);
         awal[kunci(asal.id, itemId)] = {
-          bonId: asal.id,
+          kasbonId: asal.id,
           itemId,
           nama: it.nama,
           qty: String(it.qty),
@@ -947,8 +947,8 @@ function BonDetailPanel({
   const simpan = async () => {
     if (!onSimpan || saving) return;
 
-    // Kelompokkan barang yang berubah per bon asalnya
-    const perBon = new Map<string, PerubahanItem[]>();
+    // Kelompokkan barang yang berubah per kasbon asalnya
+    const perKasbon = new Map<string, PerubahanItem[]>();
     for (const d of Object.values(draft)) {
       const qty = angkaQty(d.qty);
       if (!d.nama.trim()) {
@@ -964,21 +964,21 @@ function BonDetailPanel({
         return;
       }
       if (d.nama === d.namaAwal && d.qty === d.qtyAwal && d.harga === d.hargaAwal) continue;
-      perBon.set(d.bonId, [
-        ...(perBon.get(d.bonId) ?? []),
+      perKasbon.set(d.kasbonId, [
+        ...(perKasbon.get(d.kasbonId) ?? []),
         { id: d.itemId, nama: d.nama.trim(), qty, harga: d.harga },
       ]);
     }
 
-    if (perBon.size === 0) {
+    if (perKasbon.size === 0) {
       batalEdit();
       return;
     }
 
     setSaving(true);
     setGalat("");
-    for (const [bonId, items] of perBon) {
-      const ok = await onSimpan(bonId, items);
+    for (const [kasbonId, items] of perKasbon) {
+      const ok = await onSimpan(kasbonId, items);
       if (!ok) {
         // Gagal: tetap di mode edit supaya bisa dicoba lagi
         setSaving(false);
@@ -997,18 +997,18 @@ function BonDetailPanel({
       {/* Barang per pengambilan */}
       <section aria-label="Barang kasbon" className="space-y-4">
         <h3 className="text-center text-xs font-bold uppercase tracking-wide text-app-text">Kasbon</h3>
-        {bon.pengambilan.length === 0 ? (
+        {kasbon.pengambilan.length === 0 ? (
           <p className="text-sm text-app-muted">Tidak ada data barang.</p>
         ) : (
-          bon.pengambilan.map((g) => {
-            // Bon asal pengambilan ini (key digabung "<idBon>-<key>" di groupByDay)
-            const bonAsal = bons.find((b) => g.key.startsWith(`${b.id}-`));
-            const bonLunas = bonAsal ? bonAsal.sisa <= 0 : false;
-            const mentah = bonAsal ? rawItems(bonAsal.raw as PiutangBon) : [];
+          kasbon.pengambilan.map((g) => {
+            // Kasbon asal pengambilan ini (key digabung "<idKasbon>-<key>" di groupByDay)
+            const kasbonAsal = daftarKasbon.find((b) => g.key.startsWith(`${b.id}-`));
+            const kasbonLunas = kasbonAsal ? kasbonAsal.sisa <= 0 : false;
+            const mentah = kasbonAsal ? rawItems(kasbonAsal.raw as PiutangKasbon) : [];
 
             // Jumlah per pengambilan ikut berubah saat qty/harga diedit
             const totalGroup = g.items.reduce((a, it) => {
-              const d = editing && bonAsal ? draft[kunci(bonAsal.id, idItemOf(it))] : undefined;
+              const d = editing && kasbonAsal ? draft[kunci(kasbonAsal.id, idItemOf(it))] : undefined;
               if (!d) return a + it.subtotal;
               const q = angkaQty(d.qty);
               return a + Math.round((Number.isFinite(q) ? q : 0) * d.harga);
@@ -1049,23 +1049,23 @@ function BonDetailPanel({
                     </TableHeader>
                     <TableBody>
                       {g.items.map((it) => {
-                        // Lunas kalau seluruh bonnya lunas, atau barangnya sendiri bertanda lunas
+                        // Lunas kalau seluruh kasbonnya lunas, atau barangnya sendiri bertanda lunas
                         // (dicek di data tampilan dan di data mentah dengan id yang sama).
                         const idItem = String((it as unknown as Loose).id ?? it.key);
                         const itemMentah = mentah.find((r) => String(r.id) === idItem);
                         const lunas =
-                          bonLunas ||
+                          kasbonLunas ||
                           penandaLunas(it) ||
                           (itemMentah ? penandaLunas(itemMentah) : false);
                         const coret = lunas ? "text-app-muted line-through" : "";
 
-                        // Draft hanya ada untuk barang pada bon yang boleh diedit
-                        const kd = bonAsal && editing ? draft[kunci(bonAsal.id, idItem)] : undefined;
+                        // Draft hanya ada untuk barang pada kasbon yang boleh diedit
+                        const kd = kasbonAsal && editing ? draft[kunci(kasbonAsal.id, idItem)] : undefined;
                         const qtyLive = kd ? angkaQty(kd.qty) : it.qty;
                         const subtotalLive = kd
                           ? Math.round((Number.isFinite(qtyLive) ? qtyLive : 0) * kd.harga)
                           : it.subtotal;
-                        const kdKey = bonAsal ? kunci(bonAsal.id, idItem) : "";
+                        const kdKey = kasbonAsal ? kunci(kasbonAsal.id, idItem) : "";
 
                         return (
                           <TableRow
@@ -1164,22 +1164,22 @@ function BonDetailPanel({
           })
         )}
 
-        {bon.pengambilan.length > 0 && (
+        {kasbon.pengambilan.length > 0 && (
           <dl className="ml-auto w-full max-w-xs space-y-1 border-t border-app-border pt-3 text-sm">
             <div className="flex items-center justify-between gap-4">
               <dt className="text-app-muted">Total</dt>
-              <dd className="font-semibold tabular-nums">{formatRupiah(bon.total)}</dd>
+              <dd className="font-semibold tabular-nums">{formatRupiah(kasbon.total)}</dd>
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-app-muted">Dibayar</dt>
-              <dd className="tabular-nums">{formatRupiah(bon.dibayar)}</dd>
+              <dd className="tabular-nums">{formatRupiah(kasbon.dibayar)}</dd>
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-app-muted">Sisa</dt>
               <dd
-                className={`font-semibold tabular-nums ${bon.sisa > 0 ? "text-danger" : "text-app-muted"}`}
+                className={`font-semibold tabular-nums ${kasbon.sisa > 0 ? "text-danger" : "text-app-muted"}`}
               >
-                {formatRupiah(bon.sisa)}
+                {formatRupiah(kasbon.sisa)}
               </dd>
             </div>
           </dl>
@@ -1218,7 +1218,7 @@ function BonDetailPanel({
             </>
           ) : (
             <>
-              {/* Hanya muncul kalau ada bon hari ini yang masih boleh diedit */}
+              {/* Hanya muncul kalau ada kasbon hari ini yang masih boleh diedit */}
               {onSimpan && bisaEdit.length > 0 && (
                 <Button
                   size="sm"
@@ -1226,18 +1226,18 @@ function BonDetailPanel({
                   className="!h-8 !rounded-lg !px-3 text-xs font-medium text-app-muted hover:text-app-text"
                   onClick={mulaiEdit}
                 >
-                  Edit Bon
+                  Edit Kasbon
                 </Button>
               )}
 
-              {/* Satu tombol untuk semua bon belum lunas pada hari ini */}
+              {/* Satu tombol untuk semua kasbon belum lunas pada hari ini */}
               {adaSisa && canPay && (
                 <Button
                   size="sm"
                   variant="primary"
                   className="!h-8 !rounded-lg !px-4 text-xs font-medium"
                   disabled={paying}
-                  onClick={() => onBayar(bons.filter((x) => x.sisa > 0))}
+                  onClick={() => onBayar(daftarKasbon.filter((x) => x.sisa > 0))}
                 >
                   Bayar
                 </Button>
@@ -1247,7 +1247,7 @@ function BonDetailPanel({
         </div>
       </section>
 
-      {/* Pembayaran untuk bon ini */}
+      {/* Pembayaran untuk kasbon ini */}
       <section aria-label="Pembayaran kasbon" className="space-y-2">
         <h3 className="text-center text-xs font-medium uppercase tracking-wide text-app-muted">Pembayaran</h3>
         {pembayaran.length === 0 ? (

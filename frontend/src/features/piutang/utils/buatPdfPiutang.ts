@@ -1,7 +1,7 @@
 import type { CellHookData } from "jspdf-autotable";
 import { formatAngka, formatRupiah } from "@/lib/format";
 import { alamatToko, getProfilToko } from "@/lib/profileToko";
-import { hari, jam, tgl, type BonView } from "../components/KasbonDetailDrawer";
+import { hari, jam, tgl, type KasbonView } from "../components/KasbonDetailDrawer";
 import type { Pembayaran } from "../components/KasbonDetailDrawer";
 import {
   DANGER,
@@ -30,7 +30,7 @@ const WARNING: Rgb = [180, 83, 9];
 const ALIGN_KASBON: Align[] = ["center", "left", "left", "right", "right", "right", "right", "center"];
 const ALIGN_BAYAR: Align[] = ["center", "left", "left", "left", "left", "right"];
 
-export interface PdfHariBon {
+export interface PdfHariKasbon {
   id: string;
   view: {
     kode: string;
@@ -40,23 +40,23 @@ export interface PdfHariBon {
     dibayar: number;
     itemCount: number;
   };
-  /** Di aplikasi berisi BonView lengkap; dipakai untuk rincian transaksi. */
-  bons: Array<{ kode: string } & Partial<BonView>>;
+  /** Di aplikasi berisi KasbonView lengkap; dipakai untuk rincian transaksi. */
+  daftarKasbon: Array<{ kode: string } & Partial<KasbonView>>;
 }
 
 export interface BuatPdfPiutangInput {
   pelanggan: { nama: string; telepon?: string | null; limitPiutang: number };
   totalSisa: number;
-  hariList: PdfHariBon[];
+  hariList: PdfHariKasbon[];
   pembayaran: Pembayaran[];
   /** Rincian transaksi (barang per pengambilan), sama seperti di drawer detail kasbon. */
-  bon?: BonView[];
-  /** Alternatif `bon`: dipanggil saat PDF dibuat untuk memuat rincian transaksi. */
-  muatBon?: () => Promise<BonView[]>;
+  kasbon?: KasbonView[];
+  /** Alternatif `kasbon`: dipanggil saat PDF dibuat untuk memuat rincian transaksi. */
+  muatKasbon?: () => Promise<KasbonView[]>;
   action?: AksiPdf;
 }
 
-function statusBon(v: PdfHariBon["view"]): string {
+function statusKasbon(v: PdfHariKasbon["view"]): string {
   if (v.sisa <= 0) return "Lunas";
   return v.dibayar > 0 ? "Cicilan" : "Belum Lunas";
 }
@@ -90,9 +90,9 @@ export async function buatPdfPiutang(
     (a, b) => waktu(b.view.tanggal) - waktu(a.view.tanggal),
   );
 
-  // Riwayat pembayaran dibatasi ke kode bon pada kelompok yang masih aktif.
+  // Riwayat pembayaran dibatasi ke kode kasbon pada kelompok yang masih aktif.
   const kodeAktif = new Set(
-    hariList.flatMap((h) => h.bons.length ? h.bons.map((b) => b.kode) : [h.view.kode])
+    hariList.flatMap((h) => h.daftarKasbon.length ? h.daftarKasbon.map((b) => b.kode) : [h.view.kode])
       .map((kode) => kode.trim()),
   );
   const pembayaran = input.pembayaran.filter(
@@ -222,13 +222,13 @@ export async function buatPdfPiutang(
   judulBagian("Daftar Kasbon");
   const kasbonRows = hariList.map((h, i) => [
     String(i + 1),
-    txt(h.bons.map((b) => b.kode).join(", ") || h.view.kode),
+    txt(h.daftarKasbon.map((b) => b.kode).join(", ") || h.view.kode),
     txt(`${hari(h.view.tanggal)}, ${tgl(h.view.tanggal)}`),
     txt(formatAngka(h.view.itemCount)),
     txt(formatRupiah(h.view.total)),
     txt(formatRupiah(h.view.dibayar)),
     txt(formatRupiah(h.view.sisa)),
-    txt(statusBon(h.view)),
+    txt(statusKasbon(h.view)),
   ]);
 
   const sumTotal = hariList.reduce((s, h) => s + h.view.total, 0);
@@ -271,7 +271,7 @@ export async function buatPdfPiutang(
         data.cell.styles.fontStyle = "bold";
       }
       if (data.column.index === 7) {
-        const s = statusBon(row.view);
+        const s = statusKasbon(row.view);
         data.cell.styles.fontStyle = "bold";
         data.cell.styles.textColor = s === "Lunas" ? SUCCESS : s === "Cicilan" ? WARNING : DANGER;
       }
@@ -281,12 +281,12 @@ export async function buatPdfPiutang(
   y = akhirTabel() + 12;
 
   /* Rincian transaksi */
-  // Urutan sumber: `bon` -> `muatBon` -> bons di dalam hariList (bila lengkap).
-  const bonDariHari = hariList
-    .flatMap((h) => h.bons)
-    .filter((b): b is BonView => Array.isArray(b.pengambilan) && typeof b.sisa === "number");
-  const bonSumber = input.bon ?? (input.muatBon ? await input.muatBon() : bonDariHari);
-  const bonRincian = bonSumber.filter((b) => b.sisa > 0);
+  // Urutan sumber: `kasbon` -> `muatKasbon` -> daftarKasbon di dalam hariList (bila lengkap).
+  const kasbonDariHari = hariList
+    .flatMap((h) => h.daftarKasbon)
+    .filter((b): b is KasbonView => Array.isArray(b.pengambilan) && typeof b.sisa === "number");
+  const kasbonSumber = input.kasbon ?? (input.muatKasbon ? await input.muatKasbon() : kasbonDariHari);
+  const kasbonRincian = kasbonSumber.filter((b) => b.sisa > 0);
   const batasBawah = PAGE_HEIGHT - 22;
   const pastikanRuang = (tinggi: number) => {
     if (y + tinggi > batasBawah) {
@@ -296,7 +296,7 @@ export async function buatPdfPiutang(
     }
   };
 
-  if (bonRincian.length === 0) {
+  if (kasbonRincian.length === 0) {
     judulBagian("Rincian Transaksi");
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
@@ -307,7 +307,7 @@ export async function buatPdfPiutang(
     judulBagian("Rincian Transaksi");
     y += 5;
 
-    bonRincian.forEach((b, indeksBon) => {
+    kasbonRincian.forEach((b, indeksKasbon) => {
       pastikanRuang(40);
 
       if (!b.pengambilan.length) {
@@ -321,7 +321,7 @@ export async function buatPdfPiutang(
       b.pengambilan.forEach((g) => {
         pastikanRuang(30);
 
-        /* Pengambilan N - kode bon, lalu hari/tanggal/jam */
+        /* Pengambilan N - kode kasbon, lalu hari/tanggal/jam */
         doc.setFont("helvetica", "bold");
         doc.setFontSize(10);
         setText(NEUTRAL);
@@ -387,7 +387,7 @@ export async function buatPdfPiutang(
         y = akhirTabel() + 7;
       });
 
-      /* Total, Dibayar, Sisa (per bon, rata kanan) */
+      /* Total, Dibayar, Sisa (per kasbon, rata kanan) */
       pastikanRuang(24);
       const labelX = RIGHT_X - 70;
       const barisTotal: Array<{ label: string; nilai: number; warna: Rgb; tebal: boolean }> = [
@@ -408,7 +408,7 @@ export async function buatPdfPiutang(
         y += 5.5;
       });
       garis(MARGIN_X, y - 1.5, RIGHT_X, 0.2, GARIS_BAGIAN);
-      if (indeksBon < bonRincian.length - 1) y += 8;
+      if (indeksKasbon < kasbonRincian.length - 1) y += 8;
     });
     y += 12;
   }

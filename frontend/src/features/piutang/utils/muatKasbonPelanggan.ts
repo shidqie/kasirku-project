@@ -1,7 +1,7 @@
-import type { BonView } from "../components/KasbonDetailDrawer";
+import type { KasbonView } from "../components/KasbonDetailDrawer";
 import type { PiutangSummaryItem } from "../types";
 import { piutangApi } from "../api";
-import { toBonView } from "./bonAdapter";
+import { toKasbonView } from "./kasbonAdapter";
 
 /** Batasi jumlah request berjalan bersamaan supaya server tidak kebanjiran. */
 function buatLimiter(maks: number) {
@@ -25,15 +25,15 @@ function buatLimiter(maks: number) {
 const batasi = buatLimiter(4);
 
 /**
- * Ambil bon satu pelanggan dari sumber yang sama dengan halaman detail
- * (piutangApi.detail) dan petakan dengan toBonView yang sama persis.
+ * Ambil kasbon satu pelanggan dari sumber yang sama dengan halaman detail
+ * (piutangApi.detail) dan petakan dengan toKasbonView yang sama persis.
  */
-async function ambilBonPelanggan(pelangganId: string): Promise<BonView[]> {
+async function ambilKasbonPelanggan(pelangganId: string): Promise<KasbonView[]> {
   const res = await piutangApi.detail(pelangganId);
   const nama = res.pelanggan.nama ?? "";
-  return (res.bon ?? []).map((b) => toBonView(b, nama));
+  return (res.bon ?? []).map((b) => toKasbonView(b, nama));
 }
 
-export const muatBonPelanggan = (
+export const muatKasbonPelanggan = (
   pelanggan: PiutangSummaryItem,
-): Promise<BonView[]> => batasi(() => ambilBonPelanggan(pelanggan.pelangganId));
+): Promise<KasbonView[]> => batasi(() => ambilKasbonPelanggan(pelanggan.pelangganId));

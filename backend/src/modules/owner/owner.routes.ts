@@ -13,6 +13,7 @@ import {
   ownerLinkController,
   ownerListPelangganController,
   ownerListPiutangController,
+  ownerListRiwayatKasbonController,
   ownerLoginController,
   ownerUpdateHargaController,
 } from "./owner.controller.js";
@@ -63,6 +64,12 @@ export async function ownerRoutes(app: FastifyInstance) {
     "/piutang",
     { preHandler: [authenticateOwner] },
     ownerCreateKasbonController
+  );
+
+  app.get(
+    "/piutang/riwayat",
+    { preHandler: [authenticateOwner] },
+    ownerListRiwayatKasbonController
   );
 
   app.get<{ Params: { pelangganId: string } }>(

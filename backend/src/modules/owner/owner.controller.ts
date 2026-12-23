@@ -15,6 +15,7 @@ import {
   getOwnerPiutangDetail,
   listOwnerPelanggan,
   listOwnerPiutang,
+  listOwnerRiwayatKasbon,
   updateOwnerItemHarga,
   validateOwnerLogin,
 } from "./owner.service.js";
@@ -51,6 +52,14 @@ export async function ownerListPiutangController(
 ) {
   const pelanggan = await listOwnerPiutang();
   return reply.send({ ok: true, data: { pelanggan } });
+}
+
+export async function ownerListRiwayatKasbonController(
+  _request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const bon = await listOwnerRiwayatKasbon();
+  return reply.send({ ok: true, data: { bon } });
 }
 
 export async function ownerDetailPiutangController(

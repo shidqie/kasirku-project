@@ -5,6 +5,7 @@ import {
   useMemo,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -29,12 +30,21 @@ import {
   Field,
   Input,
   RupiahInput,
+  Tabs,
   Tooltip,
 } from "@/components/ui";
 import { AddButton } from "@/components/ui/AppButtons";
 import { Stat, StatGroup } from "@/components/ui/Stat";
 import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
 import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/table/Table";
 import { AddKasbonForm } from "../components/AddKasbonForm";
 import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
 import { hari, jam, tgl } from "../components/KasbonDetailDrawer";
@@ -83,6 +93,8 @@ type OwnerBon = {
   sisa: number;
   status: string;
   diambilOleh?: string | null;
+  /** Kasir yang mencatat bon (atau kasir transaksi untuk bon checkout). */
+  kasir?: string | null;
   catatan?: string | null;
   /** Bon manual (bukan dari checkout kasir) boleh diubah/dibatalkan dari sini. */
   manual?: boolean;
@@ -90,6 +102,14 @@ type OwnerBon = {
   items: OwnerItem[];
   riwayat?: OwnerRiwayat[];
 };
+
+/** Bon pada tab Riwayat Kasbon: semua pelanggan, membawa nama pelanggan. */
+type OwnerRiwayatBon = OwnerBon & {
+  pelangganId: string;
+  pelangganNama: string;
+};
+
+type OwnerRiwayatHari = HariGabungan<OwnerRiwayatBon>;
 
 type OwnerPelangganOption = {
   id: string;
@@ -337,6 +357,65 @@ const statusTone = (status: string) => {
 
 const statusLabel = (status: string) => STATUS_LABEL[status] ?? status;
 
+/* ------------------- Satu baris = satu hari (bon digabung per tanggal) ------------------- */
+type HariGabungan<T extends OwnerBon> = {
+  /** Kunci hari (yyyy-mm-dd WIB), dipakai sebagai id baris dan penanda baris terbuka. */
+  id: string;
+  /** Bon asli pada hari itu, urut dari jam paling awal. */
+  bons: T[];
+  tanggal: string | null;
+  total: number;
+  terbayar: number;
+  sisa: number;
+  itemCount: number;
+  status: string;
+};
+
+type OwnerHari = HariGabungan<OwnerBon>;
+
+const dayKey = (iso: string | null, fallback: string) =>
+  iso
+    ? new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" })
+    : `tanpa-tanggal-${fallback}`;
+
+function groupByDay<T extends OwnerBon>(list: T[]): HariGabungan<T>[] {
+  const map = new Map<string, T[]>();
+  list.forEach((b) => {
+    const k = dayKey(b.tanggal, b.id);
+    map.set(k, [...(map.get(k) ?? []), b]);
+  });
+
+  const waktu = (b: T) => (b.tanggal ? new Date(b.tanggal).getTime() : 0);
+
+  return [...map.entries()].map(([id, group]) => {
+    const bons = [...group].sort((a, b) => waktu(a) - waktu(b));
+    // Bon batal tidak dihitung sebagai piutang hari itu.
+    const aktif = bons.filter((b) => b.status !== "DIBATALKAN");
+    const total = aktif.reduce((a, b) => a + b.total, 0);
+    const terbayar = aktif.reduce((a, b) => a + b.terbayar, 0);
+    const sisa = aktif.reduce((a, b) => a + b.sisa, 0);
+    const status =
+      aktif.length === 0
+        ? "DIBATALKAN"
+        : sisa <= 0
+          ? "LUNAS"
+          : terbayar > 0
+            ? "SEBAGIAN"
+            : "BELUM_LUNAS";
+
+    return {
+      id,
+      bons,
+      tanggal: bons[0].tanggal,
+      total,
+      terbayar,
+      sisa,
+      itemCount: aktif.reduce((a, b) => a + b.items.length, 0),
+      status,
+    };
+  });
+}
+
 /* ------------------------------ Pencarian ------------------------------ */
 const normalizeText = (s: string) =>
   s
@@ -396,6 +475,7 @@ function PelangganDetail({
   // Baris bon yang terbuka + draft inline edit berisi nama, qty, satuan, dan harga.
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, DraftItem>>({});
+  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [galat, setGalat] = useState("");
   const [openAdd, setOpenAdd] = useState(false);
@@ -428,31 +508,32 @@ function PelangganDetail({
   }, [load]);
 
   const daftar = bons ?? [];
+  const hariList = useMemo(() => groupByDay(daftar), [daftar]);
 
   const hitung = useMemo(
     () => ({
-      belum: daftar.filter((b) => b.sisa > 0).length,
-      lunas: daftar.filter((b) => b.sisa <= 0).length,
+      belum: hariList.filter((h) => h.sisa > 0).length,
+      lunas: hariList.filter((h) => h.sisa <= 0).length,
     }),
-    [daftar]
+    [hariList]
   );
 
-  const tersaring = useMemo(() => {
+  const hariTersaring = useMemo(() => {
     const q = normalizeText(query);
-    const hasil = daftar.filter((b) => {
-      if (filterValues.status === "belum" && b.sisa <= 0) return false;
-      if (filterValues.status === "lunas" && b.sisa > 0) return false;
+    const hasil = hariList.filter((h) => {
+      if (filterValues.status === "belum" && h.sisa <= 0) return false;
+      if (filterValues.status === "lunas" && h.sisa > 0) return false;
       if (!q) return true;
       return (
-        normalizeText(b.kodeBon).includes(q) ||
-        normalizeText(`${hari(b.tanggal)} ${tgl(b.tanggal)}`).includes(q)
+        h.bons.some((b) => normalizeText(b.kodeBon).includes(q)) ||
+        normalizeText(`${hari(h.tanggal)} ${tgl(h.tanggal)}`).includes(q)
       );
     });
 
     const terlama = filterValues.urutan === "terlama";
-    const waktu = (b: OwnerBon) => (b.tanggal ? new Date(b.tanggal).getTime() : 0);
+    const waktu = (h: OwnerHari) => (h.tanggal ? new Date(h.tanggal).getTime() : 0);
     return [...hasil].sort((a, b) => (terlama ? waktu(a) - waktu(b) : waktu(b) - waktu(a)));
-  }, [daftar, filterValues, query]);
+  }, [hariList, filterValues, query]);
 
   const totalSisa = useMemo(
     () => daftar.reduce((a, b) => a + Math.max(0, b.sisa), 0),
@@ -463,53 +544,88 @@ function PelangganDetail({
   /** Kembalikan isian tabel ke nilai bon tersimpan. */
   const resetDraft = () => {
     if (saving) return;
+    setEditing(false);
     setDraft({});
     setGalat("");
   };
 
-  const simpan = async (bon: OwnerBon) => {
+  /** Mulai edit inline: semua bon hari itu yang boleh diubah masuk draft. */
+  const mulaiEdit = (hari: OwnerHari) => {
+    const awal: Record<string, DraftItem> = {};
+    hari.bons.forEach((bon) => {
+      if (!bon.bisaEdit) return;
+      bon.items.forEach((it) => {
+        awal[it.id] = {
+          nama: it.nama,
+          qty: String(it.qty),
+          satuan: it.satuan ?? "pcs",
+          harga: it.harga,
+        };
+      });
+    });
+    setDraft(awal);
+    setGalat("");
+    setEditing(true);
+  };
+
+  const simpan = async (hari: OwnerHari) => {
     if (saving) return;
 
-    const items = bon.items.map((it) => {
-      const d = draft[it.id] ?? {
-        nama: it.nama,
-        qty: String(it.qty),
-        satuan: it.satuan ?? "pcs",
-        harga: it.harga,
-      };
-      return {
-        id: it.id,
-        namaItem: d.nama.trim(),
-        qty: Number(d.qty.replace(",", ".")),
-        satuan: d.satuan.trim() || "pcs",
-        harga: d.harga,
-      };
-    });
+    type ItemBersih = {
+      id: string;
+      namaItem: string;
+      qty: number;
+      satuan: string;
+      harga: number;
+    };
+    // Satu Simpan menyimpan semua bon hari itu yang isinya berubah.
+    const berubah: { bon: OwnerBon; items: ItemBersih[] }[] = [];
 
-    if (items.some((it) => !it.namaItem)) {
-      setGalat("Nama barang tidak boleh kosong.");
-      return;
-    }
-    if (items.some((it) => !Number.isFinite(it.qty) || it.qty <= 0)) {
-      setGalat("Qty harus lebih dari 0.");
-      return;
-    }
-    if (items.some((it) => !Number.isFinite(it.harga) || it.harga < 0)) {
-      setGalat("Harga tidak valid.");
-      return;
+    for (const bon of hari.bons) {
+      if (!bon.bisaEdit) continue;
+      const items: ItemBersih[] = bon.items.map((it) => {
+        const d = draft[it.id] ?? {
+          nama: it.nama,
+          qty: String(it.qty),
+          satuan: it.satuan ?? "pcs",
+          harga: it.harga,
+        };
+        return {
+          id: it.id,
+          namaItem: d.nama.trim(),
+          qty: Number(d.qty.replace(",", ".")),
+          satuan: d.satuan.trim() || "pcs",
+          harga: d.harga,
+        };
+      });
+
+      if (items.some((it) => !it.namaItem)) {
+        setGalat("Nama barang tidak boleh kosong.");
+        return;
+      }
+      if (items.some((it) => !Number.isFinite(it.qty) || it.qty <= 0)) {
+        setGalat("Qty harus lebih dari 0.");
+        return;
+      }
+      if (items.some((it) => !Number.isFinite(it.harga) || it.harga < 0)) {
+        setGalat("Harga tidak valid.");
+        return;
+      }
+
+      const adaPerubahan = bon.items.some((it, index) => {
+        const baru = items[index];
+        return (
+          baru.namaItem !== it.nama ||
+          baru.qty !== it.qty ||
+          baru.satuan !== (it.satuan ?? "pcs") ||
+          baru.harga !== it.harga
+        );
+      });
+      // Tidak ada perubahan: jangan buat riwayat baru.
+      if (adaPerubahan) berubah.push({ bon, items });
     }
 
-    // Tidak ada perubahan: jangan buat riwayat baru.
-    const berubah = bon.items.some((it, index) => {
-      const baru = items[index];
-      return (
-        baru.namaItem !== it.nama ||
-        baru.qty !== it.qty ||
-        baru.satuan !== (it.satuan ?? "pcs") ||
-        baru.harga !== it.harga
-      );
-    });
-    if (!berubah) {
+    if (berubah.length === 0) {
       resetDraft();
       return;
     }
@@ -517,16 +633,19 @@ function PelangganDetail({
     setSaving(true);
     setGalat("");
     try {
-      await ownerFetch(`/piutang/bon/${bon.id}`, token, {
-        method: "PATCH",
-        body: JSON.stringify({
-          tanggal: bon.tanggal ?? new Date().toISOString(),
-          diambilOleh: bon.diambilOleh ?? "",
-          catatan: bon.catatan ?? "",
-          items,
-        }),
-      });
+      for (const { bon, items } of berubah) {
+        await ownerFetch(`/piutang/bon/${bon.id}`, token, {
+          method: "PATCH",
+          body: JSON.stringify({
+            tanggal: bon.tanggal ?? new Date().toISOString(),
+            diambilOleh: bon.diambilOleh ?? "",
+            catatan: bon.catatan ?? "",
+            items,
+          }),
+        });
+      }
       setSaving(false);
+      setEditing(false);
       setDraft({});
       toast.success("Perubahan bon disimpan.");
       await load(true);
@@ -548,7 +667,7 @@ function PelangganDetail({
       });
       toast.success("Bon dibatalkan.");
       setBatalTarget(null);
-      if (openId === batalTarget.id) setOpenId(null);
+      setEditing(false);
       setDraft({});
       setGalat("");
       await load(true);
@@ -561,10 +680,11 @@ function PelangganDetail({
     }
   };
 
-  const toggleDetail = (bon: OwnerBon) => {
+  const toggleDetail = (h: OwnerHari) => {
     if (saving) return;
-    // Satu bon terbuka pada satu waktu; draft bon sebelumnya dibuang.
-    setOpenId((cur) => (cur === bon.id ? null : bon.id));
+    // Satu hari terbuka pada satu waktu; draft hari sebelumnya dibuang.
+    setOpenId((cur) => (cur === h.id ? null : h.id));
+    setEditing(false);
     setDraft({});
     setGalat("");
   };
@@ -590,13 +710,13 @@ function PelangganDetail({
     },
   ];
 
-  const columns: DataTableColumn<OwnerBon>[] = [
+  const columns: DataTableColumn<OwnerHari>[] = [
     {
       id: "kode",
       header: "No. Kasbon",
       headerClassName: "whitespace-nowrap",
       className: "text-sm font-medium [overflow-wrap:anywhere]",
-      cell: (b) => b.kodeBon,
+      cell: (h) => h.bons[0].kodeBon,
     },
     {
       id: "tanggal",
@@ -605,13 +725,15 @@ function PelangganDetail({
       hideBelow: "sm",
       headerClassName: "whitespace-nowrap",
       className: "text-sm",
-      cell: (b) => (
+      cell: (h) => (
         <>
-          {hari(b.tanggal)}, {tgl(b.tanggal)}
-          <p className="text-xs text-app-muted">{jam(b.tanggal)} WIB</p>
+          {hari(h.tanggal)}, {tgl(h.tanggal)}
+          {h.bons.length === 1 && (
+            <p className="text-xs text-app-muted">{jam(h.tanggal)} WIB</p>
+          )}
         </>
       ),
-      mobileCell: (b) => `${hari(b.tanggal)}, ${tgl(b.tanggal)}`,
+      mobileCell: (h) => `${hari(h.tanggal)}, ${tgl(h.tanggal)}`,
     },
     {
       id: "barang",
@@ -622,7 +744,7 @@ function PelangganDetail({
       nowrap: true,
       headerClassName: "whitespace-nowrap",
       className: "text-sm tabular-nums",
-      cell: (b) => `${b.items.length} barang`,
+      cell: (h) => `${h.itemCount} barang`,
     },
     {
       id: "total",
@@ -633,7 +755,7 @@ function PelangganDetail({
       nowrap: true,
       headerClassName: "whitespace-nowrap",
       className: "text-sm tabular-nums",
-      cell: (b) => formatRupiah(b.total),
+      cell: (h) => formatRupiah(h.total),
       mobileCell: () => null,
     },
     {
@@ -644,11 +766,11 @@ function PelangganDetail({
       nowrap: true,
       headerClassName: "whitespace-nowrap",
       className: "whitespace-nowrap text-xs font-semibold tabular-nums sm:text-sm",
-      cell: (b) => (
+      cell: (h) => (
         <div className="flex flex-col items-end gap-1">
-          <span>{formatRupiah(b.sisa)}</span>
+          <span>{formatRupiah(h.sisa)}</span>
           <span className="sm:hidden">
-            <Badge tone={statusTone(b.status)}>{statusLabel(b.status)}</Badge>
+            <Badge tone={statusTone(h.status)}>{statusLabel(h.status)}</Badge>
           </span>
         </div>
       ),
@@ -659,7 +781,7 @@ function PelangganDetail({
       width: "8rem",
       hideBelow: "sm",
       headerClassName: "whitespace-nowrap",
-      cell: (b) => <Badge tone={statusTone(b.status)}>{statusLabel(b.status)}</Badge>,
+      cell: (h) => <Badge tone={statusTone(h.status)}>{statusLabel(h.status)}</Badge>,
       mobileCell: () => null,
     },
     {
@@ -667,11 +789,11 @@ function PelangganDetail({
       header: <span className="sr-only">Detail</span>,
       width: "2.75rem",
       align: "center",
-      cell: (b) => (
+      cell: (h) => (
         <ChevronDown
           aria-hidden="true"
           className={`mx-auto h-4 w-4 text-app-muted transition-transform ${
-            openId === b.id ? "rotate-180" : ""
+            openId === h.id ? "rotate-180" : ""
           }`}
         />
       ),
@@ -764,26 +886,28 @@ function PelangganDetail({
         <DataTable
           columns={columns}
           scrollInside
-          data={tersaring}
-          getRowId={(b) => b.id}
+          data={hariTersaring}
+          getRowId={(h) => h.id}
           loading={loading}
           error={error}
           onRetry={() => load()}
           onRowClick={toggleDetail}
           expandedRowId={openId}
-          renderExpanded={(b) => (
+          renderExpanded={(h) => (
             <div className="pb-6 pt-1 sm:pb-1">
-              <BonPanel
-                bon={b}
+              <HariPanel
+                hari={h}
                 draft={draft}
+                editing={editing}
                 saving={saving}
-                galat={openId === b.id ? galat : ""}
+                galat={galat}
+                onMulaiEdit={() => mulaiEdit(h)}
+                onBatalEdit={resetDraft}
                 onDraft={(itemId, patch) =>
                   setDraft((d) => ({ ...d, [itemId]: { ...d[itemId], ...patch } }))
                 }
-                onCancel={resetDraft}
-                onSave={() => void simpan(b)}
-                onHapus={() => setBatalTarget(b)}
+                onSave={() => void simpan(h)}
+                onHapus={(bon) => setBatalTarget(bon)}
               />
             </div>
           )}
@@ -794,9 +918,9 @@ function PelangganDetail({
           filterValues={filterValues}
           onFilterChange={setFilterValues}
           noun="kasbon"
-          emptyTitle={daftar.length === 0 ? "Belum ada bon" : "Kasbon tidak ditemukan"}
+          emptyTitle={hariList.length === 0 ? "Belum ada bon" : "Kasbon tidak ditemukan"}
           emptyDescription={
-            daftar.length === 0
+            hariList.length === 0
               ? "Kasbon pelanggan ini akan tampil di sini."
               : query.trim()
                 ? `Tidak ada hasil untuk "${query.trim()}" dengan filter yang dipilih.`
@@ -833,242 +957,493 @@ function PelangganDetail({
   );
 }
 
-/* ------------------- Panel bon (dropdown di bawah baris) ------------------- */
-function BonPanel({
+/* ------------------- Kartu bon bersama (owner) ------------------- */
+type BonKartuData = Pick<
+  OwnerBon,
+  "kodeBon" | "status" | "tanggal" | "diambilOleh" | "kasir" | "terbayar"
+> & {
+  pelangganNama?: string;
+};
+
+function BonKartu({
   bon,
+  pelangganNama,
+  total,
+  sisa,
+  children,
+  footer,
+}: {
+  bon: BonKartuData;
+  pelangganNama?: string;
+  total: number;
+  sisa: number;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  return (
+    <article className="space-y-3 rounded-xl border border-app-border p-3 sm:p-4">
+      <header className="space-y-1">
+        <div className="flex items-start justify-between gap-3">
+          <p className="min-w-0 break-words text-sm font-semibold">{bon.kodeBon}</p>
+          <Badge tone={statusTone(bon.status)}>{statusLabel(bon.status)}</Badge>
+        </div>
+        <p className="text-xs text-app-muted">
+          {hari(bon.tanggal)}, {tgl(bon.tanggal)} · {jam(bon.tanggal)} WIB
+        </p>
+      </header>
+
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+        {pelangganNama !== undefined && (
+          <div className="min-w-0">
+            <dt className="text-xs text-app-muted">Pelanggan</dt>
+            <dd className="break-words font-medium">{pelangganNama}</dd>
+          </div>
+        )}
+        <div className="min-w-0">
+          <dt className="text-xs text-app-muted">Diambil oleh</dt>
+          <dd className="break-words font-medium">{bon.diambilOleh || "—"}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-xs text-app-muted">Kasir</dt>
+          <dd className="break-words font-medium">{bon.kasir || "—"}</dd>
+        </div>
+      </dl>
+
+      {children}
+
+      <dl className="ml-auto w-full max-w-xs space-y-1 border-t border-app-border pt-3 text-sm">
+        <div className="flex items-center justify-between gap-4">
+          <dt className="text-app-muted">Total</dt>
+          <dd className="tabular-nums">{formatRupiah(total)}</dd>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <dt className="text-app-muted">Dibayar</dt>
+          <dd className="tabular-nums">{formatRupiah(bon.terbayar)}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4">
+          <dt className="text-sm font-medium">Sisa</dt>
+          <dd
+            className={`text-base font-bold tabular-nums ${
+              sisa > 0 ? "text-danger" : "text-app-muted"
+            }`}
+          >
+            {formatRupiah(sisa)}
+          </dd>
+        </div>
+      </dl>
+
+      {footer}
+    </article>
+  );
+}
+
+/** Daftar barang bon (baca saja): 2 baris per barang di HP, tabel di layar lebar. */
+function BonItemTampil({
+  items,
+  bonLunas,
+}: {
+  items: OwnerItem[];
+  bonLunas: boolean;
+}) {
+  if (items.length === 0) {
+    return <p className="text-sm text-app-muted">Tidak ada data barang.</p>;
+  }
+
+  return (
+    <>
+      <ul className="divide-y divide-app-border sm:hidden">
+        {items.map((it) => {
+          const lunas = bonLunas || Boolean(it.lunas);
+          const coret = lunas ? "text-app-muted line-through" : "";
+          return (
+            <li key={it.id} className={`space-y-0.5 py-2 first:pt-0 last:pb-0 ${lunas ? "opacity-60" : ""}`}>
+              <div className="flex items-start justify-between gap-3 text-sm">
+                <span className={`min-w-0 break-words font-medium ${coret}`}>{it.nama}</span>
+                <span className={`shrink-0 tabular-nums ${coret}`}>
+                  {formatRupiah(it.subtotal ?? it.qty * it.harga)}
+                </span>
+              </div>
+              <p className={`text-xs text-app-muted tabular-nums ${lunas ? "line-through" : ""}`}>
+                {it.qty} {it.satuan ?? "pcs"} × {formatRupiah(it.harga)}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="hidden overflow-x-auto text-sm sm:block [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
+        <Table density="compact" stickyHeader={false}>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Nama Barang</TableHead>
+              <TableHead align="right">Qty</TableHead>
+              <TableHead align="right">Harga</TableHead>
+              <TableHead align="right">Jumlah</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((it) => {
+              const lunas = bonLunas || Boolean(it.lunas);
+              const coret = lunas ? "text-app-muted line-through" : "";
+              return (
+                <TableRow key={it.id} className={`hover:bg-transparent ${lunas ? "opacity-60" : ""}`}>
+                  <TableCell className={`align-top [overflow-wrap:anywhere] ${coret}`}>
+                    {it.nama}
+                  </TableCell>
+                  <TableCell align="right" className={`align-top tabular-nums ${coret}`}>
+                    {it.qty} {it.satuan ?? "pcs"}
+                  </TableCell>
+                  <TableCell align="right" className={`align-top tabular-nums ${coret}`}>
+                    {formatRupiah(it.harga)}
+                  </TableCell>
+                  <TableCell align="right" className={`align-top tabular-nums ${coret}`}>
+                    {formatRupiah(it.subtotal ?? it.qty * it.harga)}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </>
+  );
+}
+
+/* ------------------- Panel hari (dropdown di bawah baris) ------------------- */
+function HariPanel({
+  hari,
   draft,
+  editing,
   saving,
   galat,
+  onMulaiEdit,
+  onBatalEdit,
   onDraft,
-  onCancel,
   onSave,
   onHapus,
 }: {
-  bon: OwnerBon;
+  hari: OwnerHari;
   draft: Record<string, DraftItem>;
+  editing: boolean;
   saving: boolean;
   galat: string;
+  onMulaiEdit: () => void;
+  onBatalEdit: () => void;
   onDraft: (itemId: string, patch: Partial<DraftItem>) => void;
-  onCancel: () => void;
   onSave: () => void;
-  onHapus: () => void;
+  onHapus: (bon: OwnerBon) => void;
 }) {
-  // Bon manual yang belum dibayar boleh diedit langsung di tabel.
-  const bisaUbah = Boolean(bon.bisaEdit);
-  const draftOf = (it: OwnerItem): DraftItem =>
-    draft[it.id] ?? {
-      nama: it.nama,
-      qty: String(it.qty),
-      satuan: it.satuan ?? "pcs",
-      harga: it.harga,
-    };
   const angkaQty = (v: string) => Number(v.replace(",", "."));
 
-  /** Draft baris selalu lengkap, supaya perubahan satu kolom tidak menghapus kolom lain. */
-  const ubah = (it: OwnerItem, patch: Partial<DraftItem>) =>
-    onDraft(it.id, { ...draftOf(it), ...patch });
+  /** Jumlah satu pengambilan, ikut isian yang sedang diubah. */
+  const totalBon = (bon: OwnerBon) =>
+    bon.items.reduce((a, it) => {
+      const d = draft[it.id];
+      if (!d) return a + (it.subtotal ?? it.qty * it.harga);
+      const qty = angkaQty(d.qty);
+      return (
+        a + Math.round((Number.isFinite(qty) ? qty : 0) * (Number.isFinite(d.harga) ? d.harga : 0))
+      );
+    }, 0);
 
-  const berubah = bon.items.some((it) => {
-    const d = draftOf(it);
-    return (
-      d.nama.trim() !== it.nama ||
-      angkaQty(d.qty) !== it.qty ||
-      (d.satuan.trim() || "pcs") !== (it.satuan ?? "pcs") ||
-      d.harga !== it.harga
-    );
-  });
-
-  const totalLive = bon.items.reduce((a, it) => {
-    const d = draftOf(it);
-    const qty = angkaQty(d.qty);
-    const harga = d.harga;
-    return a + Math.round((Number.isFinite(qty) ? qty : 0) * (Number.isFinite(harga) ? harga : 0));
-  }, 0);
-
+  const bisaEdit = hari.bons.filter((b) => b.bisaEdit);
+  const aktif = hari.bons.filter((b) => b.status !== "DIBATALKAN");
+  const totalLive = aktif.reduce((a, b) => a + totalBon(b), 0);
+  const terbayar = aktif.reduce((a, b) => a + b.terbayar, 0);
   // Sisa mengikuti isian yang sedang diubah, bukan nilai tersimpan.
-  const sisaLive = bisaUbah ? Math.max(0, totalLive - bon.terbayar) : bon.sisa;
+  const sisaLive = Math.max(0, totalLive - terbayar);
 
   return (
-    <div className="space-y-5">
-      <section aria-label="Barang kasbon" className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h3 className="text-xs font-bold uppercase tracking-wide text-app-text">Kasbon</h3>
-          <p className="text-xs text-app-muted">
-            {bon.kodeBon} · {hari(bon.tanggal)}, {tgl(bon.tanggal)} · {jam(bon.tanggal)} WIB
-          </p>
-        </div>
+    // [&_th]:!static: header kolom tabel di dalam dropdown tidak boleh sticky
+    // (hanya header tabel utama yang menempel di atas area scroll).
+    <div className="space-y-5 sm:space-y-6 [&_th]:!static">
+      {/* Barang per pengambilan */}
+      <section aria-label="Barang kasbon" className="space-y-4">
+        <h3 className="text-center text-xs font-bold uppercase tracking-wide text-app-text">
+          Kasbon
+        </h3>
 
-        {bon.items.length === 0 ? (
+        {hari.bons.length === 0 ? (
           <p className="text-sm text-app-muted">Tidak ada data barang.</p>
         ) : (
-          <div className="text-xs sm:text-sm">
-            {/* Desktop: header kolom. HP: label kecil per kolom. */}
-            <div className="hidden gap-3 border-b border-app-border pb-2 text-xs font-medium text-app-muted sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_9rem_8rem]">
-              <span>Nama Barang</span>
-              <span className="text-right">Qty</span>
-              <span className="text-right">Harga</span>
-              <span className="text-right">Jumlah</span>
-            </div>
-
-            <div className="divide-y divide-app-border">
-              {bon.items.map((it) => {
-                const d = draftOf(it);
-                const qty = angkaQty(d.qty);
-                const harga = d.harga;
-                return (
+          hari.bons.map((bon) => {
+            // Bon manual yang belum dibayar boleh diedit langsung di tabel.
+            const bisaUbah = Boolean(bon.bisaEdit);
+            const bonLunas = bon.sisa <= 0;
+            const total = totalBon(bon);
+            const sisa = Math.max(0, total - bon.terbayar);
+            const sedangEdit = editing && bisaUbah;
+            return (
+              <BonKartu
+                key={bon.id}
+                bon={bon}
+                total={total}
+                sisa={sisa}
+                footer={
+                  <>
+                    <RiwayatBon riwayat={bon.riwayat ?? []} />
+                    {bisaUbah && !editing && (
+                      <div className="flex justify-end">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="!h-8 !rounded-lg !px-3 text-xs font-medium text-danger hover:text-danger"
+                          onClick={() => onHapus(bon)}
+                        >
+                          Batalkan bon
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                }
+              >
+                {bon.items.length === 0 ? (
+                  <p className="text-sm text-app-muted">Tidak ada data barang.</p>
+                ) : !sedangEdit ? (
+                  <BonItemTampil items={bon.items} bonLunas={bonLunas} />
+                ) : (
+                  // Kolom pertama & terakhir dirapatkan ke tepi supaya sejajar dengan teks di atasnya
                   <div
-                    key={it.id}
-                    className="grid grid-cols-2 gap-x-3 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_7rem_9rem_8rem] sm:items-center sm:gap-3"
+                    className={`overflow-x-auto text-xs sm:text-sm [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0 ${
+                      editing && bisaUbah
+                        ? "[&_td]:!px-1 [&_th]:!px-1 sm:[&_td]:!px-3 sm:[&_th]:!px-3 [&_td:first-child]:!pl-0 [&_td:last-child]:!pr-0 [&_th:first-child]:!pl-0 [&_th:last-child]:!pr-0"
+                        : ""
+                    }`}
                   >
-                    <div className="col-span-2 min-w-0 sm:col-span-1">
-                      {bisaUbah ? (
-                        <Input
-                          inputSize="sm"
-                          variant="underline"
-                          type="text"
-                          aria-label={`Nama barang ${it.nama}`}
-                          value={d.nama}
-                          disabled={saving}
-                          invalid={!d.nama.trim()}
-                          onChange={(e) => ubah(it, { nama: e.target.value })}
-                        />
-                      ) : (
-                        <span className="[overflow-wrap:anywhere]">{it.nama}</span>
-                      )}
-                    </div>
+                    <Table
+                      density="compact"
+                      stickyHeader={false}
+                      className={
+                        editing && bisaUbah
+                          ? "min-w-[19rem] table-fixed sm:min-w-0 sm:table-auto"
+                          : undefined
+                      }
+                    >
+                      <TableHeader>
+                        <TableRow className="hover:bg-transparent">
+                          <TableHead>Nama Barang</TableHead>
+                          <TableHead
+                            align="right"
+                            className={
+                              editing && bisaUbah ? "w-12 sm:w-auto" : undefined
+                            }
+                          >
+                            Qty
+                          </TableHead>
+                          <TableHead
+                            align="right"
+                            className={
+                              editing && bisaUbah ? "w-[6.25rem] sm:w-auto" : undefined
+                            }
+                          >
+                            Harga
+                          </TableHead>
+                          <TableHead
+                            align="right"
+                            className={
+                              editing && bisaUbah ? "w-20 sm:w-auto" : undefined
+                            }
+                          >
+                            Jumlah
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {bon.items.map((it) => {
+                          const lunas = bonLunas || Boolean(it.lunas);
+                          const coret = lunas ? "text-app-muted line-through" : "";
+                          // Draft hanya ada untuk barang pada bon yang boleh diedit
+                          const kd = editing && bisaUbah ? draft[it.id] : undefined;
+                          const qtyLive = kd ? angkaQty(kd.qty) : it.qty;
+                          const subtotalLive = kd
+                            ? Math.round(
+                                (Number.isFinite(qtyLive) ? qtyLive : 0) * kd.harga
+                              )
+                            : (it.subtotal ?? it.qty * it.harga);
 
-                    <div className="min-w-0">
-                      <span className="mb-1 block text-[11px] text-app-muted sm:hidden">Qty</span>
-                      {bisaUbah ? (
-                        <div className="flex items-center justify-start gap-1.5 sm:justify-end">
-                          <div className="w-16">
-                            <Input
-                              inputSize="sm"
-                              variant="underline"
-                              type="text"
-                              inputMode="decimal"
-                              aria-label={`Qty ${it.nama}`}
-                              className="text-left sm:text-right"
-                              value={d.qty}
-                              disabled={saving}
-                              invalid={!Number.isFinite(qty) || qty <= 0}
-                              onChange={(e) => ubah(it, { qty: e.target.value })}
-                            />
-                          </div>
-                          <span className="text-app-muted">{d.satuan || "pcs"}</span>
-                        </div>
-                      ) : (
-                        <span className="block whitespace-nowrap text-left tabular-nums sm:text-right">
-                          {it.qty} {it.satuan ?? "pcs"}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="min-w-0">
-                      <span className="mb-1 block text-[11px] text-app-muted sm:hidden">Harga</span>
-                      {bisaUbah ? (
-                        <RupiahInput
-                          inputSize="sm"
-                          variant="underline"
-                          aria-label={`Harga ${it.nama}`}
-                          className="pl-8 text-left sm:pl-9 sm:text-right"
-                          value={d.harga}
-                          disabled={saving}
-                          invalid={!Number.isFinite(harga) || harga < 0}
-                          onValueChange={(h) => ubah(it, { harga: h })}
-                        />
-                      ) : (
-                        <span className="block whitespace-nowrap text-left tabular-nums sm:text-right">
-                          {formatRupiah(it.harga)}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="col-span-2 flex items-baseline justify-end gap-2 sm:col-span-1">
-                      <span className="text-[11px] text-app-muted sm:hidden">Jumlah</span>
-                      <span className="whitespace-nowrap tabular-nums">
-                        {formatRupiah(
-                          Math.round(
-                            (Number.isFinite(qty) ? qty : 0) *
-                              (Number.isFinite(harga) ? harga : 0)
-                          )
-                        )}
-                      </span>
-                    </div>
+                          return (
+                            <TableRow
+                              key={it.id}
+                              className={`hover:bg-transparent ${lunas ? "opacity-60" : ""}`}
+                            >
+                              <TableCell
+                                className={`${kd ? "align-middle" : "align-top"} [overflow-wrap:anywhere] ${coret}`}
+                              >
+                                {kd ? (
+                                  <div className="min-w-0">
+                                    <Input
+                                      inputSize="sm"
+                                      variant="underline"
+                                      type="text"
+                                      aria-label={`Nama barang ${it.nama}`}
+                                      placeholder="Nama barang"
+                                      className="text-xs sm:text-sm"
+                                      value={kd.nama}
+                                      disabled={saving}
+                                      invalid={!kd.nama.trim()}
+                                      onChange={(e) => onDraft(it.id, { nama: e.target.value })}
+                                    />
+                                  </div>
+                                ) : (
+                                  it.nama
+                                )}
+                              </TableCell>
+                              <TableCell
+                                align="right"
+                                className={`${kd ? "align-middle" : "align-top"} tabular-nums ${coret}`}
+                              >
+                                {kd ? (
+                                  <div className="flex items-center justify-end gap-0 sm:gap-1.5">
+                                    <div className="w-full sm:w-20">
+                                      <Input
+                                        inputSize="sm"
+                                        variant="underline"
+                                        type="text"
+                                        inputMode="decimal"
+                                        aria-label={`Qty ${it.nama}`}
+                                        className="text-right text-xs sm:text-sm"
+                                        value={kd.qty}
+                                        disabled={saving}
+                                        invalid={
+                                          !Number.isFinite(angkaQty(kd.qty)) ||
+                                          angkaQty(kd.qty) <= 0
+                                        }
+                                        onChange={(e) => onDraft(it.id, { qty: e.target.value })}
+                                      />
+                                    </div>
+                                    <span className="hidden text-app-muted sm:inline">
+                                      {kd.satuan || "pcs"}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <>
+                                    {it.qty} {it.satuan ?? "pcs"}
+                                  </>
+                                )}
+                              </TableCell>
+                              <TableCell
+                                align="right"
+                                className={`${kd ? "align-middle" : "align-top"} tabular-nums ${coret}`}
+                              >
+                                {kd ? (
+                                  <div className="ml-auto w-full sm:w-36">
+                                    <RupiahInput
+                                      inputSize="sm"
+                                      variant="underline"
+                                      aria-label={`Harga ${it.nama}`}
+                                      className="!pl-7 text-right text-xs sm:!pl-9 sm:text-sm"
+                                      value={kd.harga}
+                                      disabled={saving}
+                                      invalid={kd.harga < 0}
+                                      onValueChange={(v) => onDraft(it.id, { harga: v })}
+                                    />
+                                  </div>
+                                ) : (
+                                  formatRupiah(it.harga)
+                                )}
+                              </TableCell>
+                              <TableCell
+                                align="right"
+                                className={`${kd ? "align-middle" : "align-top"} tabular-nums ${coret}`}
+                              >
+                                {formatRupiah(subtotalLive)}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
                   </div>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-end gap-6 border-t border-app-border pt-3 font-semibold">
-              <span>Jumlah</span>
-              <span className="tabular-nums">{formatRupiah(totalLive)}</span>
-            </div>
-          </div>
+                )}
+              </BonKartu>
+            );
+          })
         )}
 
-        <dl className="ml-auto w-full max-w-xs space-y-1 border-t border-app-border pt-3 text-sm">
-          <div className="flex items-center justify-between gap-4">
-            <dt className="text-app-muted">Dibayar</dt>
-            <dd className="tabular-nums">{formatRupiah(bon.terbayar)}</dd>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <dt className="text-app-muted">Sisa</dt>
-            <dd
-              className={`font-semibold tabular-nums ${
-                sisaLive > 0 ? "text-danger" : "text-app-muted"
-              }`}
-            >
-              {formatRupiah(sisaLive)}
-            </dd>
-          </div>
-        </dl>
+        {hari.bons.length > 0 && (
+          <dl className="ml-auto w-full max-w-xs space-y-1 border-t border-app-border pt-3 text-sm">
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-app-muted">Total</dt>
+              <dd className="font-semibold tabular-nums">{formatRupiah(totalLive)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-app-muted">Dibayar</dt>
+              <dd className="tabular-nums">{formatRupiah(terbayar)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-app-muted">Sisa</dt>
+              <dd
+                className={`font-semibold tabular-nums ${
+                  sisaLive > 0 ? "text-danger" : "text-app-muted"
+                }`}
+              >
+                {formatRupiah(sisaLive)}
+              </dd>
+            </div>
+          </dl>
+        )}
 
-        {bisaUbah && (
+        {editing && (
           <p className="text-xs text-app-muted">
-            Ubah nama, qty, atau harga langsung, lalu tekan Simpan.
+            Ubah nama, qty, atau harga langsung di tabel, lalu tekan Simpan.
           </p>
         )}
         {galat && <Alert tone="danger">{galat}</Alert>}
 
         <div className="flex items-center gap-1 [&>*]:flex-1 sm:flex-wrap sm:justify-end sm:[&>*]:flex-none">
-          {bisaUbah &&
-            (berubah ? (
-              <>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="!h-8 !rounded-lg !px-3 text-xs font-medium"
-                  disabled={saving}
-                  onClick={onCancel}
-                >
-                  Batal
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  className="!h-8 !rounded-lg !px-4 text-xs font-medium"
-                  loading={saving}
-                  onClick={onSave}
-                >
-                  Simpan
-                </Button>
-              </>
-            ) : (
+          {editing ? (
+            <>
               <Button
                 size="sm"
                 variant="ghost"
-                className="!h-8 !rounded-lg !px-3 text-xs font-medium text-danger hover:text-danger"
-                onClick={onHapus}
+                className="!h-8 !rounded-lg !px-3 text-xs font-medium"
+                disabled={saving}
+                onClick={onBatalEdit}
               >
-                Batalkan bon
+                Batal
               </Button>
-            ))}
+              <Button
+                size="sm"
+                variant="primary"
+                className="!h-8 !rounded-lg !px-4 text-xs font-medium"
+                loading={saving}
+                onClick={onSave}
+              >
+                Simpan
+              </Button>
+            </>
+          ) : (
+            bisaEdit.length > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="!h-8 !rounded-lg !px-3 text-xs font-medium text-app-muted hover:text-app-text"
+                onClick={onMulaiEdit}
+              >
+                Edit Bon
+              </Button>
+            )
+          )}
         </div>
       </section>
-
-      <RiwayatBon riwayat={bon.riwayat ?? []} />
     </div>
+  );
+}
+
+/* ------------------- Detail bon pada tab Riwayat Kasbon (baca saja) ------------------- */
+function RiwayatBonHari({ bon }: { bon: OwnerRiwayatBon }) {
+  const bonLunas = bon.sisa <= 0;
+
+  return (
+    <BonKartu
+      bon={bon}
+      pelangganNama={bon.pelangganNama}
+      total={bon.total}
+      sisa={bon.sisa}
+      footer={<RiwayatBon riwayat={bon.riwayat ?? []} />}
+    >
+      <BonItemTampil items={bon.items} bonLunas={bonLunas} />
+    </BonKartu>
   );
 }
 
@@ -1124,41 +1499,55 @@ const ringkasPerubahan = (p: NonNullable<RiwayatDetail["perubahan"]>[number]) =>
 };
 
 function RiwayatBon({ riwayat }: { riwayat: OwnerRiwayat[] }) {
+  const [open, setOpen] = useState(false);
   if (riwayat.length === 0) return null;
 
   return (
     <section aria-label="Riwayat perubahan bon" className="space-y-2 border-t border-app-border pt-3">
-      <h3 className="text-center text-xs font-medium uppercase tracking-wide text-app-muted">
-        Riwayat Perubahan
-      </h3>
-      <ul className="space-y-2 text-sm">
-        {riwayat.map((r) => {
-          const detail = (r.detail ?? {}) as RiwayatDetail;
-          return (
-            <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-              <div className="min-w-0">
-                <p className="font-medium">{labelAksi(r.aksi, detail)}</p>
-                {(detail.perubahan?.length || detail.dihapus?.length) && (
-                  <ul className="mt-1 space-y-0.5 text-xs text-app-muted">
-                    {detail.perubahan?.map((p, i) => (
-                      <li key={`ubah-${i}`}>{ringkasPerubahan(p)}</li>
-                    ))}
-                    {detail.dihapus?.map((p, i) => (
-                      <li key={`hapus-${i}`}>
-                        − {p.namaItem} {p.qty} × {formatRupiah(p.harga)}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <p className="shrink-0 text-xs text-app-muted">
-                {formatTanggalWaktu(r.createdAt)}
-                {r.oleh ? ` · ${r.oleh}` : ""}
-              </p>
-            </li>
-          );
-        })}
-      </ul>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        aria-expanded={open}
+        className="!h-auto w-full !justify-between !rounded-lg !px-0 !py-1 text-xs font-medium text-app-muted hover:text-app-text"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>Riwayat Perubahan ({riwayat.length})</span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`}
+        />
+      </Button>
+      {open && (
+        <ul className="space-y-2 text-sm">
+          {riwayat.map((r) => {
+            const detail = (r.detail ?? {}) as RiwayatDetail;
+            return (
+              <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                <div className="min-w-0">
+                  <p className="font-medium">{labelAksi(r.aksi, detail)}</p>
+                  {(detail.perubahan?.length || detail.dihapus?.length) && (
+                    <ul className="mt-1 space-y-0.5 text-xs text-app-muted">
+                      {detail.perubahan?.map((p, i) => (
+                        <li key={`ubah-${i}`}>{ringkasPerubahan(p)}</li>
+                      ))}
+                      {detail.dihapus?.map((p, i) => (
+                        <li key={`hapus-${i}`}>
+                          − {p.namaItem} {p.qty} × {formatRupiah(p.harga)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <p className="shrink-0 text-xs text-app-muted">
+                  {formatTanggalWaktu(r.createdAt)}
+                  {r.oleh ? ` · ${r.oleh}` : ""}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
@@ -1173,6 +1562,14 @@ function OwnerContent({ token, onLogout }: { token: string; onLogout: () => void
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<OwnerPelanggan | null>(null);
   const [openAdd, setOpenAdd] = useState(false);
+  const [tab, setTab] = useState("daftar");
+  const [riwayat, setRiwayat] = useState<OwnerRiwayatBon[] | null>(null);
+  const [loadingRiwayat, setLoadingRiwayat] = useState(false);
+  const [errorRiwayat, setErrorRiwayat] = useState<string | null>(null);
+  const [riwayatQuery, setRiwayatQuery] = useState("");
+  const [riwayatFilter, setRiwayatFilter] = useState<FilterValues>({});
+  const [riwayatOpenId, setRiwayatOpenId] = useState<string | null>(null);
+  const deferredRiwayatQuery = useDeferredValue(riwayatQuery);
   const query = searchParams.get("q") ?? "";
   const deferredQuery = useDeferredValue(query);
 
@@ -1205,6 +1602,65 @@ function OwnerContent({ token, onLogout }: { token: string; onLogout: () => void
   useEffect(() => {
     load();
   }, [load]);
+
+  const loadRiwayat = useCallback(async () => {
+    setLoadingRiwayat(true);
+    setErrorRiwayat(null);
+    try {
+      const res = await ownerFetch<{ bon: OwnerRiwayatBon[] }>(
+        "/piutang/riwayat",
+        token
+      );
+      setRiwayat(res.bon);
+    } catch (err) {
+      if (err instanceof UnauthorizedError) return onLogout();
+      setErrorRiwayat(err instanceof Error ? err.message : "Gagal memuat riwayat kasbon.");
+      setRiwayat([]);
+    } finally {
+      setLoadingRiwayat(false);
+    }
+  }, [token, onLogout]);
+
+  useEffect(() => {
+    if (tab === "riwayat") void loadRiwayat();
+  }, [tab, loadRiwayat]);
+
+  const riwayatHari = useMemo(() => groupByDay(riwayat ?? []), [riwayat]);
+
+  const riwayatTersaring = useMemo(() => {
+    const q = normalizeText(deferredRiwayatQuery);
+    const hasil = riwayatHari.filter((h) => {
+      if (riwayatFilter.status === "belum" && h.status !== "BELUM_LUNAS" && h.status !== "SEBAGIAN") {
+        return false;
+      }
+      if (riwayatFilter.status === "lunas" && h.status !== "LUNAS") return false;
+      if (riwayatFilter.status === "batal" && h.status !== "DIBATALKAN") return false;
+      if (!q) return true;
+      return (
+        h.bons.some(
+          (b) =>
+            normalizeText(b.kodeBon).includes(q) ||
+            normalizeText(b.pelangganNama).includes(q)
+        ) || normalizeText(`${hari(h.tanggal)} ${tgl(h.tanggal)}`).includes(q)
+      );
+    });
+
+    const terlama = riwayatFilter.urutan === "terlama";
+    const waktu = (h: OwnerRiwayatHari) => (h.tanggal ? new Date(h.tanggal).getTime() : 0);
+    return [...hasil].sort((a, b) => (terlama ? waktu(a) - waktu(b) : waktu(b) - waktu(a)));
+  }, [riwayatHari, riwayatFilter, deferredRiwayatQuery]);
+
+  const totalKasbon = useMemo(
+    () =>
+      (riwayat ?? [])
+        .filter((b) => b.status !== "DIBATALKAN")
+        .reduce((a, b) => a + b.total, 0),
+    [riwayat]
+  );
+  const jumlahBon = useMemo(
+    () => (riwayat ?? []).filter((b) => b.status !== "DIBATALKAN").length,
+    [riwayat]
+  );
 
   const matcher = useMemo(() => buildMatcher(deferredQuery), [deferredQuery]);
 
@@ -1279,6 +1735,114 @@ function OwnerContent({ token, onLogout }: { token: string; onLogout: () => void
     },
   ];
 
+  const riwayatFilters: FilterConfig[] = [
+    {
+      key: "status",
+      label: "Status pembayaran",
+      icon: <Wallet />,
+      options: [
+        { value: "belum", label: "Belum lunas" },
+        { value: "lunas", label: "Lunas" },
+        { value: "batal", label: "Dibatalkan" },
+      ],
+    },
+    {
+      key: "urutan",
+      label: "Urutan tanggal",
+      icon: <ArrowUpDown />,
+      options: [
+        { value: "terbaru", label: "Terbaru" },
+        { value: "terlama", label: "Terlama" },
+      ],
+    },
+  ];
+
+  const riwayatColumns: DataTableColumn<OwnerRiwayatHari>[] = [
+    {
+      id: "tanggal",
+      header: "Hari/Tanggal",
+      className: "text-sm",
+      cell: (h) => (
+        <>
+          {hari(h.tanggal)}, {tgl(h.tanggal)}
+        </>
+      ),
+    },
+    {
+      id: "bon",
+      header: "Jumlah Bon",
+      hideBelow: "sm",
+      align: "right",
+      nowrap: true,
+      headerClassName: "whitespace-nowrap",
+      className: "text-sm tabular-nums",
+      cell: (h) => `${h.bons.length} bon`,
+      mobileCell: (h) => (
+        <span className="tabular-nums">{h.bons.length} bon</span>
+      ),
+    },
+    {
+      id: "barang",
+      header: "Jumlah Barang",
+      hideBelow: "md",
+      align: "right",
+      nowrap: true,
+      headerClassName: "whitespace-nowrap",
+      className: "text-sm tabular-nums",
+      cell: (h) => `${h.itemCount} barang`,
+      mobileCell: () => null,
+    },
+    {
+      id: "total",
+      header: "Total",
+      hideBelow: "md",
+      align: "right",
+      nowrap: true,
+      headerClassName: "whitespace-nowrap",
+      className: "text-sm tabular-nums",
+      cell: (h) => formatRupiah(h.total),
+      mobileCell: () => null,
+    },
+    {
+      id: "sisa",
+      header: "Sisa Tagihan",
+      align: "right",
+      nowrap: true,
+      headerClassName: "whitespace-nowrap",
+      className: "whitespace-nowrap text-xs font-semibold tabular-nums sm:text-sm",
+      cell: (h) => (
+        <div className="flex flex-col items-end gap-1">
+          <span>{formatRupiah(h.sisa)}</span>
+          <span className="sm:hidden">
+            <Badge tone={statusTone(h.status)}>{statusLabel(h.status)}</Badge>
+          </span>
+        </div>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      hideBelow: "sm",
+      headerClassName: "whitespace-nowrap",
+      cell: (h) => <Badge tone={statusTone(h.status)}>{statusLabel(h.status)}</Badge>,
+      mobileCell: () => null,
+    },
+    {
+      id: "buka",
+      header: <span className="sr-only">Detail</span>,
+      width: "2.75rem",
+      align: "center",
+      cell: (h) => (
+        <ChevronDown
+          aria-hidden="true"
+          className={`mx-auto h-4 w-4 text-app-muted transition-transform ${
+            riwayatOpenId === h.id ? "rotate-180" : ""
+          }`}
+        />
+      ),
+    },
+  ];
+
   if (selected) {
     return (
       <PelangganDetail
@@ -1337,42 +1901,122 @@ function OwnerContent({ token, onLogout }: { token: string; onLogout: () => void
         </div>
       </header>
 
-      <section
-        aria-label="Ringkasan piutang"
-        className="shrink-0 [@media(max-height:520px)]:hidden"
-      >
-        <StatGroup cols={2} variant="cards" className="grid-cols-2 gap-2 sm:gap-3">
-          <Stat label="Total piutang" value={formatRupiah(totalSemua)} />
-          <Stat
-            label="Pelanggan berhutang"
-            value={jumlahBerutang.toLocaleString("id-ID")}
-            suffix="pelanggan"
-          />
-        </StatGroup>
-      </section>
+      <Tabs
+        className="flex min-h-0 min-w-0 flex-1 flex-col"
+        panelClassName="flex min-h-0 min-w-0 flex-1 flex-col gap-3 pt-4 sm:gap-4"
+        value={tab}
+        onValueChange={setTab}
+        items={[
+          {
+            id: "daftar",
+            label: "Daftar Bon",
+            content: (
+              <>
+                <section
+                  aria-label="Ringkasan piutang"
+                  className="shrink-0 [@media(max-height:520px)]:hidden"
+                >
+                  <StatGroup cols={2} variant="cards" className="grid-cols-2 gap-2 sm:gap-3">
+                    <Stat label="Total piutang" value={formatRupiah(totalSemua)} />
+                    <Stat
+                      label="Pelanggan berhutang"
+                      value={jumlahBerutang.toLocaleString("id-ID")}
+                      suffix="pelanggan"
+                    />
+                  </StatGroup>
+                </section>
 
-      <div className="min-h-0 min-w-0 flex-1">
-        <DataTable
-          columns={columns}
-          scrollInside
-          data={tersaring}
-          getRowId={(p) => p.id}
-          loading={loading}
-          error={error}
-          onRetry={load}
-          onRowClick={(p) => setSelected(p)}
-          search={query}
-          onSearchChange={setQuery}
-          searchPlaceholder="Cari nama atau WhatsApp pelanggan..."
-          noun="pelanggan"
-          emptyTitle={kosong ? "Belum ada piutang" : "Pelanggan tidak ditemukan"}
-          emptyDescription={
-            kosong
-              ? "Pelanggan yang punya kasbon akan tampil di sini."
-              : `Tidak ada hasil untuk "${query.trim()}".`
-          }
-        />
-      </div>
+                <div className="min-h-0 min-w-0 flex-1">
+                  <DataTable
+                    columns={columns}
+                    scrollInside
+                    data={tersaring}
+                    getRowId={(p) => p.id}
+                    loading={loading}
+                    error={error}
+                    onRetry={load}
+                    onRowClick={(p) => setSelected(p)}
+                    search={query}
+                    onSearchChange={setQuery}
+                    searchPlaceholder="Cari nama atau WhatsApp pelanggan..."
+                    noun="pelanggan"
+                    emptyTitle={kosong ? "Belum ada piutang" : "Pelanggan tidak ditemukan"}
+                    emptyDescription={
+                      kosong
+                        ? "Pelanggan yang punya kasbon akan tampil di sini."
+                        : `Tidak ada hasil untuk "${query.trim()}".`
+                    }
+                  />
+                </div>
+              </>
+            ),
+          },
+          {
+            id: "riwayat",
+            label: "Riwayat Kasbon",
+            content: (
+              <>
+                <section
+                  aria-label="Ringkasan riwayat kasbon"
+                  className="shrink-0 [@media(max-height:520px)]:hidden"
+                >
+                  <StatGroup cols={2} variant="cards" className="grid-cols-2 gap-2 sm:gap-3">
+                    <Stat label="Total kasbon" value={formatRupiah(totalKasbon)} />
+                    <Stat
+                      label="Jumlah bon"
+                      value={jumlahBon.toLocaleString("id-ID")}
+                      suffix="bon"
+                    />
+                  </StatGroup>
+                </section>
+
+                <div className="min-h-0 min-w-0 flex-1">
+                  <DataTable
+                    columns={riwayatColumns}
+                    scrollInside
+                    data={riwayatTersaring}
+                    getRowId={(h) => h.id}
+                    loading={loadingRiwayat}
+                    error={errorRiwayat}
+                    onRetry={() => void loadRiwayat()}
+                    onRowClick={(h) =>
+                      setRiwayatOpenId((cur) => (cur === h.id ? null : h.id))
+                    }
+                    expandedRowId={riwayatOpenId}
+                    renderExpanded={(h) => (
+                      <div className="pb-6 pt-1 sm:pb-1 [&_th]:!static">
+                        <section aria-label="Riwayat kasbon" className="space-y-3 sm:space-y-4">
+                          <h3 className="text-center text-xs font-bold uppercase tracking-wide text-app-text">
+                            Kasbon
+                          </h3>
+                          {h.bons.map((bon) => (
+                            <RiwayatBonHari key={bon.id} bon={bon} />
+                          ))}
+                        </section>
+                      </div>
+                    )}
+                    search={riwayatQuery}
+                    onSearchChange={setRiwayatQuery}
+                    searchPlaceholder="Cari nama pelanggan, nomor kasbon, atau tanggal..."
+                    filters={riwayatFilters}
+                    filterValues={riwayatFilter}
+                    onFilterChange={setRiwayatFilter}
+                    noun="hari"
+                    emptyTitle={riwayat && riwayat.length > 0 ? "Riwayat tidak ditemukan" : "Belum ada riwayat kasbon"}
+                    emptyDescription={
+                      riwayat && riwayat.length > 0
+                        ? riwayatQuery.trim()
+                          ? `Tidak ada hasil untuk "${riwayatQuery.trim()}" dengan filter yang dipilih.`
+                          : "Tidak ada kasbon dengan status ini."
+                        : "Kasbon yang dibuat atau diubah akan tampil di sini."
+                    }
+                  />
+                </div>
+              </>
+            ),
+          },
+        ]}
+      />
 
       <AddKasbonForm
         open={openAdd}

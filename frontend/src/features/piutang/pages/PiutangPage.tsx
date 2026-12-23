@@ -25,7 +25,7 @@ import { AddButton } from "@/components/ui/AppButtons";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
 import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
-import type { PiutangBon, PiutangSummaryItem } from "../types";
+import type { PiutangKasbon, PiutangSummaryItem } from "../types";
 import { piutangApi } from "../api";
 import { Stat, StatGroup } from "@/components/ui/Stat";
 import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
@@ -40,7 +40,7 @@ import { apiFetch } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth.store";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { buatPdfDaftarPiutang } from "../utils/buatPdfDaftarPiutang";
-import { muatBonPelanggan } from "../utils/muatBonPelanggan";
+import { muatKasbonPelanggan } from "../utils/muatKasbonPelanggan";
 
 /* ---------------------------------------------------------------------------
  * Definisi filter
@@ -58,12 +58,12 @@ const FILTERS: FilterConfig[] = [
     ],
   },
   {
-    key: "bon",
-    label: "Bon aktif",
+    key: "kasbon",
+    label: "Kasbon aktif",
     icon: <ReceiptText />,
     options: [
-      { value: "aktif", label: "Punya bon aktif" },
-      { value: "tidak-ada", label: "Tanpa bon aktif" },
+      { value: "aktif", label: "Punya kasbon aktif" },
+      { value: "tidak-ada", label: "Tanpa kasbon aktif" },
     ],
   },
   {
@@ -165,14 +165,14 @@ export function PiutangPage() {
   const deferredQuery = useDeferredValue(query);
 
   const [openAdd, setOpenAdd] = useState(false);
-  // Pelanggan yang sedang membayar + daftar bon aktifnya (mode per item)
+  // Pelanggan yang sedang membayar + daftar kasbon aktifnya (mode per item)
   const [payTarget, setPayTarget] = useState<PiutangSummaryItem | null>(null);
-  const [payBons, setPayBons] = useState<PiutangBon[]>([]);
-  const [loadingPayBons, setLoadingPayBons] = useState(false);
+  const [payKasbon, setPayKasbon] = useState<PiutangKasbon[]>([]);
+  const [loadingPayKasbon, setLoadingPayKasbon] = useState(false);
 
-  const bukaBayarBon = async (p: PiutangSummaryItem) => {
-    if (!canPayPiutang || loadingPayBons) return;
-    setLoadingPayBons(true);
+  const bukaBayarKasbon = async (p: PiutangSummaryItem) => {
+    if (!canPayPiutang || loadingPayKasbon) return;
+    setLoadingPayKasbon(true);
     try {
       const detail = await piutangApi.detail(p.pelangganId);
       const aktif = (detail.bon ?? []).filter((b) => Number(b.sisa ?? 0) > 0);
@@ -180,35 +180,35 @@ export function PiutangPage() {
         toast.info("Tidak ada sisa piutang untuk dibayar.");
         return;
       }
-      setPayBons(aktif);
+      setPayKasbon(aktif);
       setPayTarget(p);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal memuat rincian bon.");
+      toast.error(err instanceof Error ? err.message : "Gagal memuat rincian kasbon.");
     } finally {
-      setLoadingPayBons(false);
+      setLoadingPayKasbon(false);
     }
   };
 
-  const payBonGabungan = useMemo<PiutangBon | null>(() => {
-    if (payBons.length === 0) return null;
-    if (payBons.length === 1) return payBons[0];
+  const payKasbonGabungan = useMemo<PiutangKasbon | null>(() => {
+    if (payKasbon.length === 0) return null;
+    if (payKasbon.length === 1) return payKasbon[0];
     return {
-      ...payBons[0],
-      kodeBon: payTarget?.nama ?? payBons[0].kodeBon,
-      items: payBons.flatMap((b) =>
+      ...payKasbon[0],
+      kodeBon: payTarget?.nama ?? payKasbon[0].kodeBon,
+      items: payKasbon.flatMap((b) =>
         (b.items ?? []).map((it) => ({
           ...it,
           tanggalPengambilan: b.createdAt,
         }))
       ),
-      total: payBons.reduce((a, b) => a + Number(b.total ?? 0), 0),
-      sisa: payBons.reduce((a, b) => a + Number(b.sisa ?? 0), 0),
+      total: payKasbon.reduce((a, b) => a + Number(b.total ?? 0), 0),
+      sisa: payKasbon.reduce((a, b) => a + Number(b.sisa ?? 0), 0),
     };
-  }, [payBons, payTarget]);
+  }, [payKasbon, payTarget]);
 
   const tutupBayar = () => {
     setPayTarget(null);
-    setPayBons([]);
+    setPayKasbon([]);
   };
 
   // Pola muat sama dengan Pelanggan: load() biasa, load(true) diam-diam setelah aksi
@@ -233,8 +233,8 @@ export function PiutangPage() {
       if (filterValues.status === "berhutang" && p.totalSisa <= 0) return false;
       if (filterValues.status === "lunas" && p.totalSisa > 0) return false;
 
-      if (filterValues.bon === "aktif" && p.jumlahBonAktif <= 0) return false;
-      if (filterValues.bon === "tidak-ada" && p.jumlahBonAktif > 0) return false;
+      if (filterValues.kasbon === "aktif" && p.jumlahBonAktif <= 0) return false;
+      if (filterValues.kasbon === "tidak-ada" && p.jumlahBonAktif > 0) return false;
 
       const lewatLimit = isLewatLimit(p);
       if (filterValues.limit === "lewat" && !lewatLimit) return false;
@@ -282,7 +282,7 @@ export function PiutangPage() {
     try {
       await buatPdfDaftarPiutang({
         items: filtered,
-        muatBon: muatBonPelanggan,
+        muatKasbon: muatKasbonPelanggan,
         totalSisa: data?.ringkasan.totalSisa ?? 0,
         keterangan,
       });
@@ -439,7 +439,7 @@ export function PiutangPage() {
           onViewDetail={() => navigate(`/piutang/${p.pelangganId}`)}
           canPayAll={canPayPiutang && p.totalSisa > 0}
           onPayAll={() => {
-            if (canPayPiutang) void bukaBayarBon(p);
+            if (canPayPiutang) void bukaBayarKasbon(p);
           }}
         />
       ),
@@ -543,12 +543,12 @@ export function PiutangPage() {
       <AddKasbonForm open={openAdd && canCreatePiutang} onClose={() => setOpenAdd(false)} onSuccess={silentReload} />
 
       <PayItemModal
-        open={Boolean(payTarget && payBonGabungan) && canPayPiutang}
+        open={Boolean(payTarget && payKasbonGabungan) && canPayPiutang}
         onClose={tutupBayar}
-        bon={payBonGabungan}
+        kasbon={payKasbonGabungan}
         loading={paying}
         onConfirm={async (itemIds, metode, bukti) => {
-          if (!payTarget || payBons.length === 0) return;
+          if (!payTarget || payKasbon.length === 0) return;
           let buktiPayload: Awaited<ReturnType<typeof encodeImageFromUrl>> | undefined;
           try {
             buktiPayload = bukti
@@ -560,16 +560,16 @@ export function PiutangPage() {
             );
             return;
           }
-          // Backend PER_ITEM hanya menerima barang dari satu bon,
-          // jadi barang yang dipilih dipisah per bon asalnya.
-          for (const [i, bon] of payBons.entries()) {
+          // Backend PER_ITEM hanya menerima barang dari satu kasbon,
+          // jadi barang yang dipilih dipisah per kasbon asalnya.
+          for (const [i, kasbon] of payKasbon.entries()) {
             const ids = itemIds.filter((id) =>
-              (bon.items ?? []).some((x) => x.id === id)
+              (kasbon.items ?? []).some((x) => x.id === id)
             );
             if (ids.length === 0) continue;
             const berhasil = await pay(payTarget.pelangganId, {
               mode: "PER_ITEM",
-              piutangId: bon.id,
+              piutangId: kasbon.id,
               itemIds: ids,
               metode,
               ...(i === 0 && buktiPayload ? { bukti: buktiPayload } : {}),

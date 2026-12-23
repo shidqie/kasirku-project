@@ -123,7 +123,7 @@ export function LaporanPiutangPage() {
     },
     {
       id: "nomor",
-      header: "No. Bon / Transaksi",
+      header: "No. Kasbon / Transaksi",
       cell: (row) => (
         <div className="min-w-0">
           <p className="font-medium text-app-text">{row.kodeBon}</p>
@@ -133,7 +133,7 @@ export function LaporanPiutangPage() {
         </div>
       ),
       hideBelow: "lg",
-      mobileLabel: "No. Bon:",
+      mobileLabel: "No. Kasbon:",
     },
     {
       id: "tanggal",
@@ -259,9 +259,9 @@ export function LaporanPiutangPage() {
                 compact
               />
               <Stat
-                label="Jumlah Bon"
+                label="Jumlah Kasbon"
                 value={formatAngka(ringkasan.jumlahBon)}
-                suffix="bon"
+                suffix="kasbon"
                 compact
               />
               <Stat
@@ -303,10 +303,10 @@ export function LaporanPiutangPage() {
                 loading={loading}
                 search={search}
                 onSearchChange={setSearch}
-                searchPlaceholder="Cari pelanggan, kode bon, nomor transaksi…"
+                searchPlaceholder="Cari pelanggan, kode kasbon, nomor transaksi…"
                 emptyTitle="Belum ada piutang"
-                emptyDescription="Bon kasbon yang sesuai filter akan muncul di sini."
-                noun="bon"
+                emptyDescription="Kasbon yang sesuai filter akan muncul di sini."
+                noun="kasbon"
                 desktopPageSize={10}
                 expandedRowId={expandedId}
                 onRowClick={(row) =>
@@ -333,7 +333,7 @@ export function LaporanPiutangPage() {
                         </strong>
                       </span>
                       <span>
-                        Tanggal bon:{" "}
+                        Tanggal kasbon:{" "}
                         <strong className="text-app-text">
                           {formatTanggalSingkat(row.tanggalBon)}
                         </strong>

@@ -2,40 +2,40 @@ import { formatRupiah, formatTanggal } from "@/lib/format";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
-import { PiutangBon } from "../types";
+import { PiutangKasbon } from "../types";
 
-interface BonPanelProps {
-  bon: PiutangBon;
-  onPayItem: (bon: PiutangBon) => void;
-  onPayNota: (bon: PiutangBon) => void;
+interface KasbonPanelProps {
+  kasbon: PiutangKasbon;
+  onPayItem: (kasbon: PiutangKasbon) => void;
+  onPayNota: (kasbon: PiutangKasbon) => void;
 }
 
-const STATUS_TONE: Record<PiutangBon["status"], BadgeTone> = {
+const STATUS_TONE: Record<PiutangKasbon["status"], BadgeTone> = {
   BELUM_LUNAS: "danger",
   SEBAGIAN: "warning",
   LUNAS: "success",
 };
 
-export function BonPanel({ bon, onPayItem, onPayNota }: BonPanelProps) {
+export function KasbonPanel({ kasbon, onPayItem, onPayNota }: KasbonPanelProps) {
   return (
     <Card>
       <CardContent className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="font-mono-label text-xs font-semibold text-app-text">
-              {bon.kodeBon}
+              {kasbon.kodeBon}
             </p>
             <p className="text-xs text-app-muted">
-              {formatTanggal(bon.createdAt)}
+              {formatTanggal(kasbon.createdAt)}
             </p>
           </div>
-          <Badge tone={STATUS_TONE[bon.status]}>
-            {bon.status.replace("_", " ")}
+          <Badge tone={STATUS_TONE[kasbon.status]}>
+            {kasbon.status.replace("_", " ")}
           </Badge>
         </div>
 
         <div className="divide-y divide-app-border text-sm">
-          {bon.items.map((item) => (
+          {kasbon.items.map((item) => (
             <div key={item.id} className="flex items-center justify-between py-1.5">
               <span
                 className={
@@ -57,19 +57,19 @@ export function BonPanel({ bon, onPayItem, onPayNota }: BonPanelProps) {
           <div>
             <span className="text-app-muted">Sisa: </span>
             <span className="font-semibold text-danger">
-              {formatRupiah(bon.sisa)}
+              {formatRupiah(kasbon.sisa)}
             </span>
           </div>
-          {bon.status !== "LUNAS" && (
+          {kasbon.status !== "LUNAS" && (
             <div className="flex gap-2">
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => onPayItem(bon)}
+                onClick={() => onPayItem(kasbon)}
               >
                 Bayar per Item
               </Button>
-              <Button size="sm" onClick={() => onPayNota(bon)}>
+              <Button size="sm" onClick={() => onPayNota(kasbon)}>
                 Bayar Nota
               </Button>
             </div>

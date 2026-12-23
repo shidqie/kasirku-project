@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { piutangApi } from "../api";
 import { PiutangDetailResponse } from "../types";
 
-export function useBonList(pelangganId: string | undefined) {
+export function useKasbonList(pelangganId: string | undefined) {
   const [data, setData] = useState<PiutangDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
 

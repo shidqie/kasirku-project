@@ -11,7 +11,7 @@ import { formatRupiah } from "@/lib/format";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { useAuthStore } from "@/stores/auth.store";
 import { piutangApi } from "../api";
-import type { PiutangBon } from "../types";
+import type { PiutangKasbon } from "../types";
 
 type Row = {
   key: string;
@@ -80,11 +80,11 @@ const validateTanggalJam = (
 };
 
 export function EditKasbonForm({
-  bon,
+  kasbon,
   onClose,
   onSuccess,
 }: {
-  bon: PiutangBon;
+  kasbon: PiutangKasbon;
   onClose: () => void;
   onSuccess: () => void;
 }) {
@@ -94,13 +94,13 @@ export function EditKasbonForm({
   const user = useAuthStore((s) => s.user);
   const canUpdateHarga = hasPermission(user, PERMISSIONS.hargaUpdate);
 
-  const awal = useMemo(() => isoToWibParts(bon.createdAt), [bon.createdAt]);
+  const awal = useMemo(() => isoToWibParts(kasbon.createdAt), [kasbon.createdAt]);
   const [tanggalDate, setTanggalDate] = useState(awal.tanggal);
   const [tanggalJam, setTanggalJam] = useState(awal.jam);
-  const [pengambil, setPengambil] = useState(bon.diambilOleh ?? "");
-  const [catatan, setCatatan] = useState(bon.catatan ?? "");
+  const [pengambil, setPengambil] = useState(kasbon.diambilOleh ?? "");
+  const [catatan, setCatatan] = useState(kasbon.catatan ?? "");
   const [rows, setRows] = useState<Row[]>(() =>
-    bon.items.map((i) => ({
+    kasbon.items.map((i) => ({
       key: i.id,
       id: i.id,
       katalog: Boolean(i.produkId),
@@ -171,8 +171,8 @@ export function EditKasbonForm({
     try {
       const tidakBerubah =
         tanggalDate === awal.tanggal && tanggalJam === awal.jam;
-      await piutangApi.editKasbon(bon.id, {
-        tanggal: tidakBerubah ? bon.createdAt : tanggalIso,
+      await piutangApi.editKasbon(kasbon.id, {
+        tanggal: tidakBerubah ? kasbon.createdAt : tanggalIso,
         diambilOleh: pengambil,
         catatan,
         items: rows.map(({ id, namaItem, qty, satuan, harga }) => ({
@@ -183,11 +183,11 @@ export function EditKasbonForm({
           harga,
         })),
       });
-      toast.success("Bon berhasil diperbarui.");
+      toast.success("Kasbon berhasil diperbarui.");
       onSuccess();
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal memperbarui bon.");
+      toast.error(err instanceof Error ? err.message : "Gagal memperbarui kasbon.");
     } finally {
       setSaving(false);
     }
@@ -232,7 +232,7 @@ export function EditKasbonForm({
     <SliderDrawer
       open
       onClose={onClose}
-      title={`Edit Bon ${bon.kodeBon}`}
+      title={`Edit Kasbon ${kasbon.kodeBon}`}
       description="Tanggal dan jam menggunakan WIB."
       footer={footer}
     >
@@ -337,7 +337,7 @@ export function EditKasbonForm({
 
           {rows.length === 0 && (
             <p className="py-4 text-sm text-app-muted">
-              Belum ada barang. Tambahkan minimal satu barang untuk menyimpan bon.
+              Belum ada barang. Tambahkan minimal satu barang untuk menyimpan kasbon.
             </p>
           )}
 

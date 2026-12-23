@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatRupiah } from "@/lib/format";
 import { Alert, Badge, Button, Checkbox, ListRow, Tabs } from "@/components/ui";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
-import type { PiutangBon } from "../types";
+import type { PiutangKasbon } from "../types";
 import type { Proof } from "@/components/quick-qris/QuickQRIS";
 // Container mengambil config QRIS (gambar + nama merchant) dari /qris/config sendiri
 import { QuickQRISContainer } from "@/components/quick-qris/QuickQRISContainer";
@@ -24,7 +24,7 @@ type Semua = { nama: string; total: number };
 type Props = {
   open: boolean;
   onClose: () => void;
-  bon: PiutangBon | null;
+  kasbon: PiutangKasbon | null;
   semua?: Semua | null;
   loading?: boolean;
   /** Pada mode lunasi semua, itemIds kosong. */
@@ -71,10 +71,10 @@ function dateGroupInfo(rawDate: unknown): { key: string; label: string } {
   return { key, label };
 }
 
-/** Item bisa langsung di bon.items atau dikelompokkan di bon.pengambilan[].items. */
-function itemsOf(bon: PiutangBon | null) {
-  if (!bon) return [];
-  const x = bon as unknown as Loose;
+/** Item bisa langsung di kasbon.items atau dikelompokkan di kasbon.pengambilan[].items. */
+function itemsOf(kasbon: PiutangKasbon | null) {
+  if (!kasbon) return [];
+  const x = kasbon as unknown as Loose;
   const grup = asList(x.pengambilan ?? x.pengambilanBon);
   const raw: Array<{ it: Loose; tanggalRaw: unknown }> = grup.length
     ? grup.flatMap((g) => {
@@ -113,7 +113,7 @@ function itemsOf(bon: PiutangBon | null) {
 export function PayItemModal({
   open,
   onClose,
-  bon,
+  kasbon,
   semua = null,
   loading = false,
   onConfirm,
@@ -122,7 +122,7 @@ export function PayItemModal({
   const [showQris, setShowQris] = useState(false);
   const [pesan, setPesan] = useState("");
   // Simpan data terakhir supaya isi drawer tidak hilang saat animasi tutup
-  const [shown, setShown] = useState<PiutangBon | null>(bon);
+  const [shown, setShown] = useState<PiutangKasbon | null>(kasbon);
   const [shownSemua, setShownSemua] = useState<Semua | null>(semua);
   // Item yang dicentang. Artinya tergantung mode: dibayar (Pilih) atau dikecualikan (Kecualikan).
   const [selected, setSelected] = useState<string[]>([]);
@@ -130,25 +130,25 @@ export function PayItemModal({
 
   const namaSemua = semua?.nama;
   const totalSemua = semua?.total;
-  const bonId = bon?.id ?? null;
-  const bonRef = useRef(bon);
-  bonRef.current = bon;
+  const kasbonId = kasbon?.id ?? null;
+  const kasbonRef = useRef(kasbon);
+  kasbonRef.current = kasbon;
 
   useEffect(() => {
-    const currentBon = bonRef.current;
+    const currentKasbon = kasbonRef.current;
     const dataSemua =
       namaSemua !== undefined && totalSemua !== undefined
         ? { nama: namaSemua, total: totalSemua }
         : null;
-    if (!currentBon && !dataSemua) return;
-    setShown(currentBon);
+    if (!currentKasbon && !dataSemua) return;
+    setShown(currentKasbon);
     setShownSemua(dataSemua);
     setSelected([]);
     setMode("pilih");
     setMetode("TUNAI");
     setShowQris(false);
     setPesan("");
-  }, [open, bonId, namaSemua, totalSemua]);
+  }, [open, kasbonId, namaSemua, totalSemua]);
 
   if (!shown && !shownSemua) return null;
 

@@ -4,9 +4,9 @@ import { Alert, Button, Modal } from "@/components/ui";
 import { formatRupiah } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 import { normalisasiNomorWhatsApp, tautanWhatsApp } from "@/features/transaksi/utils/struk";
-import { buatPdfPiutang, type PdfHariBon } from "../utils/buatPdfPiutang";
+import { buatPdfPiutang, type PdfHariKasbon } from "../utils/buatPdfPiutang";
 import { tanggalFileWib, unduhBlob } from "../utils/pdfShared";
-import type { BonView, Pembayaran } from "./KasbonDetailDrawer";
+import type { KasbonView, Pembayaran } from "./KasbonDetailDrawer";
 
 type Aksi = "preview" | "download" | "print" | "whatsapp";
 
@@ -15,37 +15,37 @@ interface Props {
   onClose: () => void;
   pelanggan: { nama: string; telepon?: string | null; limitPiutang: number };
   totalSisa: number;
-  hariList: PdfHariBon[];
+  hariList: PdfHariKasbon[];
   pembayaran: Pembayaran[];
 }
 
-function saringHari(hariList: PdfHariBon[], dipilih: string[]): PdfHariBon[] {
+function saringHari(hariList: PdfHariKasbon[], dipilih: string[]): PdfHariKasbon[] {
   const set = new Set(dipilih);
   return hariList
     .map((h) => {
-      const bons = (h.bons as BonView[]).filter((b) => set.has(b.id));
-      if (!bons.length) return null;
-      const total = bons.reduce((a, b) => a + b.total, 0);
-      const sisa = bons.reduce((a, b) => a + b.sisa, 0);
-      const first = bons[0];
+      const daftarKasbon = (h.daftarKasbon as KasbonView[]).filter((b) => set.has(b.id));
+      if (!daftarKasbon.length) return null;
+      const total = daftarKasbon.reduce((a, b) => a + b.total, 0);
+      const sisa = daftarKasbon.reduce((a, b) => a + b.sisa, 0);
+      const first = daftarKasbon[0];
       return {
         ...h,
         view: {
           ...h.view,
-          kode: bons.map((b) => b.kode).join(", "),
+          kode: daftarKasbon.map((b) => b.kode).join(", "),
           tanggal: first.tanggal,
           total,
           sisa,
           dibayar: total - sisa,
-          itemCount: bons.reduce((a, b) => a + b.itemCount, 0),
+          itemCount: daftarKasbon.reduce((a, b) => a + b.itemCount, 0),
         },
-        bons,
-      } as PdfHariBon;
+        daftarKasbon,
+      } as PdfHariKasbon;
     })
-    .filter((h): h is PdfHariBon => Boolean(h));
+    .filter((h): h is PdfHariKasbon => Boolean(h));
 }
 
-export function EksporPdfBonModal({
+export function EksporPdfKasbonModal({
   open,
   onClose,
   pelanggan,
@@ -54,10 +54,10 @@ export function EksporPdfBonModal({
   pembayaran,
 }: Props) {
   const toast = useToast();
-  const semuaBon = useMemo(
+  const semuaKasbon = useMemo(
     () =>
       hariList
-        .flatMap((h) => h.bons as BonView[])
+        .flatMap((h) => h.daftarKasbon as KasbonView[])
         .filter((b) => b.sisa > 0 && b.id)
         .map((b) => ({ id: b.id, kode: b.kode, tanggal: b.tanggal, total: b.total, sisa: b.sisa })),
     [hariList],
@@ -67,10 +67,10 @@ export function EksporPdfBonModal({
 
   useEffect(() => {
     if (open) {
-      setDipilih(semuaBon.map((b) => b.id));
+      setDipilih(semuaKasbon.map((b) => b.id));
       setBusy(null);
     }
-  }, [open, semuaBon]);
+  }, [open, semuaKasbon]);
 
   const toggle = (id: string) =>
     setDipilih((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -78,7 +78,7 @@ export function EksporPdfBonModal({
   const jalankan = async (aksi: Aksi) => {
     if (busy) return;
     if (!dipilih.length) {
-      toast.info("Pilih minimal satu bon aktif untuk dibuatkan PDF.");
+      toast.info("Pilih minimal satu kasbon aktif untuk dibuatkan PDF.");
       return;
     }
     setBusy(aksi);
@@ -91,7 +91,7 @@ export function EksporPdfBonModal({
         action: aksi === "whatsapp" ? "none" : aksi,
       });
       if (aksi === "download") {
-        toast.success("PDF bon berhasil diunduh.");
+        toast.success("PDF kasbon berhasil diunduh.");
         onClose();
         return;
       }
@@ -108,10 +108,10 @@ export function EksporPdfBonModal({
       if (bisaBagikan) {
         await navigator.share({
           files: [file],
-          title: `PDF Bon ${pelanggan.nama}`,
-          text: `Berikut rincian bon pelanggan ${pelanggan.nama}.`,
+          title: `PDF Kasbon ${pelanggan.nama}`,
+          text: `Berikut rincian kasbon pelanggan ${pelanggan.nama}.`,
         });
-        toast.success("PDF bon dibagikan.");
+        toast.success("PDF kasbon dibagikan.");
         onClose();
         return;
       }
@@ -119,13 +119,13 @@ export function EksporPdfBonModal({
       unduhBlob(hasil.blob, hasil.fileName);
       const nomor = normalisasiNomorWhatsApp(pelanggan.telepon ?? "");
       if (nomor) {
-        const pesan = `Halo ${pelanggan.nama}, berikut rincian bon Anda. File PDF terlampir (${tanggalFileWib()}).`;
+        const pesan = `Halo ${pelanggan.nama}, berikut rincian kasbon Anda. File PDF terlampir (${tanggalFileWib()}).`;
         window.open(tautanWhatsApp(nomor, pesan), "_blank", "noopener,noreferrer");
       }
       onClose();
     } catch (err) {
-      console.error("Gagal membuat PDF bon:", err);
-      toast.error("Gagal membuat PDF bon. Coba lagi.");
+      console.error("Gagal membuat PDF kasbon:", err);
+      toast.error("Gagal membuat PDF kasbon. Coba lagi.");
     } finally {
       setBusy(null);
     }
@@ -135,25 +135,25 @@ export function EksporPdfBonModal({
     <Modal
       open={open}
       onClose={() => !busy && onClose()}
-      title="Ekspor PDF Bon Pelanggan"
-      description="Pilih bon aktif yang ingin dimasukkan ke PDF, lalu lihat, cetak, unduh, atau bagikan."
+      title="Ekspor PDF Kasbon Pelanggan"
+      description="Pilih kasbon aktif yang ingin dimasukkan ke PDF, lalu lihat, cetak, unduh, atau bagikan."
       size="lg"
     >
       <div className="space-y-4">
-        {semuaBon.length === 0 ? (
-          <Alert tone="info">Tidak ada bon aktif untuk pelanggan ini.</Alert>
+        {semuaKasbon.length === 0 ? (
+          <Alert tone="info">Tidak ada kasbon aktif untuk pelanggan ini.</Alert>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-app-muted">
-                {dipilih.length} dari {semuaBon.length} bon aktif dipilih
+                {dipilih.length} dari {semuaKasbon.length} kasbon aktif dipilih
               </p>
               <div className="flex gap-2">
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setDipilih(semuaBon.map((b) => b.id))}
+                  onClick={() => setDipilih(semuaKasbon.map((b) => b.id))}
                   disabled={Boolean(busy)}
                 >
                   Pilih semua
@@ -170,7 +170,7 @@ export function EksporPdfBonModal({
               </div>
             </div>
             <div className="max-h-60 space-y-1 overflow-y-auto rounded-xl border border-app-border p-2">
-              {semuaBon.map((b) => (
+              {semuaKasbon.map((b) => (
                 <label
                   key={b.id}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-sm hover:bg-app-subtle"

@@ -667,9 +667,9 @@ export function BackupRestorePage() {
           >
             <FileText className="mt-0.5 h-5 w-5 shrink-0 text-app-primary" />
             <div>
-              <p className="text-sm font-semibold text-app-text">PDF Piutang &amp; Bon</p>
+              <p className="text-sm font-semibold text-app-text">PDF Piutang &amp; Kasbon</p>
               <p className="text-xs text-app-muted">
-                Rekap tagihan aktif seluruh pelanggan atau bon terperinci per pelanggan
+                Rekap tagihan aktif seluruh pelanggan atau kasbon terperinci per pelanggan
                 beserta nama pengambil barang.
               </p>
             </div>

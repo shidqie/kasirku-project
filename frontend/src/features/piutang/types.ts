@@ -72,6 +72,69 @@ export interface PiutangPembayaran {
   buktiUrl?: string | null;
 }
 
+export interface PiutangRiwayatItem {
+  id: string;
+  nama: string;
+  qty: number;
+  satuan: string;
+  harga: number;
+  subtotal: number;
+  terbayar: number;
+  lunas: boolean;
+}
+
+export interface PiutangRiwayatLog {
+  id: string;
+  aksi: string;
+  detail: unknown;
+  createdAt: string;
+  oleh: string | null;
+}
+
+export interface PiutangRiwayatBon {
+  id: string;
+  kodeBon: string;
+  pelangganId: string;
+  pelangganNama: string;
+  tanggal: string;
+  total: number;
+  terbayar: number;
+  sisa: number;
+  status: "BELUM_LUNAS" | "SEBAGIAN" | "LUNAS" | "DIBATALKAN";
+  diambilOleh?: string | null;
+  kasir?: string | null;
+  catatan?: string | null;
+  manual?: boolean;
+  bisaEdit?: boolean;
+  items: PiutangRiwayatItem[];
+  riwayat: PiutangRiwayatLog[];
+}
+
+export interface PiutangRiwayatResponse {
+  bon: PiutangRiwayatBon[];
+}
+
+export interface PiutangRiwayatPembayaran {
+  id: string;
+  pelangganId: string;
+  pelangganNama: string;
+  bonId: string;
+  kodeBon: string;
+  nomorPembayaran: string;
+  jumlah: number;
+  metode: string;
+  tanggal: string | null;
+  diterimaOleh: string;
+  catatan: string | null;
+  uangDiterima?: number | null;
+  kembalian?: number | null;
+  buktiUrl?: string | null;
+}
+
+export interface PiutangRiwayatPembayaranResponse {
+  pembayaran: PiutangRiwayatPembayaran[];
+}
+
 export interface PiutangDetailResponse {
   pelanggan: {
     id: string;

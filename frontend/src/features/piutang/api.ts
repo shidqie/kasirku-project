@@ -1,6 +1,11 @@
 import { apiFetch } from "@/lib/api-client";
 import { beritahuPelangganBerubah } from "@/features/pelanggan/api";
-import type { PiutangDetailResponse, PiutangListResponse } from "./types";
+import type {
+  PiutangDetailResponse,
+  PiutangListResponse,
+  PiutangRiwayatPembayaranResponse,
+  PiutangRiwayatResponse,
+} from "./types";
 import type { EncodedImagePayload } from "@/lib/image-upload";
 
 export interface CreateKasbonItemPayload {
@@ -29,6 +34,12 @@ export const piutangApi = {
   },
   detail(pelangganId: string, signal?: AbortSignal) {
     return apiFetch<PiutangDetailResponse>(`/piutang/${pelangganId}`, { signal });
+  },
+  riwayat() {
+    return apiFetch<PiutangRiwayatResponse>("/piutang/riwayat");
+  },
+  riwayatPembayaran() {
+    return apiFetch<PiutangRiwayatPembayaranResponse>("/piutang/pembayaran/riwayat");
   },
   createKasbon(payload: CreateKasbonPayload) {
     return apiFetch("/piutang", {

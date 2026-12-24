@@ -12,6 +12,8 @@ import {
   editKasbon,
   getPiutangDetail,
   listPiutangSummary,
+  listRiwayatBon,
+  listRiwayatPembayaran,
   payPiutang,
   uploadBuktiPembayaranPiutang,
 } from "./piutang.service.js";
@@ -27,6 +29,22 @@ export async function listPiutangController(
   const { search, status } = request.query;
   const data = await listPiutangSummary(search, status);
   return reply.send({ ok: true, data });
+}
+
+export async function listRiwayatBonController(
+  _request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const bon = await listRiwayatBon();
+  return reply.send({ ok: true, data: { bon } });
+}
+
+export async function listRiwayatPembayaranController(
+  _request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const pembayaran = await listRiwayatPembayaran();
+  return reply.send({ ok: true, data: { pembayaran } });
 }
 
 export async function detailPiutangController(

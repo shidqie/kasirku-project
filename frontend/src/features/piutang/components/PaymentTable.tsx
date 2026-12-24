@@ -123,6 +123,7 @@ export function UploadBuktiButton({
 export interface PaymentRow {
   id: string;
   kodeBon: string;
+  pelangganNama?: string;
   nomor: string;
   tanggal: string | null;
   metode: string;
@@ -146,10 +147,16 @@ export function PaymentTable({
   rows,
   onOpenKode,
   onUploadBukti,
+  loading = false,
+  error = null,
+  onRetry,
 }: {
   rows: PaymentRow[];
   onOpenKode?: (kode: string) => void;
   onUploadBukti?: (pembayaranId: string, payload: EncodedImagePayload) => Promise<void>;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }) {
   const toast = useToast();
   const [query, setQuery] = useState("");
@@ -192,7 +199,7 @@ export function PaymentTable({
       if (filterValues.metode && r.metode !== filterValues.metode) return false;
       if (tokens.length === 0) return true;
       const hay =
-        `${r.kodeBon} ${r.nomor} ${r.metode} ${r.kasir} ${r.catatan} ${tgl(r.tanggal)} ${jam(r.tanggal)}`.toLowerCase();
+        `${r.kodeBon} ${r.pelangganNama ?? ""} ${r.nomor} ${r.metode} ${r.kasir} ${r.catatan} ${tgl(r.tanggal)} ${jam(r.tanggal)}`.toLowerCase();
       return tokens.every((t) => hay.includes(t));
     });
   }, [rows, query, filterValues]);
@@ -211,6 +218,9 @@ export function PaymentTable({
           >
             {r.kodeBon}
           </button>
+          {r.pelangganNama && (
+            <p className="truncate text-xs font-normal text-app-muted">{r.pelangganNama}</p>
+          )}
           <p className="hidden truncate text-xs font-normal text-app-muted sm:block">{r.nomor}</p>
         </>
       ),
@@ -291,6 +301,9 @@ export function PaymentTable({
       scrollInside
       data={filtered}
       getRowId={getRowId}
+      loading={loading}
+      error={error}
+      onRetry={onRetry}
       search={query}
       onSearchChange={setQuery}
       searchPlaceholder="Cari kasbon, kasir, atau keterangan..."

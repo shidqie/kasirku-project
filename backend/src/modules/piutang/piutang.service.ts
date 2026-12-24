@@ -92,6 +92,113 @@ async function signBuktiUrl(key: string | null | undefined): Promise<string | nu
   }
 }
 
+/** Semua bon kasbon lintas pelanggan untuk tab Riwayat Bon. */
+export async function listRiwayatBon() {
+  const bons = await prisma.piutang.findMany({
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      kodeBon: true,
+      total: true,
+      terbayar: true,
+      sisa: true,
+      status: true,
+      createdAt: true,
+      diambilOleh: true,
+      catatan: true,
+      transaksiId: true,
+      pelanggan: { select: { id: true, nama: true } },
+      dibuatOleh: { select: { nama: true } },
+      transaksi: { select: { clientRef: true, user: { select: { nama: true } } } },
+      items: {
+        orderBy: { id: "asc" },
+        select: {
+          id: true,
+          namaItem: true,
+          qty: true,
+          satuan: true,
+          harga: true,
+          subtotal: true,
+          terbayar: true,
+          lunas: true,
+          produk: { select: { satuan: true } },
+        },
+      },
+    },
+  });
+
+  const bonIds = bons.map((bon) => bon.id);
+  const logs = bonIds.length
+    ? await prisma.auditLog.findMany({
+        where: {
+          entitas: "Piutang",
+          entitasId: { in: bonIds },
+          aksi: { in: ["BON_DIBUAT", "BON_DIEDIT", "BON_DIBATALKAN"] },
+        },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          entitasId: true,
+          aksi: true,
+          detail: true,
+          createdAt: true,
+          user: { select: { nama: true } },
+        },
+      })
+    : [];
+
+  const riwayat = new Map<string, {
+    id: string;
+    aksi: string;
+    detail: unknown;
+    createdAt: string;
+    oleh: string | null;
+  }[]>();
+  for (const log of logs) {
+    if (!log.entitasId) continue;
+    const list = riwayat.get(log.entitasId) ?? [];
+    list.push({
+      id: log.id,
+      aksi: log.aksi,
+      detail: log.detail,
+      createdAt: log.createdAt.toISOString(),
+      oleh: log.user?.nama ?? null,
+    });
+    riwayat.set(log.entitasId, list);
+  }
+
+  return bons.map((bon) => {
+    const manual = !bon.transaksiId || isManualKasbonRef(bon.transaksi?.clientRef);
+    return {
+      id: bon.id,
+      kodeBon: bon.kodeBon,
+      pelangganId: bon.pelanggan.id,
+      pelangganNama: bon.pelanggan.nama,
+      tanggal: bon.createdAt.toISOString(),
+      total: bon.total,
+      terbayar: bon.terbayar,
+      sisa: bon.sisa,
+      status: bon.status,
+      diambilOleh: bon.diambilOleh,
+      kasir: bon.dibuatOleh?.nama ?? bon.transaksi?.user?.nama ?? null,
+      catatan: bon.catatan,
+      manual,
+      bisaEdit: manual && bon.terbayar === 0 && bon.status === "BELUM_LUNAS",
+      items: bon.items.map((item) => ({
+        id: item.id,
+        nama: item.namaItem,
+        qty: item.qty,
+        satuan: item.satuan ?? item.produk?.satuan ?? "pcs",
+        harga: item.harga,
+        subtotal: item.subtotal,
+        terbayar: item.terbayar,
+        lunas: item.lunas,
+      })),
+      riwayat: riwayat.get(bon.id) ?? [],
+    };
+  });
+}
+
 export async function getPiutangDetail(pelangganId: string) {
   const pelanggan = await piutangRepository.findDetailByPelanggan(pelangganId);
   if (!pelanggan) {
@@ -138,6 +245,42 @@ export async function getPiutangDetail(pelangganId: string) {
     bon,
     pembayaranPiutang: allPayments,
   };
+}
+
+/** Semua pembayaran piutang lintas pelanggan untuk tab Riwayat Pembayaran. */
+export async function listRiwayatPembayaran() {
+  const rows = await prisma.pembayaranPiutang.findMany({
+    orderBy: { dibayarPada: "desc" },
+    include: {
+      piutang: {
+        select: {
+          id: true,
+          kodeBon: true,
+          pelanggan: { select: { id: true, nama: true } },
+        },
+      },
+      diterimaOleh: { select: { nama: true } },
+    },
+  });
+
+  return Promise.all(
+    rows.map(async (p) => ({
+      id: p.id,
+      pelangganId: p.piutang.pelanggan.id,
+      pelangganNama: p.piutang.pelanggan.nama,
+      bonId: p.piutang.id,
+      kodeBon: p.piutang.kodeBon,
+      nomorPembayaran: p.nomorPembayaran,
+      jumlah: p.jumlah,
+      metode: p.metode,
+      tanggal: p.dibayarPada ? p.dibayarPada.toISOString() : null,
+      diterimaOleh: p.diterimaOleh.nama,
+      catatan: p.catatan,
+      uangDiterima: p.uangDiterima,
+      kembalian: p.kembalian,
+      buktiUrl: await signBuktiUrl(p.buktiUrl),
+    }))
+  );
 }
 
 export async function generateKodeBon(tx: Tx): Promise<string> {

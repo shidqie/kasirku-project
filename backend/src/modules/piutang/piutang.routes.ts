@@ -10,6 +10,8 @@ import {
   detailPiutangController,
   exportPiutangController,
   listPiutangController,
+  listRiwayatBonController,
+  listRiwayatPembayaranController,
   payPiutangController,
   uploadBuktiPembayaranController,
 } from "./piutang.controller.js";
@@ -21,6 +23,16 @@ export async function piutangRoutes(app: FastifyInstance) {
     "/",
     { preHandler: [requirePermissions(PERMISSIONS.piutangRead)] },
     listPiutangController
+  );
+  app.get(
+    "/riwayat",
+    { preHandler: [requirePermissions(PERMISSIONS.piutangRead)] },
+    listRiwayatBonController
+  );
+  app.get(
+    "/pembayaran/riwayat",
+    { preHandler: [requirePermissions(PERMISSIONS.piutangRead)] },
+    listRiwayatPembayaranController
   );
   app.post("/", { preHandler: [requirePermissions(PERMISSIONS.piutangCreate)] }, createKasbonController);
   app.patch<{ Params: { id: string } }>(

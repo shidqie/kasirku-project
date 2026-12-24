@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { formatRupiah } from "@/lib/format";
-import { Alert, Badge, Button, Checkbox, ListRow, Tabs } from "@/components/ui";
+import { Alert, Badge, Button, Checkbox, ListRow, RupiahInput, Tabs } from "@/components/ui";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
 import type { PiutangKasbon } from "../types";
 import type { Proof } from "@/components/quick-qris/QuickQRIS";
@@ -14,12 +14,16 @@ const METODE: { key: Metode; label: string }[] = [
   { key: "QRIS", label: "QRIS" },
 ];
 
-type Mode = "pilih" | "kecualikan";
+type Mode = "pilih" | "kecualikan" | "nominal";
 
 type Loose = Record<string, unknown>;
 
 /** Mode lunasi semua: tidak memilih item, langsung sebesar total sisa. */
 type Semua = { nama: string; total: number };
+
+export type PaySelection =
+  | { mode: "ITEM"; itemIds: string[] }
+  | { mode: "NOMINAL"; jumlah: number };
 
 type Props = {
   open: boolean;
@@ -27,8 +31,8 @@ type Props = {
   kasbon: PiutangKasbon | null;
   semua?: Semua | null;
   loading?: boolean;
-  /** Pada mode lunasi semua, itemIds kosong. */
-  onConfirm: (itemIds: string[], metode: Metode, bukti?: Proof) => void | Promise<void>;
+  /** Pada mode lunasi semua, selection berisi ITEM dengan itemIds kosong. */
+  onConfirm: (selection: PaySelection, metode: Metode, bukti?: Proof) => void | Promise<void>;
 };
 
 const asList = (v: unknown): Loose[] => (Array.isArray(v) ? (v as Loose[]) : []);
@@ -127,6 +131,7 @@ export function PayItemModal({
   // Item yang dicentang. Artinya tergantung mode: dibayar (Pilih) atau dikecualikan (Kecualikan).
   const [selected, setSelected] = useState<string[]>([]);
   const [mode, setMode] = useState<Mode>("pilih");
+  const [nominal, setNominal] = useState(0);
 
   const namaSemua = semua?.nama;
   const totalSemua = semua?.total;
@@ -145,6 +150,7 @@ export function PayItemModal({
     setShownSemua(dataSemua);
     setSelected([]);
     setMode("pilih");
+    setNominal(0);
     setMetode("TUNAI");
     setShowQris(false);
     setPesan("");
@@ -160,14 +166,24 @@ export function PayItemModal({
     ? items.filter((it) => !selected.includes(it.id)).map((it) => it.id)
     : selected;
 
+  const nominalMode = mode === "nominal" && !shownSemua;
+  const sisaTagihan = shownSemua
+    ? shownSemua.total
+    : Math.max(0, Number(shown?.sisa ?? 0));
   const total = shownSemua
     ? shownSemua.total
     : items.filter((it) => dibayarIds.includes(it.id)).reduce((a, it) => a + it.subtotal, 0);
+  const jumlahDitampilkan = nominalMode ? nominal : total;
+  const nominalValid = nominal > 0 && nominal <= sisaTagihan;
   const judul = shownSemua ? "Bayar Semua" : "Bayar Item";
   const kode = shownSemua
     ? shownSemua.nama
     : String((shown as unknown as Loose).kodeBon ?? shown?.id);
-  const bisaBayar = shownSemua ? total > 0 : dibayarIds.length > 0;
+  const bisaBayar = nominalMode
+    ? nominalValid
+    : shownSemua
+      ? total > 0
+      : dibayarIds.length > 0;
 
   const semuaTerpilih = items.length > 0 && items.every((it) => selected.includes(it.id));
   const sebagianTerpilih = selected.length > 0 && !semuaTerpilih;
@@ -189,21 +205,36 @@ export function PayItemModal({
     if (!loading) onClose();
   };
 
+  const pilihanBayar = (): PaySelection =>
+    nominalMode
+      ? { mode: "NOMINAL", jumlah: nominal }
+      : { mode: "ITEM", itemIds: dibayarIds };
+
   const bayar = () => {
     setPesan("");
-    if (metode === "QRIS") setShowQris(true);
-    else void onConfirm(dibayarIds, "TUNAI");
-  };
-
-  const selesaiQris = async (nominal: number, bukti: Proof) => {
-    setShowQris(false);
-    // Nominal di QuickQRIS bisa diubah, jadi harus dicocokkan lagi
-    if (nominal !== total) {
-      URL.revokeObjectURL(bukti.url);
-      setPesan(`Nominal QRIS harus ${formatRupiah(total)}. Pembayaran belum disimpan.`);
+    if (nominalMode && !nominalValid) {
+      setPesan(
+        nominal > sisaTagihan
+          ? `Nominal melebihi sisa tagihan (${formatRupiah(sisaTagihan)}).`
+          : "Masukkan nominal pembayaran.",
+      );
       return;
     }
-    await onConfirm(dibayarIds, "QRIS", bukti);
+    if (metode === "QRIS") setShowQris(true);
+    else void onConfirm(pilihanBayar(), "TUNAI");
+  };
+
+  const selesaiQris = async (nominalQris: number, bukti: Proof) => {
+    setShowQris(false);
+    // Nominal di QuickQRIS bisa diubah, jadi harus dicocokkan lagi
+    if (nominalQris !== jumlahDitampilkan) {
+      URL.revokeObjectURL(bukti.url);
+      setPesan(
+        `Nominal QRIS harus ${formatRupiah(jumlahDitampilkan)}. Pembayaran belum disimpan.`,
+      );
+      return;
+    }
+    await onConfirm(pilihanBayar(), "QRIS", bukti);
     URL.revokeObjectURL(bukti.url);
   };
 
@@ -214,7 +245,7 @@ export function PayItemModal({
         open={open}
         onClose={() => setShowQris(false)}
         onDone={(nominal, bukti) => void selesaiQris(nominal, bukti)}
-        initialNominal={total}
+        initialNominal={jumlahDitampilkan}
         langsungTampil
       />
     );
@@ -321,6 +352,58 @@ export function PayItemModal({
     </div>
   );
 
+  const nominalPanel = (
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <label
+          htmlFor="nominal-pembayaran"
+          className="block text-sm font-medium text-app-text"
+        >
+          Nominal pembayaran
+        </label>
+        <RupiahInput
+          id="nominal-pembayaran"
+          value={nominal}
+          onValueChange={(value) => {
+            setNominal(value);
+            setPesan("");
+          }}
+          max={sisaTagihan}
+          disabled={loading}
+          invalid={nominal > sisaTagihan}
+        />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-app-muted">
+        <span>
+          Sisa tagihan{" "}
+          <span className="font-semibold text-app-text">{formatRupiah(sisaTagihan)}</span>
+        </span>
+        {sisaTagihan > 0 && nominal !== sisaTagihan && (
+          <button
+            type="button"
+            onClick={() => {
+              setNominal(sisaTagihan);
+              setPesan("");
+            }}
+            disabled={loading}
+            className="font-medium text-app-primary hover:underline disabled:opacity-50"
+          >
+            Bayar penuh
+          </button>
+        )}
+      </div>
+      {nominal > sisaTagihan && (
+        <Alert tone="danger">Nominal melebihi sisa tagihan.</Alert>
+      )}
+    </div>
+  );
+
+  const pesanItemKosong = (
+    <p className="py-10 text-center text-sm text-app-muted">
+      Tidak ada item yang perlu dibayar.
+    </p>
+  );
+
   return (
     <SliderDrawer
       open={open}
@@ -334,12 +417,16 @@ export function PayItemModal({
         <div className="space-y-3">
           <ListRow
             className="border-b-0 py-0"
-            title={shownSemua ? "Total tagihan" : "Total dibayar"}
+            title={nominalMode ? "Nominal dibayar" : shownSemua ? "Total tagihan" : "Total dibayar"}
             description={
-              !shownSemua && dibayarIds.length > 0 ? `${dibayarIds.length} item` : undefined
+              !nominalMode && !shownSemua && dibayarIds.length > 0
+                ? `${dibayarIds.length} item`
+                : undefined
             }
             trailing={
-              <span className="text-xl font-semibold tabular-nums">{formatRupiah(total)}</span>
+              <span className="text-xl font-semibold tabular-nums">
+                {formatRupiah(jumlahDitampilkan)}
+              </span>
             }
           />
 
@@ -371,7 +458,7 @@ export function PayItemModal({
               loading={loading}
               onClick={bayar}
             >
-              {metode === "QRIS" ? "Lanjut ke QRIS" : judul}
+              {metode === "QRIS" ? "Lanjut ke QRIS" : nominalMode ? "Bayar" : judul}
             </Button>
           </div>
         </div>
@@ -382,18 +469,30 @@ export function PayItemModal({
           Melunasi seluruh sisa kasbon{" "}
           <span className="font-semibold text-app-text">{shownSemua.nama}</span>.
         </p>
-      ) : items.length === 0 ? (
-        <p className="py-10 text-center text-sm text-app-muted">
-          Tidak ada item yang perlu dibayar.
-        </p>
       ) : (
         <Tabs
           value={mode}
           onValueChange={gantiMode}
           panelClassName="pt-3"
           items={[
-            { id: "pilih", label: "Pilih", content: daftarItem, disabled: loading },
-            { id: "kecualikan", label: "Kecualikan", content: daftarItem, disabled: loading },
+            {
+              id: "pilih",
+              label: "Pilih",
+              content: items.length === 0 ? pesanItemKosong : daftarItem,
+              disabled: loading,
+            },
+            {
+              id: "kecualikan",
+              label: "Kecualikan",
+              content: items.length === 0 ? pesanItemKosong : daftarItem,
+              disabled: loading,
+            },
+            {
+              id: "nominal",
+              label: "Nominal",
+              content: nominalPanel,
+              disabled: loading,
+            },
           ]}
         />
       )}

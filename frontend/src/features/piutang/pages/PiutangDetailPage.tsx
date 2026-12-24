@@ -20,7 +20,7 @@ import {
 import { usePiutangDetail } from "../hooks/usePiutangDetail";
 import { usePayKasbon } from "../hooks/usePayKasbon";
 import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
-import { PayItemModal } from "../components/PayItemModal";
+import { PayItemModal, type PaySelection } from "../components/PayItemModal";
 import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
 import { EksporPdfKasbonModal } from "../components/EksporPdfKasbonModal";
 import { AddKasbonForm } from "../components/AddKasbonForm";
@@ -41,6 +41,7 @@ import {
 } from "../components/KasbonDetailDrawer";
 import type { PiutangKasbon } from "../types";
 import { nameOf, pick, toKasbonView, type Loose } from "../utils/kasbonAdapter";
+import { alokasiNominal } from "../utils/alokasiNominal";
 
 /* ------------------------------------------------------------------ */
 /* Adapter khusus halaman ini (pemetaan kasbon ada di utils/kasbonAdapter)   */
@@ -806,7 +807,7 @@ function PiutangDetailContent({
         onClose={tutupBayar}
         kasbon={activeKasbon}
         loading={paying}
-        onConfirm={async (itemIds, metode, bukti) => {
+        onConfirm={async (selection: PaySelection, metode, bukti) => {
           let buktiPayload: Awaited<ReturnType<typeof encodeImageFromUrl>> | undefined;
           try {
             buktiPayload = bukti
@@ -820,11 +821,36 @@ function PiutangDetailContent({
           }
           if (!daftarKasbonAktif) return;
 
+          if (selection.mode === "NOMINAL") {
+            const alokasi = alokasiNominal(
+              daftarKasbonAktif.map((b) => {
+                const raw = b.raw as PiutangKasbon;
+                return { id: raw.id, sisa: b.sisa, tanggal: b.tanggal };
+              }),
+              selection.jumlah,
+            );
+            let buktiTerpakai = false;
+            for (const bagian of alokasi) {
+              const berhasil = await pay(pelangganId, {
+                mode: "PER_NOTA",
+                piutangId: bagian.id,
+                jumlah: bagian.jumlah,
+                metode,
+                ...(!buktiTerpakai && buktiPayload ? { bukti: buktiPayload } : {}),
+              });
+              // Kalau gagal, drawer tetap terbuka supaya bisa dicoba lagi
+              if (!berhasil) return;
+              if (buktiPayload) buktiTerpakai = true;
+            }
+            tutupBayar();
+            return;
+          }
+
           // Backend PER_ITEM hanya menerima barang dari satu kasbon,
           // jadi barang yang dipilih dipisah per kasbon asalnya.
           for (const [i, b] of daftarKasbonAktif.entries()) {
             const raw = b.raw as PiutangKasbon;
-            const ids = itemIds.filter((id) => rawItems(raw).some((x) => x.id === id));
+            const ids = selection.itemIds.filter((id) => rawItems(raw).some((x) => x.id === id));
             if (ids.length === 0) continue;
             const berhasil = await pay(pelangganId, {
               mode: "PER_ITEM",

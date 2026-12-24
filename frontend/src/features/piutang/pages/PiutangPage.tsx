@@ -1,6 +1,7 @@
 import {
   useCallback,
   useDeferredValue,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -10,6 +11,8 @@ import {
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
+  ArrowUpDown,
+  ChevronDown,
   Copy,
   ExternalLink,
   FileDown,
@@ -18,23 +21,31 @@ import {
   ShieldAlert,
   Wallet,
 } from "lucide-react";
-import { formatRupiah } from "@/lib/format";
+import { formatRupiah, formatTanggal } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
+import { Badge, Button, Tabs } from "@/components/ui";
 import { AddButton } from "@/components/ui/AppButtons";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
 import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
-import type { PiutangKasbon, PiutangSummaryItem } from "../types";
+import type {
+  PiutangKasbon,
+  PiutangRiwayatBon,
+  PiutangRiwayatPembayaran,
+  PiutangSummaryItem,
+} from "../types";
 import { piutangApi } from "../api";
 import { Stat, StatGroup } from "@/components/ui/Stat";
 import { PiutangHeaderMenu } from "../components/PiutangHeaderMenu";
 import { EksporPdfPiutangModal } from "../components/EksporPdfPiutangModal";
 import { PiutangRowMenu } from "../components/PiutangRowMenu";
 import { AddKasbonForm } from "../components/AddKasbonForm";
-import { PayItemModal } from "../components/PayItemModal";
+import { PayItemModal, type PaySelection } from "../components/PayItemModal";
+import { PaymentTable, type PaymentRow } from "../components/PaymentTable";
 import { usePiutang } from "../hooks/usePiutang";
 import { usePayKasbon } from "../hooks/usePayKasbon";
+import { alokasiNominal } from "../utils/alokasiNominal";
 import { encodeImageFromUrl } from "@/lib/image-upload";
 import { apiFetch } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth.store";
@@ -78,6 +89,42 @@ const FILTERS: FilterConfig[] = [
 ];
 
 const Dash = () => <span className="text-app-muted/50">–</span>;
+
+const RIWAYAT_STATUS_LABEL: Record<PiutangRiwayatBon["status"], string> = {
+  BELUM_LUNAS: "Belum lunas",
+  SEBAGIAN: "Cicilan",
+  LUNAS: "Lunas",
+  DIBATALKAN: "Dibatalkan",
+};
+
+const riwayatStatusTone = (status: PiutangRiwayatBon["status"]) => {
+  if (status === "LUNAS") return "success" as const;
+  if (status === "SEBAGIAN") return "warning" as const;
+  if (status === "DIBATALKAN") return "default" as const;
+  return "danger" as const;
+};
+
+const RIWAYAT_FILTERS: FilterConfig[] = [
+  {
+    key: "status",
+    label: "Status pembayaran",
+    icon: <Wallet />,
+    options: [
+      { value: "belum", label: "Belum lunas" },
+      { value: "lunas", label: "Lunas" },
+      { value: "batal", label: "Dibatalkan" },
+    ],
+  },
+  {
+    key: "urutan",
+    label: "Urutan tanggal",
+    icon: <ArrowUpDown />,
+    options: [
+      { value: "terbaru", label: "Terbaru" },
+      { value: "terlama", label: "Terlama" },
+    ],
+  },
+];
 
 const getPiutangId = (p: PiutangSummaryItem) => p.pelangganId;
 
@@ -165,6 +212,19 @@ export function PiutangPage() {
   const deferredQuery = useDeferredValue(query);
 
   const [openAdd, setOpenAdd] = useState(false);
+  const [tab, setTab] = useState<"daftar" | "riwayat" | "pembayaran">("daftar");
+  const [riwayat, setRiwayat] = useState<PiutangRiwayatBon[] | null>(null);
+  const [loadingRiwayat, setLoadingRiwayat] = useState(false);
+  const [errorRiwayat, setErrorRiwayat] = useState<string | null>(null);
+  const [riwayatQuery, setRiwayatQuery] = useState("");
+  const [riwayatFilter, setRiwayatFilter] = useState<FilterValues>({});
+  const [riwayatOpenId, setRiwayatOpenId] = useState<string | null>(null);
+  const deferredRiwayatQuery = useDeferredValue(riwayatQuery);
+  const [riwayatPembayaran, setRiwayatPembayaran] = useState<
+    PiutangRiwayatPembayaran[] | null
+  >(null);
+  const [loadingPembayaran, setLoadingPembayaran] = useState(false);
+  const [errorPembayaran, setErrorPembayaran] = useState<string | null>(null);
   // Pelanggan yang sedang membayar + daftar kasbon aktifnya (mode per item)
   const [payTarget, setPayTarget] = useState<PiutangSummaryItem | null>(null);
   const [payKasbon, setPayKasbon] = useState<PiutangKasbon[]>([]);
@@ -211,9 +271,64 @@ export function PiutangPage() {
     setPayKasbon([]);
   };
 
+  const loadRiwayat = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoadingRiwayat(true);
+        setErrorRiwayat(null);
+      }
+      try {
+        const res = await piutangApi.riwayat();
+        setRiwayat(res.bon ?? []);
+        setErrorRiwayat(null);
+      } catch (err) {
+        if (!silent) {
+          setErrorRiwayat(
+            err instanceof Error ? err.message : "Gagal memuat riwayat bon.",
+          );
+          setRiwayat([]);
+        }
+      } finally {
+        if (!silent) setLoadingRiwayat(false);
+      }
+    },
+    [],
+  );
+
+  const loadRiwayatPembayaran = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoadingPembayaran(true);
+      setErrorPembayaran(null);
+    }
+    try {
+      const res = await piutangApi.riwayatPembayaran();
+      setRiwayatPembayaran(res.pembayaran ?? []);
+      setErrorPembayaran(null);
+    } catch (err) {
+      if (!silent) {
+        setErrorPembayaran(
+          err instanceof Error ? err.message : "Gagal memuat riwayat pembayaran.",
+        );
+        setRiwayatPembayaran([]);
+      }
+    } finally {
+      if (!silent) setLoadingPembayaran(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === "riwayat") void loadRiwayat();
+    if (tab === "pembayaran") void loadRiwayatPembayaran();
+  }, [tab, loadRiwayat, loadRiwayatPembayaran]);
+
   // Pola muat sama dengan Pelanggan: load() biasa, load(true) diam-diam setelah aksi
   const { data, loading, error, reload } = usePiutang("");
   const silentReload = useCallback(() => reload(true), [reload]);
+  const refreshAll = useCallback(() => {
+    reload(true);
+    if (tab === "riwayat") void loadRiwayat(true);
+    if (tab === "pembayaran") void loadRiwayatPembayaran(true);
+  }, [reload, tab, loadRiwayat, loadRiwayatPembayaran]);
   const { pay, loading: paying } = usePayKasbon(silentReload);
 
   const items = useMemo(() => data?.items ?? [], [data]);
@@ -243,6 +358,63 @@ export function PiutangPage() {
       return true;
     });
   }, [items, matcher, filterValues]);
+
+  const riwayatTersaring = useMemo(() => {
+    const q = normalizeText(deferredRiwayatQuery);
+    const hasil = (riwayat ?? []).filter((b) => {
+      if (riwayatFilter.status === "belum" && b.status !== "BELUM_LUNAS" && b.status !== "SEBAGIAN") {
+        return false;
+      }
+      if (riwayatFilter.status === "lunas" && b.status !== "LUNAS") return false;
+      if (riwayatFilter.status === "batal" && b.status !== "DIBATALKAN") return false;
+      if (!q) return true;
+      return (
+        normalizeText(b.kodeBon).includes(q) ||
+        normalizeText(b.pelangganNama).includes(q) ||
+        normalizeText(formatTanggal(b.tanggal)).includes(q) ||
+        normalizeText(b.diambilOleh ?? "").includes(q)
+      );
+    });
+
+    const terlama = riwayatFilter.urutan === "terlama";
+    const waktu = (b: PiutangRiwayatBon) => (b.tanggal ? new Date(b.tanggal).getTime() : 0);
+    return [...hasil].sort((a, b) => (terlama ? waktu(a) - waktu(b) : waktu(b) - waktu(a)));
+  }, [riwayat, riwayatFilter, deferredRiwayatQuery]);
+
+  const totalBon = useMemo(
+    () =>
+      (riwayat ?? [])
+        .filter((b) => b.status === "LUNAS")
+        .reduce((a, b) => a + b.total, 0),
+    [riwayat],
+  );
+  const jumlahBon = useMemo(
+    () => (riwayat ?? []).filter((b) => b.status !== "DIBATALKAN").length,
+    [riwayat],
+  );
+
+  const paymentRows = useMemo<PaymentRow[]>(
+    () =>
+      (riwayatPembayaran ?? []).map((p) => ({
+        id: p.id,
+        kodeBon: p.kodeBon,
+        pelangganNama: p.pelangganNama,
+        nomor: p.nomorPembayaran,
+        tanggal: p.tanggal,
+        metode: p.metode,
+        jumlah: p.jumlah,
+        kasir: p.diterimaOleh,
+        catatan: p.catatan ?? "",
+        buktiUrl: p.buktiUrl ?? null,
+      })),
+    [riwayatPembayaran],
+  );
+
+  const totalPembayaran = useMemo(
+    () => (riwayatPembayaran ?? []).reduce((a, p) => a + p.jumlah, 0),
+    [riwayatPembayaran],
+  );
+  const jumlahPembayaran = riwayatPembayaran?.length ?? 0;
 
   // Klik di mana saja pada baris membuka detail. Klik pada tombol/menu diabaikan.
   const handleRowClick = (e: MouseEvent<HTMLDivElement>) => {
@@ -446,6 +618,92 @@ export function PiutangPage() {
     },
   ];
 
+  const riwayatColumns: DataTableColumn<PiutangRiwayatBon>[] = [
+    {
+      id: "bon",
+      header: "No. Bon / Pelanggan",
+      headerClassName: "whitespace-nowrap",
+      className: "min-w-[10rem]",
+      cell: (b) => (
+        <div className="min-w-0">
+          <p className="font-mono-label text-xs font-semibold text-app-text [overflow-wrap:anywhere] sm:text-sm">
+            {b.kodeBon}
+          </p>
+          <p className="text-xs text-app-muted [overflow-wrap:anywhere]">{b.pelangganNama}</p>
+        </div>
+      ),
+    },
+    {
+      id: "tanggal",
+      header: "Tanggal",
+      width: "9rem",
+      hideBelow: "sm",
+      nowrap: true,
+      headerClassName: "whitespace-nowrap",
+      className: "text-sm",
+      cell: (b) => formatTanggal(b.tanggal),
+      mobileCell: () => null,
+    },
+    {
+      id: "total",
+      header: "Total",
+      width: "8rem",
+      hideBelow: "md",
+      align: "right",
+      nowrap: true,
+      headerClassName: "whitespace-nowrap",
+      className: "text-sm tabular-nums",
+      cell: (b) => formatRupiah(b.total),
+      mobileCell: () => null,
+    },
+    {
+      id: "sisa",
+      header: "Sisa",
+      width: "8rem",
+      align: "right",
+      nowrap: true,
+      headerClassName: "whitespace-nowrap",
+      className: "whitespace-nowrap text-xs font-semibold tabular-nums sm:text-sm",
+      cell: (b) => (
+        <div className="flex flex-col items-end gap-1">
+          <span>{formatRupiah(b.sisa)}</span>
+          <span className="sm:hidden">
+            <Badge tone={riwayatStatusTone(b.status)}>
+              {RIWAYAT_STATUS_LABEL[b.status]}
+            </Badge>
+          </span>
+        </div>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      width: "7.5rem",
+      hideBelow: "sm",
+      headerClassName: "whitespace-nowrap",
+      cell: (b) => (
+        <Badge tone={riwayatStatusTone(b.status)}>
+          {RIWAYAT_STATUS_LABEL[b.status]}
+        </Badge>
+      ),
+      mobileCell: () => null,
+    },
+    {
+      id: "buka",
+      header: <span className="sr-only">Detail</span>,
+      width: "2.75rem",
+      align: "center",
+      cell: (b) => (
+        <ChevronDown
+          aria-hidden="true"
+          className={`mx-auto h-4 w-4 text-app-muted transition-transform ${
+            riwayatOpenId === b.id ? "rotate-180" : ""
+          }`}
+        />
+      ),
+    },
+  ];
+
   // Sama dengan Pelanggan: "kosong" hanya kalau tidak sedang error
   const isEmpty = !loading && !error && items.length === 0;
 
@@ -487,51 +745,217 @@ export function PiutangPage() {
           </div>
         </header>
 
-        {/* Ringkasan disembunyikan di layar pendek (HP landscape) supaya area tabel
-            dan pagination tidak terjepit, sama seperti Riwayat. */}
-        <div className="shrink-0 [@media(max-height:520px)]:hidden">
-          <StatGroup cols={2} variant="cards" className="grid-cols-2 gap-2 sm:gap-3" aria-label="Ringkasan piutang">
-            <Stat
-              label="Total piutang"
-              value={formatRupiah(data?.ringkasan.totalSisa ?? 0)}
-            />
-            <Stat
-              label="Pelanggan berhutang"
-              value={pelangganBerhutang.toLocaleString("id-ID")}
-              suffix="pelanggan"
-            />
-          </StatGroup>
-        </div>
+        <Tabs
+          className="flex min-h-0 min-w-0 flex-1 flex-col"
+          panelClassName="flex min-h-0 min-w-0 flex-1 flex-col gap-3 pt-3 sm:gap-4"
+          value={tab}
+          onValueChange={(value) =>
+            setTab(value === "riwayat" || value === "pembayaran" ? value : "daftar")
+          }
+          items={[
+            {
+              id: "daftar",
+              label: "Daftar Piutang",
+              content: (
+                <>
+                  {/* Ringkasan disembunyikan di layar pendek (HP landscape) supaya area tabel
+                      dan pagination tidak terjepit, sama seperti Riwayat. */}
+                  <div className="shrink-0 [@media(max-height:520px)]:hidden">
+                    <StatGroup cols={2} variant="cards" className="grid-cols-2 gap-2 sm:gap-3" aria-label="Ringkasan piutang">
+                      <Stat
+                        label="Total piutang"
+                        value={formatRupiah(data?.ringkasan.totalSisa ?? 0)}
+                      />
+                      <Stat
+                        label="Pelanggan berhutang"
+                        value={pelangganBerhutang.toLocaleString("id-ID")}
+                        suffix="pelanggan"
+                      />
+                    </StatGroup>
+                  </div>
 
-        <div
-          onClick={handleRowClick}
-          className="min-h-0 min-w-0 flex-1 [&_tbody_tr:has([data-pelanggan-id])]:cursor-pointer [&_*]:[scrollbar-width:none] [&_*]:[-ms-overflow-style:none] [&_*::-webkit-scrollbar]:!hidden"
-        >
-          <DataTable
-            columns={columns}
-            scrollInside
-            data={filtered}
-            getRowId={getPiutangId}
-            loading={loading}
-            error={error}
-            onRetry={() => reload()}
-            search={query}
-            onSearchChange={setQuery}
-            searchPlaceholder="Cari nama, WhatsApp, atau alamat..."
-            filters={FILTERS}
-            filterValues={filterValues}
-            onFilterChange={setFilterValues}
-            noun="piutang"
-            emptyTitle={isEmpty ? "Belum ada data piutang" : "Piutang tidak ditemukan"}
-            emptyDescription={
-              isEmpty
-                ? "Catat kasbon baru atau pilih metode Kasbon saat checkout di Kasir."
-                : query.trim()
-                  ? `Tidak ada hasil untuk "${query.trim()}" dengan filter yang dipilih.`
-                  : "Tidak ada piutang yang cocok dengan filter yang dipilih."
-            }
-          />
-        </div>
+                  <div
+                    onClick={handleRowClick}
+                    className="min-h-0 min-w-0 flex-1 [&_tbody_tr:has([data-pelanggan-id])]:cursor-pointer [&_*]:[scrollbar-width:none] [&_*]:[-ms-overflow-style:none] [&_*::-webkit-scrollbar]:!hidden"
+                  >
+                    <DataTable
+                      columns={columns}
+                      scrollInside
+                      data={filtered}
+                      getRowId={getPiutangId}
+                      loading={loading}
+                      error={error}
+                      onRetry={() => reload()}
+                      search={query}
+                      onSearchChange={setQuery}
+                      searchPlaceholder="Cari nama, WhatsApp, atau alamat..."
+                      filters={FILTERS}
+                      filterValues={filterValues}
+                      onFilterChange={setFilterValues}
+                      noun="piutang"
+                      emptyTitle={isEmpty ? "Belum ada data piutang" : "Piutang tidak ditemukan"}
+                      emptyDescription={
+                        isEmpty
+                          ? "Catat kasbon baru atau pilih metode Kasbon saat checkout di Kasir."
+                          : query.trim()
+                            ? `Tidak ada hasil untuk "${query.trim()}" dengan filter yang dipilih.`
+                            : "Tidak ada piutang yang cocok dengan filter yang dipilih."
+                      }
+                    />
+                  </div>
+                </>
+              ),
+            },
+            {
+              id: "riwayat",
+              label: "Riwayat Bon",
+              content: (
+                <>
+                  <div className="shrink-0 [@media(max-height:520px)]:hidden">
+                    <StatGroup cols={2} variant="cards" className="grid-cols-2 gap-2 sm:gap-3" aria-label="Ringkasan riwayat bon">
+                      <Stat label="Total Bon Terbayar" value={formatRupiah(totalBon)} />
+                      <Stat
+                        label="Jumlah bon"
+                        value={jumlahBon.toLocaleString("id-ID")}
+                        suffix="bon"
+                      />
+                    </StatGroup>
+                  </div>
+
+                  <div className="min-h-0 min-w-0 flex-1 [&_*]:[scrollbar-width:none] [&_*]:[-ms-overflow-style:none] [&_*::-webkit-scrollbar]:!hidden">
+                    <DataTable
+                      columns={riwayatColumns}
+                      scrollInside
+                      data={riwayatTersaring}
+                      getRowId={(b) => b.id}
+                      loading={loadingRiwayat}
+                      error={errorRiwayat}
+                      onRetry={() => void loadRiwayat()}
+                      onRowClick={(b) =>
+                        setRiwayatOpenId((cur) => (cur === b.id ? null : b.id))
+                      }
+                      expandedRowId={riwayatOpenId}
+                      renderExpanded={(b) => (
+                        <div
+                          className="pb-6 pt-1 sm:pb-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <section aria-label={`Detail bon ${b.kodeBon}`} className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-app-muted">
+                              <span>
+                                Diambil oleh {b.diambilOleh || "-"} · Kasir {b.kasir || "-"}
+                              </span>
+                              {b.catatan && <span>Catatan: {b.catatan}</span>}
+                            </div>
+                            {b.items.length === 0 ? (
+                              <p className="rounded-lg border border-dashed border-app-border px-3 py-4 text-center text-sm text-app-muted">
+                                Tidak ada barang pada bon ini.
+                              </p>
+                            ) : (
+                              <ul className="divide-y divide-app-border rounded-lg border border-app-border">
+                                {b.items.map((it) => (
+                                  <li
+                                    key={it.id}
+                                    className="flex items-start justify-between gap-3 px-3 py-2 text-sm"
+                                  >
+                                    <div className="min-w-0">
+                                      <p className="font-medium text-app-text [overflow-wrap:anywhere]">
+                                        {it.nama}
+                                      </p>
+                                      <p className="text-xs text-app-muted">
+                                        {it.qty} {it.satuan} × {formatRupiah(it.harga)}
+                                      </p>
+                                    </div>
+                                    <div className="flex shrink-0 flex-col items-end gap-1">
+                                      <span className="font-medium tabular-nums">
+                                        {formatRupiah(it.subtotal)}
+                                      </span>
+                                      {it.lunas && <Badge tone="success">Lunas</Badge>}
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs text-app-muted">
+                                Terbayar {formatRupiah(b.terbayar)} dari {formatRupiah(b.total)}
+                              </p>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => navigate(`/piutang/${b.pelangganId}`)}
+                              >
+                                Lihat detail pelanggan
+                              </Button>
+                            </div>
+                          </section>
+                        </div>
+                      )}
+                      search={riwayatQuery}
+                      onSearchChange={setRiwayatQuery}
+                      searchPlaceholder="Cari nomor bon, pelanggan, atau tanggal..."
+                      filters={RIWAYAT_FILTERS}
+                      filterValues={riwayatFilter}
+                      onFilterChange={setRiwayatFilter}
+                      noun="bon"
+                      emptyTitle={
+                        riwayat && riwayat.length > 0
+                          ? "Riwayat bon tidak ditemukan"
+                          : "Belum ada riwayat bon"
+                      }
+                      emptyDescription={
+                        riwayat && riwayat.length > 0
+                          ? riwayatQuery.trim()
+                            ? `Tidak ada hasil untuk "${riwayatQuery.trim()}" dengan filter yang dipilih.`
+                            : "Tidak ada bon dengan status ini."
+                          : "Bon kasbon yang dibuat akan tampil di sini."
+                      }
+                    />
+                  </div>
+                </>
+              ),
+            },
+            {
+              id: "pembayaran",
+              label: "Riwayat Pembayaran",
+              content: (
+                <>
+                  <div className="shrink-0 [@media(max-height:520px)]:hidden">
+                    <StatGroup cols={2} variant="cards" className="grid-cols-2 gap-2 sm:gap-3" aria-label="Ringkasan riwayat pembayaran">
+                      <Stat label="Total pembayaran" value={formatRupiah(totalPembayaran)} />
+                      <Stat
+                        label="Jumlah pembayaran"
+                        value={jumlahPembayaran.toLocaleString("id-ID")}
+                        suffix="transaksi"
+                      />
+                    </StatGroup>
+                  </div>
+
+                  <div className="min-h-0 min-w-0 flex-1 [&_*]:[scrollbar-width:none] [&_*]:[-ms-overflow-style:none] [&_*::-webkit-scrollbar]:!hidden">
+                    <PaymentTable
+                      rows={paymentRows}
+                      loading={loadingPembayaran}
+                      error={errorPembayaran}
+                      onRetry={() => void loadRiwayatPembayaran()}
+                      onUploadBukti={
+                        canPayPiutang
+                          ? async (pembayaranId, payload) => {
+                              await piutangApi.uploadBukti(pembayaranId, payload);
+                              await loadRiwayatPembayaran(true);
+                            }
+                          : undefined
+                      }
+                      onOpenKode={(kode) => {
+                        const row = riwayatPembayaran?.find((p) => p.kodeBon === kode);
+                        if (row) navigate(`/piutang/${row.pelangganId}`);
+                      }}
+                    />
+                  </div>
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
 
       <EksporPdfPiutangModal
@@ -540,14 +964,14 @@ export function PiutangPage() {
         items={items}
       />
 
-      <AddKasbonForm open={openAdd && canCreatePiutang} onClose={() => setOpenAdd(false)} onSuccess={silentReload} />
+      <AddKasbonForm open={openAdd && canCreatePiutang} onClose={() => setOpenAdd(false)} onSuccess={refreshAll} />
 
       <PayItemModal
         open={Boolean(payTarget && payKasbonGabungan) && canPayPiutang}
         onClose={tutupBayar}
         kasbon={payKasbonGabungan}
         loading={paying}
-        onConfirm={async (itemIds, metode, bukti) => {
+        onConfirm={async (selection: PaySelection, metode, bukti) => {
           if (!payTarget || payKasbon.length === 0) return;
           let buktiPayload: Awaited<ReturnType<typeof encodeImageFromUrl>> | undefined;
           try {
@@ -560,10 +984,35 @@ export function PiutangPage() {
             );
             return;
           }
+          if (selection.mode === "NOMINAL") {
+            const alokasi = alokasiNominal(
+              payKasbon.map((k) => ({
+                id: k.id,
+                sisa: Number(k.sisa),
+                tanggal: k.createdAt,
+              })),
+              selection.jumlah,
+            );
+            let buktiTerpakai = false;
+            for (const bagian of alokasi) {
+              const berhasil = await pay(payTarget.pelangganId, {
+                mode: "PER_NOTA",
+                piutangId: bagian.id,
+                jumlah: bagian.jumlah,
+                metode,
+                ...(!buktiTerpakai && buktiPayload ? { bukti: buktiPayload } : {}),
+              });
+              // Kalau gagal, drawer tetap terbuka supaya bisa dicoba lagi
+              if (!berhasil) return;
+              if (buktiPayload) buktiTerpakai = true;
+            }
+            tutupBayar();
+            return;
+          }
           // Backend PER_ITEM hanya menerima barang dari satu kasbon,
           // jadi barang yang dipilih dipisah per kasbon asalnya.
           for (const [i, kasbon] of payKasbon.entries()) {
-            const ids = itemIds.filter((id) =>
+            const ids = selection.itemIds.filter((id) =>
               (kasbon.items ?? []).some((x) => x.id === id)
             );
             if (ids.length === 0) continue;

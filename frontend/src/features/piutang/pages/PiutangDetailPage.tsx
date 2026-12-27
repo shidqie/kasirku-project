@@ -1044,36 +1044,39 @@ function KasbonDetailPanel({
             }, 0);
 
             return (
-              <div key={g.key} className="space-y-2">
+              <div
+                key={g.key}
+                className="space-y-3 rounded-xl border border-app-border bg-app-surface p-3 sm:p-4"
+              >
                 {/* HP: 3 kolom, label kecil di atas nilai. sm ke atas: sejajar. */}
-                <dl className="grid grid-cols-3 gap-x-3 text-sm sm:flex sm:flex-wrap sm:gap-x-6 sm:gap-y-1">
-                  <div className="min-w-0 sm:flex sm:gap-1.5">
-                    <dt className="text-xs text-app-muted sm:text-sm">Jam</dt>
-                    <dd className="truncate font-medium">{jam(g.tanggal)} WIB</dd>
+                <dl className="grid grid-cols-3 gap-x-3 border-b border-app-border pb-2.5 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-1 sm:text-sm">
+                  <div className="min-w-0 sm:flex sm:items-baseline sm:gap-1.5">
+                    <dt className="text-[11px] text-app-muted sm:text-xs">Jam</dt>
+                    <dd className="truncate font-semibold text-app-text">{jam(g.tanggal)} WIB</dd>
                   </div>
-                  <div className="min-w-0 sm:flex sm:gap-1.5">
-                    <dt className="text-xs text-app-muted sm:text-sm">Diambil oleh</dt>
-                    <dd className="truncate font-medium">{g.diambilOleh}</dd>
+                  <div className="min-w-0 sm:flex sm:items-baseline sm:gap-1.5">
+                    <dt className="text-[11px] text-app-muted sm:text-xs">Diambil oleh</dt>
+                    <dd className="truncate font-semibold text-app-text">{g.diambilOleh}</dd>
                   </div>
-                  <div className="min-w-0 sm:flex sm:gap-1.5">
-                    <dt className="text-xs text-app-muted sm:text-sm">Kasir</dt>
-                    <dd className="truncate font-medium">{g.kasir}</dd>
+                  <div className="min-w-0 sm:flex sm:items-baseline sm:gap-1.5">
+                    <dt className="text-[11px] text-app-muted sm:text-xs">Kasir</dt>
+                    <dd className="truncate font-medium text-app-text/90">{g.kasir}</dd>
                   </div>
                 </dl>
 
-                {/* Kolom pertama & terakhir dirapatkan ke tepi supaya sejajar dengan teks di atasnya */}
+                {/* Kolom angka diberi lebar konsisten agar mudah dibaca & sejajar antar pengambilan */}
                 <div className="overflow-x-auto text-xs sm:text-sm [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
                   <Table
                     density="compact"
                     stickyHeader={false}
-                    className={editing ? "min-w-[40rem]" : undefined}
+                    className={editing ? "min-w-[40rem]" : "w-full"}
                   >
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
                         <TableHead>Nama Barang</TableHead>
-                        <TableHead align="right">Qty</TableHead>
-                        <TableHead align="right">Harga</TableHead>
-                        <TableHead align="right">Jumlah</TableHead>
+                        <TableHead align="right" className="w-16 sm:w-24">Qty</TableHead>
+                        <TableHead align="right" className="w-24 sm:w-28">Harga</TableHead>
+                        <TableHead align="right" className="w-24 sm:w-32">Jumlah</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>

@@ -24,7 +24,7 @@ import {
 import { formatRupiah, formatTanggal } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 import { usePageScrollLockOnMobile } from "../hooks/usePageScrollLockOnMobile";
-import { Badge, Button, Tabs } from "@/components/ui";
+import { Badge, Button, Input, Modal, Tabs } from "@/components/ui";
 import { AddButton } from "@/components/ui/AppButtons";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
@@ -206,6 +206,9 @@ export function PiutangPage() {
   const [filterValues, setFilterValues] = useState<FilterValues>({});
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
+  const [unduhPilihanOpen, setUnduhPilihanOpen] = useState(false);
+  const [unduhDipilih, setUnduhDipilih] = useState<string[]>([]);
+  const [unduhCari, setUnduhCari] = useState("");
 
   // Kolom input selalu langsung mengikuti ketikan; penyaringan tabel boleh
   // tertinggal sebentar supaya mengetik tetap mulus saat datanya banyak.
@@ -428,38 +431,60 @@ export function PiutangPage() {
     if (id) navigate(`/piutang/${id}`);
   };
 
+  const daftarUnduhPilihan = useMemo(() => {
+    const q = normalizeText(unduhCari);
+    if (!q) return items;
+    return items.filter(
+      (p) =>
+        normalizeText(p.nama).includes(q) ||
+        normalizePhone(p.telepon ?? "").includes(normalizePhone(unduhCari))
+    );
+  }, [items, unduhCari]);
+
+  const terpilihUnduh = useMemo(
+    () => items.filter((p) => unduhDipilih.includes(p.pelangganId)),
+    [items, unduhDipilih]
+  );
+
+  const bukaUnduhPilihan = () => {
+    if (items.length === 0) {
+      toast.info("Belum ada data pelanggan untuk diunduh.");
+      return;
+    }
+    setUnduhCari("");
+    setUnduhDipilih(filtered.map((p) => p.pelangganId));
+    setUnduhPilihanOpen(true);
+  };
+
+  const toggleUnduhPelanggan = (id: string) =>
+    setUnduhDipilih((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+
   // Aksi menu header.
   const unduhPdf = async () => {
     if (pdfLoading) return;
-    // Yang dicetak adalah baris yang sedang tampil (pencarian + filter aktif).
-    if (filtered.length === 0) {
-      toast.info("Belum ada data untuk diunduh.");
+    if (terpilihUnduh.length === 0) {
+      toast.info("Pilih minimal satu pelanggan untuk diunduh.");
       return;
     }
 
-    // Keterangan filter ikut dicetak supaya isi PDF tidak membingungkan.
-    const labelOf = (key: string, value: string) =>
-      FILTERS.find((f) => f.key === key)?.options.find((o) => o.value === value)
-        ?.label;
-    const bagian: string[] = [];
-    if (query.trim()) bagian.push(`Pencarian: "${query.trim()}"`);
-    for (const [key, value] of Object.entries(filterValues)) {
-      if (!value) continue;
-      const label = labelOf(key, value);
-      if (label) bagian.push(label);
-    }
+    const totalTerpilih = terpilihUnduh.reduce((a, p) => a + p.totalSisa, 0);
     const keterangan =
-      bagian.length > 0 ? `Data terfilter — ${bagian.join(" · ")}` : undefined;
+      terpilihUnduh.length < items.length
+        ? `${terpilihUnduh.length} pelanggan dipilih`
+        : undefined;
 
     setPdfLoading(true);
     try {
       await buatPdfDaftarPiutang({
-        items: filtered,
+        items: terpilihUnduh,
         muatKasbon: muatKasbonPelanggan,
-        totalSisa: data?.ringkasan.totalSisa ?? 0,
+        totalSisa: totalTerpilih,
         keterangan,
       });
       toast.success("PDF berhasil diunduh.");
+      setUnduhPilihanOpen(false);
     } catch (err) {
       console.error("Gagal membuat PDF daftar piutang:", err);
       toast.error("Gagal membuat PDF. Coba lagi.");
@@ -524,9 +549,9 @@ export function PiutangPage() {
       onClick: () => setPdfModalOpen(true),
     },
     {
-      label: pdfLoading ? "Menyiapkan PDF..." : "Unduh PDF (hasil filter)",
+      label: pdfLoading ? "Menyiapkan PDF..." : "Unduh PDF (pilihan)",
       icon: <FileDown className="h-4 w-4" />,
-      onClick: unduhPdf,
+      onClick: bukaUnduhPilihan,
     },
     ...(canSeeOwnerLink
       ? [
@@ -993,6 +1018,115 @@ export function PiutangPage() {
         onClose={() => setPdfModalOpen(false)}
         items={items}
       />
+
+      <Modal
+        open={unduhPilihanOpen}
+        onClose={() => !pdfLoading && setUnduhPilihanOpen(false)}
+        title="Unduh PDF Pilihan"
+        description="Pilih pelanggan yang ingin disertakan dalam PDF."
+        size="md"
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-app-muted">
+              <strong className="text-app-text">{terpilihUnduh.length}</strong> pelanggan ·{" "}
+              <strong className="text-app-text">
+                {formatRupiah(terpilihUnduh.reduce((a, p) => a + p.totalSisa, 0))}
+              </strong>
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={pdfLoading}
+                onClick={() => setUnduhPilihanOpen(false)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                loading={pdfLoading}
+                loadingLabel="Menyiapkan..."
+                disabled={pdfLoading || terpilihUnduh.length === 0}
+                leftIcon={<FileDown className="h-4 w-4" />}
+                onClick={() => void unduhPdf()}
+              >
+                Unduh PDF
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-[12rem] flex-1">
+              <Input
+                placeholder="Cari nama atau WhatsApp..."
+                value={unduhCari}
+                disabled={pdfLoading}
+                onChange={(e) => setUnduhCari(e.target.value)}
+              />
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pdfLoading}
+              onClick={() => setUnduhDipilih(items.map((p) => p.pelangganId))}
+            >
+              Pilih semua
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pdfLoading}
+              onClick={() => setUnduhDipilih([])}
+            >
+              Kosongkan
+            </Button>
+          </div>
+
+          <div className="max-h-72 divide-y divide-app-border overflow-y-auto rounded-xl border border-app-border">
+            {daftarUnduhPilihan.length === 0 ? (
+              <p className="py-6 text-center text-xs text-app-muted">
+                Tidak ada pelanggan yang cocok.
+              </p>
+            ) : (
+              daftarUnduhPilihan.map((p) => (
+                <label
+                  key={p.pelangganId}
+                  className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm hover:bg-app-subtle"
+                >
+                  <input
+                    type="checkbox"
+                    checked={unduhDipilih.includes(p.pelangganId)}
+                    onChange={() => toggleUnduhPelanggan(p.pelangganId)}
+                    disabled={pdfLoading}
+                    className="h-4 w-4 shrink-0 accent-app-primary"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-app-text">
+                      {p.nama}
+                    </span>
+                    {p.telepon && (
+                      <span className="block truncate text-xs text-app-muted">
+                        {p.telepon}
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    className={`shrink-0 text-xs font-medium tabular-nums ${
+                      p.totalSisa > 0 ? "text-danger" : "text-app-muted"
+                    }`}
+                  >
+                    {formatRupiah(p.totalSisa)}
+                  </span>
+                </label>
+              ))
+            )}
+          </div>
+        </div>
+      </Modal>
 
       <AddKasbonForm open={openAdd && canCreatePiutang} onClose={() => setOpenAdd(false)} onSuccess={refreshAll} />
 

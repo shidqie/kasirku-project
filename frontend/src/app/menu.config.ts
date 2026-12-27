@@ -112,7 +112,7 @@ export const MENU_GROUPS: MenuGroup[] = [
       },
       {
         id: "piutang",
-        label: "Piutang",
+        label: "Daftar Piutang",
         title: "Piutang",
         path: "/piutang",
         icon: "piutang",

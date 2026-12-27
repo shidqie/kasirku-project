@@ -25,7 +25,7 @@ export function MenuLainnyaPage() {
   const peran = user ? ROLE_LABEL[user.role] : "";
 
   return (
-    <div className="mx-auto max-w-md space-y-6 pb-8">
+    <div className="mx-auto h-[calc(100dvh-var(--page-offset,10.75rem))] max-w-md space-y-6 overflow-y-auto overscroll-contain pb-24 [scrollbar-width:none] lg:h-auto lg:overflow-visible lg:pb-8 [&::-webkit-scrollbar]:hidden">
       {/* Baris profil di paling atas */}
       <Link to="/profil" className={rowCls}>
         <Avatar name={nama} size="md" className="bg-app-text text-app-bg" />

@@ -4,6 +4,7 @@ const NON_CACHEABLE_PREFIXES = [
   "/health",
   "/sync/",
   "/realtime/",
+  "/scan-session/",
   "/auth/",
   "/owner/",
   "/backup/",

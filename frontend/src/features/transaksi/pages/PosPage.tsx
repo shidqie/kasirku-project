@@ -15,6 +15,7 @@ import {
   ScanLine,
   Search,
   ShoppingBag,
+  Smartphone,
   Star,
   X,
 } from "lucide-react";
@@ -33,6 +34,8 @@ import { Drawer } from "@/components/ui/Drawer";
 import { Modal } from "@/components/ui/Modal";
 import { SliderDrawer } from "@/components/ui/SliderDrawer";
 import { ScannerDrawer } from "@/features/transaksi/components/scanner/ScannerDrawer";
+import { RemoteScannerModal } from "@/features/transaksi/components/scanner/RemoteScannerModal";
+import { apiFetch } from "@/lib/api-client";
 import { ProductGrid } from "@/features/transaksi/components/catalog/ProductGrid";
 import { ProductList } from "@/features/transaksi/components/catalog/ProductList";
 import {
@@ -747,6 +750,11 @@ export function PosPage() {
 
   const [scannerOpen, setScannerOpen] = useState(false);
   const [initialScanCode, setInitialScanCode] = useState<string | undefined>();
+  const [remoteModalOpen, setRemoteModalOpen] = useState(false);
+  const [remoteSessionCode, setRemoteSessionCode] = useState<string | null>(null);
+  const [remoteExpiresAt, setRemoteExpiresAt] = useState<string | null>(null);
+  const [remoteCreating, setRemoteCreating] = useState(false);
+  const [remoteScanCount, setRemoteScanCount] = useState(0);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [keypadOpen, setKeypadOpen] = useState(false);
@@ -1117,6 +1125,95 @@ export function PosPage() {
     const timer = window.setTimeout(() => scanHandler.current(search), 180);
     return () => window.clearTimeout(timer);
   }, [search, produkList]);
+
+  const createRemoteSession = async () => {
+    if (remoteCreating) return;
+    setRemoteCreating(true);
+    try {
+      const res = await apiFetch<{ code: string; expiresAt: string }>("/scan-session", {
+        method: "POST",
+      });
+      setRemoteSessionCode(res.code);
+      setRemoteExpiresAt(res.expiresAt);
+      setRemoteScanCount(0);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal membuat sesi HP scanner.");
+    } finally {
+      setRemoteCreating(false);
+    }
+  };
+
+  const switchRemoteDevice = async () => {
+    if (remoteCreating) return;
+    const oldCode = remoteSessionCode;
+    setRemoteCreating(true);
+    try {
+      if (oldCode) {
+        await apiFetch(`/scan-session/${encodeURIComponent(oldCode)}`, {
+          method: "DELETE",
+        }).catch(() => {});
+      }
+      const res = await apiFetch<{ code: string; expiresAt: string }>("/scan-session", {
+        method: "POST",
+      });
+      setRemoteSessionCode(res.code);
+      setRemoteExpiresAt(res.expiresAt);
+      setRemoteScanCount(0);
+      toast.success("QR baru siap. Scan dari perangkat scanner pengganti.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal mengganti perangkat scanner.");
+    } finally {
+      setRemoteCreating(false);
+    }
+  };
+
+  const disconnectRemoteSession = async () => {
+    const code = remoteSessionCode;
+    setRemoteSessionCode(null);
+    setRemoteExpiresAt(null);
+    setRemoteScanCount(0);
+    if (!code) return;
+    try {
+      await apiFetch(`/scan-session/${encodeURIComponent(code)}`, { method: "DELETE" });
+      toast.info("HP scanner diputuskan.");
+    } catch {
+      // Sesi akan tetap kedaluwarsa otomatis di server.
+    }
+  };
+
+  useEffect(() => {
+    if (!remoteSessionCode) return;
+    let active = true;
+    const poll = async () => {
+      if (!active || document.visibilityState !== "visible" || !navigator.onLine) return;
+      try {
+        const res = await apiFetch<{
+          active: boolean;
+          events: Array<{ id: string; barcode: string }>;
+        }>(`/scan-session/${encodeURIComponent(remoteSessionCode)}/events`);
+        if (!active) return;
+        if (!res.active) {
+          setRemoteSessionCode(null);
+          setRemoteExpiresAt(null);
+          toast.info("Sesi HP scanner telah berakhir.");
+          return;
+        }
+        if (res.events.length > 0) {
+          setRemoteScanCount((n) => n + res.events.length);
+          for (const ev of res.events) {
+            scanHandler.current(ev.barcode);
+          }
+        }
+      } catch {
+        // Abaikan gangguan jaringan sesaat; akan dicoba lagi pada siklus berikutnya.
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 1200);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [remoteSessionCode, toast]);
 
   const ubahQtyKeranjang = (item: (typeof items)[number], qtyBaru: number) => {
     if (qtyBaru <= 0) {
@@ -1668,15 +1765,24 @@ export function PosPage() {
           aria-label="Cari barang"
           leadingIcon={<Search className="h-4 w-4" />}
           trailingIcon={
-            <IconButton
-              size="sm"
-              label="Scan barcode"
-              icon={<ScanLine className="h-4 w-4" />}
-              onClick={() => setScannerOpen(true)}
-              className="-mr-2 text-app-muted"
-            />
+            <div className="-mr-2 flex items-center gap-0.5">
+              <IconButton
+                size="sm"
+                label="Hubungkan HP Scanner"
+                icon={<Smartphone className="h-4 w-4" />}
+                onClick={() => setRemoteModalOpen(true)}
+                className={remoteSessionCode ? "text-success" : "text-app-muted"}
+              />
+              <IconButton
+                size="sm"
+                label="Scan barcode"
+                icon={<ScanLine className="h-4 w-4" />}
+                onClick={() => setScannerOpen(true)}
+                className="text-app-muted"
+              />
+            </div>
           }
-          className="pr-12"
+          className="pr-20"
         />
         </div>
 
@@ -1812,6 +1918,18 @@ export function PosPage() {
         title="Kosongkan keranjang?"
         description="Semua barang di keranjang akan dihapus."
         confirmLabel="Kosongkan"
+      />
+
+      <RemoteScannerModal
+        open={remoteModalOpen}
+        onClose={() => setRemoteModalOpen(false)}
+        sessionCode={remoteSessionCode}
+        expiresAt={remoteExpiresAt}
+        receivedCount={remoteScanCount}
+        creating={remoteCreating}
+        onCreateSession={createRemoteSession}
+        onSwitchDevice={switchRemoteDevice}
+        onDisconnect={disconnectRemoteSession}
       />
 
       {/* Scanner barcode / QR */}

@@ -858,3 +858,33 @@ model MutasiStok {
   @@index([produkId, createdAt])
   @@index([referensiTipe, referensiId])
 }
+
+// ======================================================
+// PAIRING KAMERA SCANNER NIRKABEL (2 PERANGKAT)
+// ======================================================
+
+model ScanSession {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  userId    String
+  aktif     Boolean  @default(true)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  events ScanEvent[]
+
+  @@index([userId, aktif])
+  @@index([expiresAt])
+}
+
+model ScanEvent {
+  id        String   @id @default(cuid())
+  sessionId String
+  barcode   String
+  consumed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  session ScanSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, consumed, createdAt])
+}

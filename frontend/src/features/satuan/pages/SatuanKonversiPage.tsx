@@ -37,12 +37,32 @@ import { formatRupiah } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 
 const SATUAN_FORM_ID = "satuan-form";
+const SATUAN_STORAGE_KEY = "kasirku_satuan_list";
+
+function loadSatuanList(): SatuanItem[] {
+  try {
+    const raw = localStorage.getItem(SATUAN_STORAGE_KEY);
+    if (!raw) return INITIAL_SATUAN;
+    const parsed = JSON.parse(raw) as SatuanItem[];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_SATUAN;
+  } catch {
+    return INITIAL_SATUAN;
+  }
+}
+
+function saveSatuanList(list: SatuanItem[]) {
+  try {
+    localStorage.setItem(SATUAN_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Abaikan bila localStorage penuh atau tidak tersedia
+  }
+}
 
 export function SatuanKonversiPage() {
   const toast = useToast();
 
-  // Bagian A: Daftar Satuan
-  const [satuanList, setSatuanList] = useState<SatuanItem[]>(INITIAL_SATUAN);
+  // Bagian A: Daftar Satuan (disimpan di localStorage agar tidak hilang saat refresh)
+  const [satuanList, setSatuanList] = useState<SatuanItem[]>(loadSatuanList);
   const [satuanSearch, setSatuanSearch] = useState("");
   const [satuanModalOpen, setSatuanModalOpen] = useState(false);
   const [editingSatuan, setEditingSatuan] = useState<SatuanItem | null>(null);
@@ -53,11 +73,23 @@ export function SatuanKonversiPage() {
   // Bagian B: Konversi Satuan per Produk (sumber: ProdukSatuan di database)
   const [produkList, setProdukList] = useState<ProdukItem[]>([]);
   const [selectedProdukId, setSelectedProdukId] = useState("");
-  const [konvSatuanId, setKonvSatuanId] = useState(INITIAL_SATUAN[2]?.id ?? "");
+  const [editingKonversiId, setEditingKonversiId] = useState<string | null>(null);
+  const [konvSatuanId, setKonvSatuanId] = useState(() => {
+    const list = loadSatuanList();
+    return list[2]?.id ?? list[0]?.id ?? "";
+  });
   const [konvNilai, setKonvNilai] = useState("40");
   const [konvHarga, setKonvHarga] = useState(0);
   const [konvBarcode, setKonvBarcode] = useState("");
   const [menyimpanKonversi, setMenyimpanKonversi] = useState(false);
+
+  const updateSatuanList = useCallback((updater: (prev: SatuanItem[]) => SatuanItem[]) => {
+    setSatuanList((prev) => {
+      const next = updater(prev);
+      saveSatuanList(next);
+      return next;
+    });
+  }, []);
 
   const reloadProduk = useCallback(async () => {
     try {
@@ -148,28 +180,31 @@ export function SatuanKonversiPage() {
 
   const handleSaveSatuan = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!satuanNama.trim() || !satuanSingkatan.trim()) {
+    const nama = satuanNama.trim();
+    const singkatan = satuanSingkatan.trim();
+    if (!nama || !singkatan) {
       toast.error("Nama satuan dan singkatan wajib diisi.");
       return;
     }
+    const duplikat = satuanList.some(
+      (s) =>
+        s.id !== editingSatuan?.id &&
+        (s.nama.toLowerCase() === nama.toLowerCase() ||
+          s.singkatan.toLowerCase() === singkatan.toLowerCase())
+    );
+    if (duplikat) {
+      toast.error("Nama atau singkatan satuan sudah ada.");
+      return;
+    }
     if (editingSatuan) {
-      setSatuanList((prev) =>
-        prev.map((s) =>
-          s.id === editingSatuan.id
-            ? { ...s, nama: satuanNama.trim(), singkatan: satuanSingkatan.trim() }
-            : s
-        )
+      updateSatuanList((prev) =>
+        prev.map((s) => (s.id === editingSatuan.id ? { ...s, nama, singkatan } : s))
       );
       toast.success("Satuan berhasil diperbarui.");
     } else {
-      setSatuanList((prev) => [
-        ...prev,
-        {
-          id: `sat-${Date.now()}`,
-          nama: satuanNama.trim(),
-          singkatan: satuanSingkatan.trim(),
-        },
-      ]);
+      const baru: SatuanItem = { id: `sat-${Date.now()}`, nama, singkatan };
+      updateSatuanList((prev) => [...prev, baru]);
+      setKonvSatuanId((prev) => prev || baru.id);
       toast.success("Satuan baru ditambahkan.");
     }
     setSatuanModalOpen(false);
@@ -194,9 +229,32 @@ export function SatuanKonversiPage() {
       setDeletingSatuan(null);
       return;
     }
-    setSatuanList((prev) => prev.filter((s) => s.id !== deletingSatuan.id));
+    updateSatuanList((prev) => prev.filter((s) => s.id !== deletingSatuan.id));
+    setKonvSatuanId((prev) => {
+      if (prev !== deletingSatuan.id) return prev;
+      const sisa = satuanList.find((s) => s.id !== deletingSatuan.id);
+      return sisa?.id ?? "";
+    });
     toast.success(`Satuan "${deletingSatuan.nama}" dihapus.`);
     setDeletingSatuan(null);
+  };
+
+  const resetKonversiForm = () => {
+    setEditingKonversiId(null);
+    setKonvNilai("40");
+    setKonvHarga(0);
+    setKonvBarcode("");
+  };
+
+  const startEditKonversi = (k: KonversiSatuanItem) => {
+    setEditingKonversiId(k.id);
+    const match = satuanList.find(
+      (s) => s.nama.toLowerCase() === k.satuanNama.toLowerCase()
+    );
+    if (match) setKonvSatuanId(match.id);
+    setKonvNilai(String(k.nilaiKonversi));
+    setKonvHarga(k.hargaJual);
+    setKonvBarcode(k.barcode ?? "");
   };
 
   const handleAddKonversi = async (e: React.FormEvent) => {
@@ -214,7 +272,10 @@ export function SatuanKonversiPage() {
     }
 
     const sat = satuanList.find((s) => s.id === konvSatuanId);
-    if (!sat) return;
+    if (!sat) {
+      toast.error("Pilih satuan turunan terlebih dahulu.");
+      return;
+    }
     const namaBaru = sat.nama;
     const baseNama =
       daftarSatuanJual(selectedProduk).find((u) => u.isDasar)?.nama ??
@@ -223,17 +284,31 @@ export function SatuanKonversiPage() {
       toast.error("Satuan turunan tidak boleh sama dengan satuan dasar produk.");
       return;
     }
-    if (produkKonversi.some((k) => k.satuanNama.toLowerCase() === namaBaru.toLowerCase())) {
+    if (
+      produkKonversi.some(
+        (k) =>
+          k.id !== editingKonversiId &&
+          k.satuanNama.toLowerCase() === namaBaru.toLowerCase()
+      )
+    ) {
       toast.error("Satuan ini sudah ada pada daftar konversi produk tersebut.");
       return;
     }
 
     const existing = payloadSatuan(selectedProduk);
-    const urutanBaru = Math.max(0, ...existing.map((u) => u.urutan)) + 1;
-    setMenyimpanKonversi(true);
-    try {
-      await produkApi.update(selectedProduk.id, {
-        satuanJual: [
+    const nextSatuanJual = editingKonversiId
+      ? existing.map((u) =>
+          u.id === editingKonversiId
+            ? {
+                ...u,
+                nama: namaBaru,
+                faktorKonversi: Math.round(nilai),
+                hargaJual: Math.round(harga),
+                barcode: konvBarcode.trim() || null,
+              }
+            : u
+        )
+      : [
           ...existing,
           {
             nama: namaBaru,
@@ -242,17 +317,25 @@ export function SatuanKonversiPage() {
             barcode: konvBarcode.trim() || null,
             isDasar: false,
             aktif: true,
-            urutan: urutanBaru,
+            urutan: Math.max(0, ...existing.map((u) => u.urutan)) + 1,
           },
-        ],
-      });
+        ];
+
+    setMenyimpanKonversi(true);
+    try {
+      await produkApi.update(selectedProduk.id, { satuanJual: nextSatuanJual });
       beritahuProdukBerubah();
       await reloadProduk();
-      setKonvHarga(0);
-      setKonvBarcode("");
-      toast.success("Konversi satuan ditambahkan.");
+      resetKonversiForm();
+      toast.success(
+        editingKonversiId
+          ? "Konversi satuan berhasil diperbarui."
+          : "Konversi satuan ditambahkan."
+      );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal menambah konversi satuan.");
+      toast.error(
+        err instanceof Error ? err.message : "Gagal menyimpan konversi satuan."
+      );
     } finally {
       setMenyimpanKonversi(false);
     }
@@ -357,7 +440,10 @@ export function SatuanKonversiPage() {
             <Dropdown
               aria-label="Pilih produk"
               value={selectedProdukId}
-              onChange={setSelectedProdukId}
+              onChange={(id) => {
+                setSelectedProdukId(id);
+                resetKonversiForm();
+              }}
               placeholder="Pilih produk"
               searchable
               searchPlaceholder="Cari produk..."
@@ -410,9 +496,19 @@ export function SatuanKonversiPage() {
                     placeholder="899..."
                   />
                 </Field>
-                <div className="flex items-end sm:col-span-2 lg:col-span-1">
+                <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-1">
+                  {editingKonversiId && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={menyimpanKonversi}
+                      onClick={resetKonversiForm}
+                    >
+                      Batal
+                    </Button>
+                  )}
                   <Button type="submit" fullWidth loading={menyimpanKonversi}>
-                    Tambah Konversi
+                    {editingKonversiId ? "Simpan" : "Tambah Konversi"}
                   </Button>
                 </div>
               </Grid>
@@ -461,16 +557,28 @@ export function SatuanKonversiPage() {
                             </p>
                           )}
                         </div>
-                        <Button
-                          size="sm"
-                          variant="dangerOutline"
-                          icon={<Trash2 className="h-4 w-4" />}
-                          className="max-sm:w-full"
-                          disabled={menyimpanKonversi}
-                          onClick={() => handleDeleteKonversi(k)}
-                        >
-                          Hapus
-                        </Button>
+                        <Stack direction="row" gap="xs" align="center" className="max-sm:w-full">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            icon={<Pencil className="h-4 w-4" />}
+                            className="max-sm:flex-1"
+                            disabled={menyimpanKonversi}
+                            onClick={() => startEditKonversi(k)}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="dangerOutline"
+                            icon={<Trash2 className="h-4 w-4" />}
+                            className="max-sm:flex-1"
+                            disabled={menyimpanKonversi}
+                            onClick={() => handleDeleteKonversi(k)}
+                          >
+                            Hapus
+                          </Button>
+                        </Stack>
                       </Stack>
                     </Card>
                   );

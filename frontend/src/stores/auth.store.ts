@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { User } from "@/types";
 import { authApi } from "@/features/auth/api";
+import { ApiError, clearApiCache } from "@/lib/api-client";
 
 interface AuthState {
   token: string | null;
@@ -37,6 +38,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: () => {
     localStorage.removeItem("kasirku_token");
     localStorage.removeItem("kasirku_user");
+    void clearApiCache();
     set({ token: null, user: null, hydrated: true });
   },
 
@@ -54,10 +56,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const user = await authApi.me();
         localStorage.setItem("kasirku_user", JSON.stringify(user));
         set({ token, user, hydrated: true });
-      } catch {
-        localStorage.removeItem("kasirku_token");
-        localStorage.removeItem("kasirku_user");
-        set({ token: null, user: null, hydrated: true });
+      } catch (err) {
+        // Hanya hapus sesi bila server eksplisit menolak token (401/403).
+        // Saat offline / gangguan jaringan, pertahankan sesi lokal agar aplikasi tetap jalan.
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          localStorage.removeItem("kasirku_token");
+          localStorage.removeItem("kasirku_user");
+          void clearApiCache();
+          set({ token: null, user: null, hydrated: true });
+          return;
+        }
+        set({ hydrated: true });
       }
     })().finally(() => {
       hydratePromise = null;

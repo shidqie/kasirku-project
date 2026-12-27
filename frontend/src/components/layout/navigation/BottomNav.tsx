@@ -32,10 +32,10 @@ const NOTCH_PATH =
   "M0 .5 H56.73 A8 8 0 0 1 64.6 7.05 A36 36 0 0 0 135.4 7.05 A8 8 0 0 1 143.27 .5 H200";
 
 const QUICK_ACTION_POSITIONS = [
-  { x: -118, y: -35 },
-  { x: -49, y: -90 },
-  { x: 49, y: -90 },
-  { x: 118, y: -35 },
+  { x: -118, y: -60 },
+  { x: -49, y: -118 },
+  { x: 49, y: -118 },
+  { x: 118, y: -60 },
 ];
 
 export function BottomNav() {
@@ -178,8 +178,8 @@ export function BottomNav() {
               <BottomNavItem key={item.id} item={item} label={ref.label} />
             ))}
 
-            {/* Kolom tengah: spacer ikon dan label sama dengan menu lain */}
-            <div className="relative flex min-w-0 flex-col items-center justify-end gap-1 pt-3 pb-1.5">
+            {/* Kolom tengah: self-stretch agar pusat FAB selalu tepat di garis atas lekukan meski label lain 2 baris */}
+            <div className="relative flex min-w-0 self-stretch flex-col items-center justify-end gap-1 pt-3 pb-1.5">
               <QuickActionFab open={open} onClick={toggle} items={menuItems} />
               <div className="h-6 w-6" aria-hidden />
               <button

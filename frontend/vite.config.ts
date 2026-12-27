@@ -32,20 +32,36 @@ export default defineConfig(({ mode }) => {
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
-              // data master katalog & pelanggan: dipakai kasir saat offline
-              urlPattern: ({ url }) =>
-                url.pathname.startsWith("/api/produk") ||
-                url.pathname.startsWith("/api/products") ||
-                url.pathname.startsWith("/api/kategori") ||
-                url.pathname.startsWith("/api/satuan") ||
-                url.pathname.startsWith("/api/pelanggan") ||
-                url.pathname.startsWith("/api/promo"),
+              // Semua GET API baca (kecuali auth/realtime/sync/owner/backup) untuk mode offline menyeluruh
+              urlPattern: ({ url, request }) =>
+                request.method === "GET" &&
+                url.pathname.startsWith("/api/") &&
+                !url.pathname.startsWith("/api/health") &&
+                !url.pathname.startsWith("/api/sync/") &&
+                !url.pathname.startsWith("/api/realtime/") &&
+                !url.pathname.startsWith("/api/auth/") &&
+                !url.pathname.startsWith("/api/owner/") &&
+                !url.pathname.startsWith("/api/backup/"),
               handler: "NetworkFirst",
               options: {
-                cacheName: "api-pos-offline",
+                cacheName: "api-offline-read",
+                networkTimeoutSeconds: 4,
                 expiration: {
-                  maxEntries: 100,
+                  maxEntries: 250,
                   maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+              },
+            },
+            {
+              // Gambar dan font tetap tampil saat offline
+              urlPattern: ({ request }) =>
+                request.destination === "image" || request.destination === "font",
+              handler: "CacheFirst",
+              options: {
+                cacheName: "static-media-offline",
+                expiration: {
+                  maxEntries: 200,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
               },
             },

@@ -292,7 +292,7 @@ function ProdukActions({
           aria-label={`Aksi ${produk.nama}`}
           aria-haspopup="menu"
           aria-expanded={pos !== null}
-          className="rounded-lg border-0 p-1.5 text-app-muted hover:bg-app-subtle hover:text-app-text"
+          className="relative rounded-lg border-0 p-1.5 text-app-muted after:absolute after:left-1/2 after:top-1/2 after:h-10 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:bg-app-subtle hover:text-app-text sm:after:hidden"
         >
           <MoreHorizontal className="h-4 w-4" />
         </Button>
@@ -403,6 +403,7 @@ type RingkasanVarian = {
   habis: number;
   menipis: number;
   totalStok: number | null; // null bila satuan varian berbeda
+  satuan: string;
 };
 
 function ringkasVarian(varian: ProdukItem[]): RingkasanVarian {
@@ -417,6 +418,30 @@ function ringkasVarian(varian: ProdukItem[]): RingkasanVarian {
     habis: list.filter((v) => v.stok <= 0).length,
     menipis: list.filter((v) => v.stok > 0 && v.stok <= v.stokMin).length,
     totalStok: satuanSama ? list.reduce((n, v) => n + v.stok, 0) : null,
+    satuan: list[0]?.satuan ?? "",
+  };
+}
+
+/** Info stok versi HP: teks dan warna seragam untuk produk tunggal, induk, dan varian. */
+function stokMobile(
+  p: ProdukRow,
+  r: RingkasanVarian | undefined
+): { text: string; tone: string } | null {
+  if (r) {
+    if (r.habis === r.jumlah) return { text: "Stok habis", tone: "text-danger" };
+    if (r.habis) return { text: `${r.habis} varian habis`, tone: "text-danger" };
+    if (r.menipis) return { text: `${r.menipis} varian menipis`, tone: "text-warning" };
+    if (r.totalStok === null) return null;
+    return {
+      text: `Stok ${r.totalStok} ${r.satuan.toLowerCase()}`.trim(),
+      tone: "text-app-muted",
+    };
+  }
+  if (p.stokCampur) return null;
+  if (p.stok <= 0) return { text: "Stok habis", tone: "text-danger" };
+  return {
+    text: `Stok ${p.stok} ${p.satuan.toLowerCase()}`.trim(),
+    tone: p.stok <= p.stokMin ? "text-warning" : "text-app-muted",
   };
 }
 
@@ -838,13 +863,14 @@ export function ProdukPage() {
     {
       id: "produk",
       header: "Produk",
-      className: "min-w-0 max-w-[320px] text-sm",
+      className: "min-w-0 max-w-[320px] py-2 text-sm sm:py-3.5",
       cell: (p) => {
+        const stok = colPrefs.stok ? stokMobile(p, ringkasan.get(p.id)) : null;
         if (p.varianOf) {
           return (
             <div
               className={cn(
-                "relative min-w-0 before:absolute before:-inset-y-4 before:left-2.5 before:w-px before:bg-app-border",
+                "relative min-w-0 before:absolute before:-top-2 before:-bottom-2 before:left-2.5 before:w-px before:bg-app-border sm:before:-top-4 sm:before:-bottom-4",
                 colPrefs.foto ? "pl-20" : "pl-7"
               )}
               data-produk-id={p.id}
@@ -855,8 +881,14 @@ export function ProdukPage() {
                 </p>
                 {!p.aktif && <Badge tone="neutral">Nonaktif</Badge>}
               </div>
+              <p className="truncate text-xs text-app-muted sm:hidden">{p.kategori}</p>
               {p.barcode && (
-                <p className="truncate text-xs text-app-muted lg:hidden">{p.barcode}</p>
+                <p className="hidden truncate text-xs text-app-muted sm:block lg:hidden">
+                  {p.barcode}
+                </p>
+              )}
+              {stok && (
+                <p className={cn("truncate text-xs sm:hidden", stok.tone)}>{stok.text}</p>
               )}
             </div>
           );
@@ -873,7 +905,7 @@ export function ProdukPage() {
             {p.varianCount ? (
               <button
                 type="button"
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-app-muted hover:bg-app-subtle"
+                className="relative flex h-5 w-5 shrink-0 items-center justify-center rounded text-app-muted after:absolute after:left-1/2 after:top-1/2 after:h-10 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:bg-app-subtle sm:after:hidden"
                 aria-label={`Varian ${p.nama}`}
                 aria-expanded={expanded}
                 disabled={autoBuka}
@@ -899,9 +931,14 @@ export function ProdukPage() {
                       {` · ${p.varianCount} varian`}
                     </span>
                   ) : (
-                    p.barcode && <span className="lg:hidden">{` · ${p.barcode}`}</span>
+                    p.barcode && (
+                      <span className="hidden sm:inline lg:hidden">{` · ${p.barcode}`}</span>
+                    )
                   )}
                 </p>
+                {stok && (
+                  <p className={cn("truncate text-xs sm:hidden", stok.tone)}>{stok.text}</p>
+                )}
               </div>
             </div>
           </div>
@@ -963,17 +1000,8 @@ export function ProdukPage() {
                     };
               return s ? <span className={s.tone}>{s.text}</span> : <Dash />;
             },
-            // tampilan bertumpuk di HP
-            mobileCell: (p: ProdukRow) => {
-              const r = ringkasan.get(p.id);
-              if (r) {
-                const s = statusStokInduk(r);
-                if (!s) return null;
-                return r.habis || r.menipis ? s.text : `Stok ${s.text}`;
-              }
-              if (p.stokCampur) return null;
-              return p.stok <= 0 ? "Stok habis" : `Stok ${p.stok} ${p.satuan.toLowerCase()}`;
-            },
+            // info stok di HP sudah tampil di kolom Produk
+            mobileCell: () => null,
           },
         ]
       : []),
@@ -992,7 +1020,7 @@ export function ProdukPage() {
     (() => {
       const col: DataTableColumn<ProdukRow> = {
         ...currencyColumn<ProdukRow>("hargaJual", "Harga jual", (p) => p.hargaJual, {
-          className: "whitespace-nowrap text-xs font-medium tabular-nums sm:text-sm",
+          className: "whitespace-nowrap py-2 text-xs font-medium tabular-nums sm:py-3.5 sm:text-sm",
         }),
         width: undefined,
         nowrap: true,
@@ -1040,6 +1068,7 @@ export function ProdukPage() {
       header: "Aksi",
       align: "center",
       headerClassName: "w-11 sm:w-12",
+      className: "py-2 sm:py-3.5",
       cell: (p) => (
         <ProdukActions
           produk={p}
@@ -1141,6 +1170,11 @@ export function ProdukPage() {
               display: none;
               width: 0;
               height: 0;
+            }
+            @media (max-width: 639.98px) {
+              .produk-table-area > div > div > .overflow-auto {
+                padding-bottom: 6rem;
+              }
             }
           `}</style>
           <DataTable

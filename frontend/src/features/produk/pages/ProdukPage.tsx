@@ -863,7 +863,7 @@ export function ProdukPage() {
     {
       id: "produk",
       header: "Produk",
-      className: "min-w-0 max-w-[320px] py-2 text-sm sm:py-3.5",
+      className: "min-w-0 max-w-[320px] py-3 text-sm sm:py-4",
       cell: (p) => {
         const stok = colPrefs.stok ? stokMobile(p, ringkasan.get(p.id)) : null;
         if (p.varianOf) {
@@ -875,7 +875,7 @@ export function ProdukPage() {
               )}
               data-produk-id={p.id}
             >
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-3">
                 <p className="truncate text-sm text-app-text" title={p.nama}>
                   {namaPendek(p.nama, rowById.get(p.varianOf)?.nama)}
                 </p>
@@ -898,7 +898,7 @@ export function ProdukPage() {
         const Chevron = expanded ? ChevronDown : ChevronRight;
         return (
           <div
-            className="flex min-w-0 items-center gap-2"
+            className="flex min-w-0 items-center gap-3"
             data-produk-id={p.id}
             {...(p.varianCount ? { "data-has-varian": "" } : {})}
           >
@@ -919,7 +919,7 @@ export function ProdukPage() {
             <div className="flex min-w-0 items-center gap-3">
               {colPrefs.foto && <FotoProduk produk={p} />}
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
                   <p className="truncate font-medium text-app-text">{p.nama}</p>
                   {!p.aktif && <Badge tone="neutral">Nonaktif</Badge>}
                 </div>

@@ -32,10 +32,10 @@ const NOTCH_PATH =
   "M0 .5 H56.73 A8 8 0 0 1 64.6 7.05 A36 36 0 0 0 135.4 7.05 A8 8 0 0 1 143.27 .5 H200";
 
 const QUICK_ACTION_POSITIONS = [
-  { x: -118, y: -45 },
-  { x: -49, y: -105 },
-  { x: 49, y: -105 },
-  { x: 118, y: -45 },
+  { x: -118, y: -35 },
+  { x: -49, y: -90 },
+  { x: 49, y: -90 },
+  { x: 118, y: -35 },
 ];
 
 export function BottomNav() {

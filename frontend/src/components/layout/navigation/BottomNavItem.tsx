@@ -23,7 +23,7 @@ export function BottomNavItem({
       }
     >
       <NavIcon name={item.icon} className="h-6 w-6" />
-      <span className="max-w-full truncate px-0.5">{displayLabel}</span>
+      <span className="max-w-full px-0.5 text-center leading-tight">{displayLabel}</span>
     </NavLink>
   );
 }

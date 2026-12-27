@@ -112,7 +112,7 @@ export const MENU_GROUPS: MenuGroup[] = [
       },
       {
         id: "piutang",
-        label: "Piutang",
+        label: "Daftar Piutang",
         title: "Piutang",
         path: "/piutang",
         icon: "piutang",
@@ -427,7 +427,7 @@ export interface NavRef {
 export const BOTTOM_NAV_ITEMS: NavRef[] = [
   { id: "beranda", path: "/", label: "Beranda" },
   { id: "riwayat", path: "/riwayat", label: "Riwayat" },
-  { id: "piutang", path: "/piutang", label: "Piutang" },
+  { id: "produk", path: "/produk", label: "Produk & Harga" },
   { id: "menu-lainnya", path: "/menu-lainnya", label: "Menu Lainnya" },
 ];
 

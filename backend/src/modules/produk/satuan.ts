@@ -94,7 +94,12 @@ export async function pastikanBarcodeUnik(
   codes: (string | null | undefined)[],
   opts: { produkId?: string; ignoreProdukIds?: string[] } = {}
 ) {
-  const unik = Array.from(new Set(codes.map((c) => c?.trim()).filter((c): c is string => Boolean(c))));
+  const terisi = codes.map((c) => c?.trim()).filter((c): c is string => Boolean(c));
+  const duplikat = terisi.find((c, i) => terisi.indexOf(c) !== i);
+  if (duplikat) {
+    throw new AppError(`Barcode ${duplikat} dipakai lebih dari sekali.`, 409, "BARCODE_DUPLIKAT");
+  }
+  const unik = Array.from(new Set(terisi));
   if (unik.length === 0) return;
 
   const produkLain = await tx.produk.findFirst({
@@ -142,6 +147,7 @@ export async function simpanSatuanJual(
   const removedIds = existing
     .map((e) => e.id)
     .filter((id) => !keepIds.includes(id));
+  const namaNonaktif = new Set<string>();
   if (removedIds.length > 0) {
     // Satuan yang sudah dipakai transaksi/kasbon tidak dihapus agar riwayat
     // tetap memiliki rujukan; cukup dinonaktifkan.
@@ -163,6 +169,9 @@ export async function simpanSatuanJual(
     const hapusIds = removedIds.filter((id) => !terpakai.has(id));
     const nonaktifIds = removedIds.filter((id) => terpakai.has(id));
     if (nonaktifIds.length > 0) {
+      for (const e of existing) {
+        if (nonaktifIds.includes(e.id)) namaNonaktif.add(e.nama.toLowerCase());
+      }
       await tx.produkSatuan.updateMany({
         where: { produkId, id: { in: nonaktifIds } },
         data: { aktif: false, isDasar: false },
@@ -175,7 +184,18 @@ export async function simpanSatuanJual(
     }
   }
 
+  // Lepas nama lama dulu agar penukaran/pergantian nama satuan tidak bentrok unik.
+  for (const id of keepIds) {
+    await tx.produkSatuan.update({
+      where: { id },
+      data: { nama: `__tmp_${id}` },
+    });
+  }
+
   for (const row of rows) {
+    if (!row.id && namaNonaktif.has(row.nama.toLowerCase())) {
+      throw new AppError(`Satuan "${row.nama}" sudah ada untuk produk ini.`, 409, "SATUAN_GANDA");
+    }
     const data = {
       nama: row.nama,
       faktorKonversi: row.faktorKonversi,

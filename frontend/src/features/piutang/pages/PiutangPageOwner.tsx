@@ -526,7 +526,10 @@ function PelangganDetail({
       if (!q) return true;
       return (
         h.daftarKasbon.some((b) => normalizeText(b.kodeBon).includes(q)) ||
-        normalizeText(`${hari(h.tanggal)} ${tgl(h.tanggal)}`).includes(q)
+        normalizeText(`${hari(h.tanggal)} ${tgl(h.tanggal)}`).includes(q) ||
+        h.daftarKasbon.some((b) =>
+          b.items.some((it) => normalizeText(it.nama).includes(q))
+        )
       );
     });
 
@@ -913,7 +916,7 @@ function PelangganDetail({
           )}
           search={query}
           onSearchChange={setQuery}
-          searchPlaceholder="Cari nomor kasbon atau tanggal..."
+          searchPlaceholder="Cari nomor kasbon, tanggal, atau nama barang..."
           filters={kasbonFilters}
           filterValues={filterValues}
           onFilterChange={setFilterValues}
@@ -1757,16 +1760,37 @@ function OwnerContent({ token, onLogout }: { token: string; onLogout: () => void
     },
   ];
 
-  const riwayatColumns: DataTableColumn<OwnerRiwayatHari>[] = [
+    const riwayatColumns: DataTableColumn<OwnerRiwayatHari>[] = [
     {
       id: "tanggal",
-      header: "Hari/Tanggal",
-      className: "text-sm",
-      cell: (h) => (
-        <>
-          {hari(h.tanggal)}, {tgl(h.tanggal)}
-        </>
-      ),
+      header: "Pelanggan",
+      className: "min-w-0 text-sm [overflow-wrap:anywhere]",
+      cell: (h) => {
+        const pelanggan = [...new Set(h.daftarKasbon.map((b) => b.pelangganNama))];
+        const kasir = [
+          ...new Set(
+            h.daftarKasbon
+              .map((b) => b.kasir?.trim().split(/\s+/)[0])
+              .filter(Boolean)
+          ),
+        ];
+        const lainnya = pelanggan.length - 2;
+
+        return (
+          <div className="min-w-0">
+            <p className="font-semibold">
+              {pelanggan.slice(0, 2).join(", ")}
+              {lainnya > 0 && ` +${lainnya} lainnya`}
+            </p>
+            <p className="text-xs font-normal text-app-muted">
+              {hari(h.tanggal)}, {tgl(h.tanggal)}
+              {kasir.length > 0 && ` · oleh ${kasir.join(", ")}`}
+              {h.daftarKasbon.length === 1 &&
+                ` · BON-…${h.daftarKasbon[0].kodeBon.slice(-4)}`}
+            </p>
+          </div>
+        );
+      },
     },
     {
       id: "kasbon",

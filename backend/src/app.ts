@@ -25,6 +25,7 @@ import { promoRoutes } from "./modules/promo/promo.routes.js";
 import { qrisRoutes } from "./modules/qris/qris.routes.js";
 import { realtimeRoutes } from "./modules/realtime/realtime.routes.js";
 import { realtimeStreamRoutes } from "./modules/realtime/realtime.stream.routes.js";
+import { scanSessionRoutes } from "./modules/scan-session/scan-session.routes.js";
 import { stokRoutes } from "./modules/stok/stok.routes.js";
 import { storageRoutes } from "./modules/storage/storage.routes.js";
 import { supplierRoutes } from "./modules/supplier/supplier.routes.js";
@@ -89,6 +90,7 @@ export async function buildApp() {
   await app.register(storageRoutes, { prefix: "/api/storage" });
   await app.register(realtimeRoutes, { prefix: "/api/realtime" });
   await app.register(realtimeStreamRoutes, { prefix: "/api/realtime" });
+  await app.register(scanSessionRoutes, { prefix: "/api/scan-session" });
 
   return app;
 }

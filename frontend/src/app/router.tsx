@@ -16,6 +16,7 @@ import {
 } from "@/features/verifikasi";
 import { DashboardPage } from "@/features/dashboard/pages/DashboardPage";
 import { PosPage } from "@/features/transaksi/pages/PosPage";
+import { RemoteScannerPage } from "@/features/transaksi/pages/RemoteScannerPage";
 import { PiutangPage } from "@/features/piutang/pages/PiutangPage";
 import { PiutangDetailPage } from "@/features/piutang/pages/PiutangDetailPage";
 import { PiutangPageOwner } from "@/features/piutang/pages/PiutangPageOwner";
@@ -135,6 +136,8 @@ export const router = createBrowserRouter([
   { path: "/reset-password", element: <ResetPasswordPage /> },
   // Halaman rahasia owner: tanpa layout/menu kasir dan di luar guard login.
   { path: "/owner/piutang", element: <PiutangPageOwner /> },
+  // Halaman kamera scanner nirkabel HP (tanpa login, validasi via kode sesi QR).
+  { path: "/scanner", element: <RemoteScannerPage /> },
   {
     path: "/",
     element: <ProtectedRoute />,

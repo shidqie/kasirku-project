@@ -39,6 +39,7 @@ export default defineConfig(({ mode }) => {
                 !url.pathname.startsWith("/api/health") &&
                 !url.pathname.startsWith("/api/sync/") &&
                 !url.pathname.startsWith("/api/realtime/") &&
+                !url.pathname.startsWith("/api/scan-session/") &&
                 !url.pathname.startsWith("/api/auth/") &&
                 !url.pathname.startsWith("/api/owner/") &&
                 !url.pathname.startsWith("/api/backup/"),

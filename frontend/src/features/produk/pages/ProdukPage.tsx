@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronRight,
-  CornerDownRight,
   FileDown,
   FileUp,
   Image as ImageIcon,
@@ -397,6 +396,46 @@ function dashUntukInduk(col: DataTableColumn<ProdukRow>): DataTableColumn<Produk
   };
 }
 
+type RingkasanVarian = {
+  min: number;
+  max: number;
+  jumlah: number;
+  habis: number;
+  menipis: number;
+  totalStok: number | null; // null bila satuan varian berbeda
+};
+
+function ringkasVarian(varian: ProdukItem[]): RingkasanVarian {
+  const aktif = varian.filter((v) => v.aktif);
+  const list = aktif.length ? aktif : varian;
+  const harga = list.map((v) => v.hargaJual);
+  const satuanSama = new Set(list.map((v) => v.satuan.toLowerCase())).size === 1;
+  return {
+    min: Math.min(...harga),
+    max: Math.max(...harga),
+    jumlah: list.length,
+    habis: list.filter((v) => v.stok <= 0).length,
+    menipis: list.filter((v) => v.stok > 0 && v.stok <= v.stokMin).length,
+    totalStok: satuanSama ? list.reduce((n, v) => n + v.stok, 0) : null,
+  };
+}
+
+function statusStokInduk(r: RingkasanVarian) {
+  if (r.habis === r.jumlah) return { text: "Habis", tone: "font-medium text-danger" };
+  if (r.habis) return { text: `${r.habis} varian habis`, tone: "font-medium text-warning" };
+  if (r.menipis) return { text: `${r.menipis} varian menipis`, tone: "font-medium text-warning" };
+  if (r.totalStok === null) return null;
+  return { text: String(r.totalStok), tone: "text-app-text" };
+}
+
+const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
+
+/** "Magnum Filter" -> "Filter" (hanya tampilan) */
+function namaPendek(nama: string, induk?: string) {
+  if (!induk || !nama.toLowerCase().startsWith(`${induk.toLowerCase()} `)) return nama;
+  return nama.slice(induk.length).trim();
+}
+
 const EMPTY_VARIAN: ProdukItem[] = [];
 
 const getProdukId = (p: ProdukRow) => p.id;
@@ -779,6 +818,16 @@ export function ProdukPage() {
     return hasil;
   }
 
+  const ringkasan = useMemo(
+    () =>
+      new Map(
+        groups
+          .filter((g) => g.varian.length > 0)
+          .map((g) => [g.induk.id, ringkasVarian(g.varian)])
+      ),
+    [groups]
+  );
+
   // Urutan kolom: Produk, SKU / Barcode, Satuan, Stok, Harga Beli, Harga Jual, Margin, Aksi
   //  < sm : Produk (+ info bertumpuk), Harga jual, Aksi
   //  sm   : + Stok
@@ -791,58 +840,69 @@ export function ProdukPage() {
       header: "Produk",
       className: "min-w-0 max-w-[320px] text-sm",
       cell: (p) => {
-        // Baris varian: nama lengkap + SKU / barcode bertumpuk bila kolomnya belum tampil
         if (p.varianOf) {
           return (
-            <div className="flex min-w-0 items-center gap-2 pl-6" data-produk-id={p.id}>
-              <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-app-muted" />
+            <div
+              className={cn(
+                "relative min-w-0 before:absolute before:-inset-y-4 before:left-2.5 before:w-px before:bg-app-border",
+                colPrefs.foto ? "pl-20" : "pl-7"
+              )}
+              data-produk-id={p.id}
+            >
+              <div className="flex items-center gap-2">
+                <p className="truncate text-sm text-app-text" title={p.nama}>
+                  {namaPendek(p.nama, rowById.get(p.varianOf)?.nama)}
+                </p>
+                {!p.aktif && <Badge tone="neutral">Nonaktif</Badge>}
+              </div>
+              {p.barcode && (
+                <p className="truncate text-xs text-app-muted lg:hidden">{p.barcode}</p>
+              )}
+            </div>
+          );
+        }
+
+        const expanded = Boolean(p.varianCount && (autoBuka || expandedIds[p.id]));
+        const Chevron = expanded ? ChevronDown : ChevronRight;
+        return (
+          <div
+            className="flex min-w-0 items-center gap-2"
+            data-produk-id={p.id}
+            {...(p.varianCount ? { "data-has-varian": "" } : {})}
+          >
+            {p.varianCount ? (
+              <button
+                type="button"
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-app-muted hover:bg-app-subtle"
+                aria-label={`Varian ${p.nama}`}
+                aria-expanded={expanded}
+                disabled={autoBuka}
+                onClick={() => setExpandedIds((prev) => ({ ...prev, [p.id]: !prev[p.id] }))}
+              >
+                <Chevron className="h-4 w-4" />
+              </button>
+            ) : (
+              <span className="w-5 shrink-0" />
+            )}
+            <div className="flex min-w-0 items-center gap-3">
+              {colPrefs.foto && <FotoProduk produk={p} />}
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <p className="truncate text-sm font-medium text-app-text">{p.nama}</p>
+                  <p className="truncate font-medium text-app-text">{p.nama}</p>
                   {!p.aktif && <Badge tone="neutral">Nonaktif</Badge>}
                 </div>
                 <p className="truncate text-xs text-app-muted">
                   {p.kategori}
-                  {p.barcode && (
-                    <span className="lg:hidden">{` · ${p.barcode}`}</span>
+                  {p.merek && <span className="hidden sm:inline">{` · ${p.merek}`}</span>}
+                  {p.varianCount ? (
+                    <span className={colPrefs.barcode ? "lg:hidden" : ""}>
+                      {` · ${p.varianCount} varian`}
+                    </span>
+                  ) : (
+                    p.barcode && <span className="lg:hidden">{` · ${p.barcode}`}</span>
                   )}
                 </p>
               </div>
-            </div>
-          );
-        }
-        const expanded = Boolean(p.varianCount && (autoBuka || expandedIds[p.id]));
-        return (
-          <div
-            className="flex min-w-0 items-center gap-3"
-            data-produk-id={p.id}
-            {...(p.varianCount ? { "data-has-varian": "" } : {})}
-          >
-            {colPrefs.foto && <FotoProduk produk={p} />}
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <p className="truncate font-medium text-app-text">{p.nama}</p>
-                {!p.aktif && <Badge tone="neutral">Nonaktif</Badge>}
-              </div>
-              <p className="truncate text-xs text-app-muted">
-                {p.kategori}
-                {p.merek && (
-                  <span className="hidden sm:inline">{` · ${p.merek}`}</span>
-                )}
-                {!p.varianCount && p.barcode && (
-                  <span className="lg:hidden">{` · ${p.barcode}`}</span>
-                )}
-              </p>
-              {p.varianCount ? (
-                <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-app-text/80">
-                  {p.varianCount} varian
-                  {expanded ? (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  )}
-                </span>
-              ) : null}
             </div>
           </div>
         );
@@ -857,12 +917,12 @@ export function ProdukPage() {
             nowrap: true,
             className: "text-xs",
             cell: (p: ProdukRow) =>
-              !p.varianCount ? (
+              p.varianCount ? (
+                <span className="text-app-muted">{p.varianCount} varian</span>
+              ) : (
                 <p className="truncate font-mono-label text-app-muted">
                   {p.barcode || <Dash />}
                 </p>
-              ) : (
-                <Dash />
               ),
             mobileCell: () => null,
           },
@@ -886,29 +946,34 @@ export function ProdukPage() {
             align: "right" as const,
             nowrap: true,
             className: "text-sm tabular-nums",
-            cell: (p: ProdukRow) =>
-              p.stokCampur ? (
-                <Dash />
-              ) : (
-                <span
-                  className={cn(
-                    p.stok <= 0
-                      ? "font-medium text-danger"
-                      : p.stok <= p.stokMin
-                        ? "font-medium text-warning"
-                        : "text-app-text"
-                  )}
-                >
-                  {p.stok <= 0 ? "Habis" : p.stok}
-                </span>
-              ),
-            // tampilan bertumpuk di HP (kolom satuan disembunyikan di sana)
-            mobileCell: (p: ProdukRow) =>
-              p.stokCampur
-                ? null
-                : p.stok <= 0
-                  ? "Stok habis"
-                  : `Stok ${p.stok} ${p.satuan.toLowerCase()}`,
+            cell: (p: ProdukRow) => {
+              const r = ringkasan.get(p.id);
+              const s = r
+                ? statusStokInduk(r)
+                : p.stokCampur
+                  ? null
+                  : {
+                      text: p.stok <= 0 ? "Habis" : String(p.stok),
+                      tone:
+                        p.stok <= 0
+                          ? "font-medium text-danger"
+                          : p.stok <= p.stokMin
+                            ? "font-medium text-warning"
+                            : "text-app-text",
+                    };
+              return s ? <span className={s.tone}>{s.text}</span> : <Dash />;
+            },
+            // tampilan bertumpuk di HP
+            mobileCell: (p: ProdukRow) => {
+              const r = ringkasan.get(p.id);
+              if (r) {
+                const s = statusStokInduk(r);
+                if (!s) return null;
+                return r.habis || r.menipis ? s.text : `Stok ${s.text}`;
+              }
+              if (p.stokCampur) return null;
+              return p.stok <= 0 ? "Stok habis" : `Stok ${p.stok} ${p.satuan.toLowerCase()}`;
+            },
           },
         ]
       : []),
@@ -924,14 +989,34 @@ export function ProdukPage() {
           }),
         ]
       : []),
-    dashUntukInduk({
-      ...currencyColumn<ProdukRow>("hargaJual", "Harga jual", (p) => p.hargaJual, {
-        className: "whitespace-nowrap text-xs font-medium tabular-nums sm:text-sm",
-      }),
-      width: undefined,
-      nowrap: true,
-      headerClassName: "w-24 sm:w-auto",
-    }),
+    (() => {
+      const col: DataTableColumn<ProdukRow> = {
+        ...currencyColumn<ProdukRow>("hargaJual", "Harga jual", (p) => p.hargaJual, {
+          className: "whitespace-nowrap text-xs font-medium tabular-nums sm:text-sm",
+        }),
+        width: undefined,
+        nowrap: true,
+        headerClassName: "w-24 sm:w-auto",
+      };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const asliCell = col.cell as any;
+      return {
+        ...col,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        cell: ((p: ProdukRow, ...rest: any[]) => {
+          if (!p.varianCount) return asliCell(p, ...rest);
+          const r = ringkasan.get(p.id);
+          if (!r) return <Dash />;
+          if (r.min === r.max) return rupiah(r.min);
+          return (
+            <span className="inline-flex flex-col items-end sm:flex-row sm:gap-1">
+              <span>{rupiah(r.min)}</span>
+              <span>– {rupiah(r.max)}</span>
+            </span>
+          );
+        }) as DataTableColumn<ProdukRow>["cell"],
+      };
+    })(),
     ...(colPrefs.margin
       ? [
           {

@@ -360,7 +360,10 @@ function PiutangDetailContent({
       if (!q) return true;
       return (
         h.daftarKasbon.some((b) => b.kode.toLowerCase().includes(q)) ||
-        `${hari(h.view.tanggal)} ${tgl(h.view.tanggal)}`.toLowerCase().includes(q)
+        `${hari(h.view.tanggal)} ${tgl(h.view.tanggal)}`.toLowerCase().includes(q) ||
+        h.view.pengambilan.some((g) =>
+          g.items.some((it) => it.nama.toLowerCase().includes(q))
+        )
       );
     });
 
@@ -752,7 +755,7 @@ function PiutangDetailContent({
               )}
               search={query}
               onSearchChange={setQuery}
-              searchPlaceholder="Cari nomor kasbon atau tanggal..."
+              searchPlaceholder="Cari nomor kasbon, tanggal, atau nama barang..."
               filters={kasbonFilters}
               filterValues={filterValues}
               onFilterChange={setFilterValues}

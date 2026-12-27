@@ -671,6 +671,7 @@ function VarianBaruCard({
             value={draft.stokMin}
             onChange={(e) => onChange({ stokMin: e.target.value })}
           />
+          <p className="mt-1 text-[11px] text-app-muted">Batas peringatan stok menipis.</p>
         </div>
       </div>
       {tampilMargin && (
@@ -886,7 +887,10 @@ export function ProdukDrawer({
       prev.map((d) => {
         if (d.key !== key) return d;
         const next = { ...d, ...patch };
-        if (patch.hargaJual !== undefined || patch.barcode !== undefined) {
+        if (
+          patch.satuanJual === undefined &&
+          (patch.hargaJual !== undefined || patch.barcode !== undefined)
+        ) {
           next.satuanJual = ubahBarisDasar(d.satuanJual, {
             ...(patch.hargaJual !== undefined ? { hargaJual: num(patch.hargaJual) } : {}),
             ...(patch.barcode !== undefined ? { barcode: patch.barcode } : {}),
@@ -1200,6 +1204,7 @@ export function ProdukDrawer({
                   value={ed.stokMin}
                   onChange={(e) => set({ stokMin: e.target.value })}
                 />
+                <p className="mt-1 text-[11px] text-app-muted">Batas peringatan stok menipis.</p>
               </div>
             </div>
             {tampilMargin && (

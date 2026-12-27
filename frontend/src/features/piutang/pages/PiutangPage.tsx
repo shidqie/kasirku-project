@@ -371,6 +371,7 @@ export function PiutangPage() {
       return (
         normalizeText(b.kodeBon).includes(q) ||
         normalizeText(b.pelangganNama).includes(q) ||
+        normalizeText(b.kasir ?? "").includes(q) ||
         normalizeText(formatTanggal(b.tanggal)).includes(q) ||
         normalizeText(b.diambilOleh ?? "").includes(q)
       );
@@ -618,41 +619,63 @@ export function PiutangPage() {
     },
   ];
 
-  const riwayatColumns: DataTableColumn<PiutangRiwayatBon>[] = [
+  // Responsif: kolom rincian (kasir, tanggal, total) baru tampil sebagai kolom
+  // mulai xl. Di bawah xl kasir & tanggal ringkas tampil di bawah nama pelanggan.
+   const riwayatColumns: DataTableColumn<PiutangRiwayatBon>[] = [
     {
       id: "bon",
-      header: "No. Bon / Pelanggan",
+      header: "Pelanggan",
       headerClassName: "whitespace-nowrap",
-      className: "min-w-[10rem]",
+      className: "min-w-[9rem]",
       cell: (b) => (
-        <div className="min-w-0">
-          <p className="font-mono-label text-xs font-semibold text-app-text [overflow-wrap:anywhere] sm:text-sm">
-            {b.kodeBon}
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-sm font-semibold text-app-text [overflow-wrap:anywhere]">
+            {b.pelangganNama}
           </p>
-          <p className="text-xs text-app-muted [overflow-wrap:anywhere]">{b.pelangganNama}</p>
+          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-app-muted">
+            <span className="xl:hidden">
+              {formatTanggal(b.tanggal)}
+              {b.kasir && ` · ${b.kasir.trim().split(/\s+/)[0]}`}
+            </span>
+            <span className="whitespace-nowrap">{b.kodeBon}</span>
+          </p>
         </div>
       ),
+    },
+    {
+      id: "kasir",
+      header: "Kasir",
+      width: "9rem",
+      hideBelow: "xl",
+      headerClassName: "whitespace-nowrap",
+      className: "text-sm",
+      cell: (b) => (
+        <span className="block max-w-[9rem] truncate" title={b.kasir ?? undefined}>
+          {b.kasir || "-"}
+        </span>
+      ),
+      mobileCell: () => null,
     },
     {
       id: "tanggal",
       header: "Tanggal",
       width: "9rem",
-      hideBelow: "sm",
+      hideBelow: "xl",
       nowrap: true,
       headerClassName: "whitespace-nowrap",
-      className: "text-sm",
+      className: "text-sm text-app-muted",
       cell: (b) => formatTanggal(b.tanggal),
       mobileCell: () => null,
     },
     {
       id: "total",
       header: "Total",
-      width: "8rem",
-      hideBelow: "md",
+      width: "8.5rem",
+      hideBelow: "xl",
       align: "right",
       nowrap: true,
       headerClassName: "whitespace-nowrap",
-      className: "text-sm tabular-nums",
+      className: "text-sm tabular-nums text-app-muted",
       cell: (b) => formatRupiah(b.total),
       mobileCell: () => null,
     },
@@ -841,9 +864,16 @@ export function PiutangPage() {
                           onClick={(e) => e.stopPropagation()}
                         >
                           <section aria-label={`Detail bon ${b.kodeBon}`} className="space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-app-muted">
+                            <div className="flex flex-col gap-1 text-xs text-app-muted sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
                               <span>
-                                Diambil oleh {b.diambilOleh || "-"} · Kasir {b.kasir || "-"}
+                                Diambil oleh{" "}
+                                <span className="font-medium text-app-text">
+                                  {b.diambilOleh || "-"}
+                                </span>
+                                {" · "}Kasir{" "}
+                                <span className="font-medium text-app-text">
+                                  {b.kasir || "-"}
+                                </span>
                               </span>
                               {b.catatan && <span>Catatan: {b.catatan}</span>}
                             </div>
@@ -893,7 +923,7 @@ export function PiutangPage() {
                       )}
                       search={riwayatQuery}
                       onSearchChange={setRiwayatQuery}
-                      searchPlaceholder="Cari nomor bon, pelanggan, atau tanggal..."
+                      searchPlaceholder="Cari nomor bon, pelanggan, kasir, atau tanggal..."
                       filters={RIWAYAT_FILTERS}
                       filterValues={riwayatFilter}
                       onFilterChange={setRiwayatFilter}

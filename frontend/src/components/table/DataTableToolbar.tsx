@@ -458,7 +458,7 @@ export function DataTableToolbar({
             aria-label="Cari"
             leadingIcon={<Search className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
             trailingIcon={searchTrailing}
-            className={searchTrailing ? "truncate pr-12" : "truncate"}
+            className={searchTrailing ? "truncate pr-20" : "truncate"}
           />
         </div>
       )}

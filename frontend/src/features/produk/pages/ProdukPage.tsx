@@ -165,7 +165,7 @@ function useIsMobile() {
 }
 
 /** Jumlah produk (kelompok) yang ditambahkan tiap kali pengguna mendekati dasar daftar di HP. */
-const LANGKAH_MUAT = 30;
+const LANGKAH_MUAT = 100;
 
 /* ---------------------------------------------------------------------------
  * Menu aksi per baris (portal, posisi fixed agar tidak terpotong scrollInside)
@@ -456,12 +456,6 @@ function statusStokInduk(r: RingkasanVarian) {
 
 const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
 
-/** "Magnum Filter" -> "Filter" (hanya tampilan) */
-function namaPendek(nama: string, induk?: string) {
-  if (!induk || !nama.toLowerCase().startsWith(`${induk.toLowerCase()} `)) return nama;
-  return nama.slice(induk.length).trim();
-}
-
 const EMPTY_VARIAN: ProdukItem[] = [];
 
 const getProdukId = (p: ProdukRow) => p.id;
@@ -484,6 +478,7 @@ export function ProdukPage() {
 
   const [query, setQuery] = useState("");
   const [filterValues, setFilterValues] = useState<FilterValues>({ status: "aktif" });
+  const [perVarian, setPerVarian] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState<ProdukDrawerMode>("create");
@@ -642,13 +637,18 @@ export function ProdukPage() {
   }, [query, filterValues]);
 
   // Varian disisipkan tepat di bawah induknya yang sedang terbuka.
+  // Jika mode "Per Varian" aktif, tampilkan semua produk & varian secara datar tanpa dikelompokkan.
   const rows = useMemo<ProdukRow[]>(
     () =>
-      tampilGroups.flatMap<ProdukRow>((g) => {
-        const terbuka = g.varian.length > 0 && (autoBuka || expandedIds[g.induk.id]);
-        return terbuka ? [g.induk, ...g.varian] : [g.induk];
-      }),
-    [tampilGroups, autoBuka, expandedIds]
+      perVarian
+        ? tampilGroups
+            .flatMap<ProdukRow>((g) => (g.varian.length > 0 ? g.varian : [g.induk]))
+            .sort((a, b) => a.nama.localeCompare(b.nama, "id"))
+        : tampilGroups.flatMap<ProdukRow>((g) => {
+            const terbuka = g.varian.length > 0 && (autoBuka || expandedIds[g.induk.id]);
+            return terbuka ? [g.induk, ...g.varian] : [g.induk];
+          }),
+    [perVarian, tampilGroups, autoBuka, expandedIds]
   );
 
   // Dengarkan scroll area tabel (scroll tidak bubbling, jadi pakai capture) dan
@@ -992,7 +992,7 @@ export function ProdukPage() {
             >
               <div className="flex items-center gap-3">
                 <p className="truncate text-sm text-app-text" title={p.nama}>
-                  {namaPendek(p.nama, rowById.get(p.varianOf)?.nama)}
+                  {p.nama}
                 </p>
                 {!p.aktif && <Badge tone="neutral">Nonaktif</Badge>}
               </div>
@@ -1410,6 +1410,15 @@ export function ProdukPage() {
             Produk &amp; Harga
           </h1>
           <div className="flex shrink-0 items-center gap-2 justify-self-end">
+            <Button
+              type="button"
+              size="sm"
+              variant={perVarian ? "primary" : "outline"}
+              onClick={() => setPerVarian((v) => !v)}
+              className="whitespace-nowrap"
+            >
+              Per Varian
+            </Button>
             <PiutangHeaderMenu items={headerMenuItems} />
           </div>
         </header>
@@ -1439,17 +1448,17 @@ export function ProdukPage() {
             fixedLayout={isMobile}
             scrollInside
             paginated={!isMobile}
-            defaultPageSize={100}
-            desktopPageSize={100}
+            defaultPageSize={perVarian ? 250 : 100}
+            desktopPageSize={perVarian ? 250 : 100}
             data={rows}
             getRowId={getProdukId}
-            getRowGroupId={getKelompokId}
+            getRowGroupId={perVarian ? undefined : getKelompokId}
             loading={loading}
             error={error}
             onRetry={() => reload()}
             search={query}
             onSearchChange={setQuery}
-            searchPlaceholder="Cari barang, merek, atau scan barcode"
+            searchPlaceholder="Cari barang atau barcode"
             searchTrailing={scanButton}
             filters={filters}
             filterValues={filterValues}

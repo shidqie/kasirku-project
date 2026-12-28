@@ -27,6 +27,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           navigateFallback: "/index.html",
           // API dan koneksi realtime jangan dialihkan ke index.html
           navigateFallbackDenylist: [/^\/api\//],
@@ -78,6 +79,15 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            exceljs: ["exceljs"],
+          },
+        },
       },
     },
     server: {

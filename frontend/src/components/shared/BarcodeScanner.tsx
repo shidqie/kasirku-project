@@ -66,6 +66,7 @@ export function BarcodeScanner({ onScan }: BarcodeScannerProps) {
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [switchingCamera, setSwitchingCamera] = useState(false);
+  const [isFrontCamera, setIsFrontCamera] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
@@ -100,7 +101,17 @@ export function BarcodeScanner({ onScan }: BarcodeScannerProps) {
     const applyTrackFeatures = async (videoTrack: MediaStreamTrack | null) => {
       trackRef.current = videoTrack;
       setTorchOn(false);
-      if (!videoTrack || typeof videoTrack.getCapabilities !== "function") {
+      if (!videoTrack) {
+        setIsFrontCamera(false);
+        setTorchSupported(false);
+        return;
+      }
+      const settings =
+        typeof videoTrack.getSettings === "function" ? videoTrack.getSettings() : undefined;
+      setIsFrontCamera(
+        settings?.facingMode === "user" || FRONT_REGEX.test(videoTrack.label ?? "")
+      );
+      if (typeof videoTrack.getCapabilities !== "function") {
         setTorchSupported(false);
         return;
       }
@@ -300,6 +311,7 @@ export function BarcodeScanner({ onScan }: BarcodeScannerProps) {
       trackRef.current = null;
       setTorchOn(false);
       setTorchSupported(false);
+      setIsFrontCamera(false);
     };
   }, [mode, activeDeviceId, emitScan]);
 
@@ -349,7 +361,7 @@ export function BarcodeScanner({ onScan }: BarcodeScannerProps) {
               autoPlay
               playsInline
               muted
-              className="h-full w-full object-cover"
+              className={`h-full w-full object-cover ${isFrontCamera ? "-scale-x-100" : ""}`}
             />
 
             {/* Bingkai scan */}

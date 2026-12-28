@@ -36,13 +36,13 @@ const PRESETS: Record<SoundKind, Preset> = {
     level: 1,
     echo: false,
   },
-  // Dua nada naik, cepat dan bersih.
+  // Bip scanner tajam dan keras agar terdengar jelas di lingkungan kasir yang ramai.
   scan: {
-    notes: [[C6, 0, 0.12], [G6, 0.07, 0.22]],
-    wave: "sine",
-    partials: [[1, 1], [2, 0.2]],
-    attack: 0.004,
-    level: 0.9,
+    notes: [[2100, 0, 0.11], [2600, 0.06, 0.16]],
+    wave: "square",
+    partials: [[1, 1], [1.5, 0.25]],
+    attack: 0.002,
+    level: 1.0,
     echo: false,
   },
   // Dua nada turun yang rendah dan membulat, tegas tapi tidak menusuk.
@@ -130,9 +130,18 @@ export function playSound(kind: SoundKind, volume = 70): void {
     const t = c.currentTime;
 
     // Kurva kuadrat: volume rendah tetap terasa pelan, bukan tiba-tiba hilang.
+    // Khusus "scan" dipakai gain jauh lebih tinggi agar bip terdengar keras dan tegas.
     const user = Math.min(100, volume) / 100;
     const total = preset.partials.reduce((sum, [, g]) => sum + g, 0);
-    const level = (user * user * 0.22 * preset.level) / total;
+    const maxGain = kind === "scan" ? 0.85 : 0.22;
+    const level =
+      kind === "scan"
+        ? (Math.max(0.55, user) * maxGain * preset.level) / total
+        : (user * user * maxGain * preset.level) / total;
+
+    if (kind === "scan" && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate([70, 30, 70]);
+    }
 
     for (const [frequency, offset, length] of preset.notes) {
       const start = t + offset;

@@ -1260,7 +1260,7 @@ export function ProdukPage() {
           });
           setQuery(code);
           if (cocok) {
-            toast.success(`Ditemukan: ${cocok.nama}`);
+            toast.info(`Barang sudah ada: ${cocok.nama}`);
             void reload(true);
           } else {
             setAssignMode(false);

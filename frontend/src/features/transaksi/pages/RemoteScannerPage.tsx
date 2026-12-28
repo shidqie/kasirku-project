@@ -73,6 +73,8 @@ export function RemoteScannerPage() {
       setLastProduct(found);
       if (!found) {
         playPosSound("warning");
+      } else if (isProduk) {
+        toast.info(`Barang sudah ada: ${found.nama}`);
       }
       setStatus("ok");
       setSentCount((n) => n + 1);
@@ -134,7 +136,8 @@ export function RemoteScannerPage() {
                 {lastProduct.nama}
               </p>
               <p className="text-xs text-success">
-                Terkirim · <span className="font-mono-label">{lastCode}</span>
+                {isProduk ? "Barang sudah ada" : "Terkirim"} ·{" "}
+                <span className="font-mono-label">{lastCode}</span>
                 {" · "}
                 <span className="tabular-nums">
                   {formatRupiah(lastProduct.hargaJual)}

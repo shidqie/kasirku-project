@@ -66,9 +66,11 @@ export interface VarianBaruPayload {
   satuanJual?: SatuanJualPayload[];
 }
 
-/** Perubahan varian yang sudah ada. Nama, SKU, dan stok tidak diubah dari sini. */
+/** Perubahan varian yang sudah ada. SKU dan stok tidak diubah dari sini. */
 export interface VarianUbahPayload {
   id: string;
+  nama?: string;
+  atribut?: string;
   barcode?: string;
   hargaBeli?: number;
   hargaJual?: number;
@@ -146,6 +148,7 @@ interface VarianDraft {
 }
 
 interface VarianEdit {
+  nama: string;
   barcode: string;
   hargaBeli: string;
   hargaJual: string;
@@ -767,6 +770,7 @@ export function ProdukDrawer({
     const r: Record<string, VarianEdit> = {};
     for (const v of varian) {
       r[v.id] = {
+        nama: v.nama,
         barcode: v.barcode ?? "",
         hargaBeli: String(v.hargaBeli),
         hargaJual: String(v.hargaJual),
@@ -976,9 +980,13 @@ export function ProdukDrawer({
         const now = edits[v.id];
         const awal = editsAwal[v.id];
         if (!now || JSON.stringify(now) === JSON.stringify(awal)) continue;
+        if (!now.nama.trim()) {
+          setTabVarian("ADA");
+          return setValidationError(`Nama varian tidak boleh kosong.`);
+        }
         if (num(now.hargaJual) <= 0) {
           setTabVarian("ADA");
-          return setValidationError(`Harga jual "${v.nama}" harus lebih dari Rp 0.`);
+          return setValidationError(`Harga jual "${now.nama}" harus lebih dari Rp 0.`);
         }
         const uErr = validasiSatuan(now.satuanJual);
         if (uErr) {
@@ -987,6 +995,7 @@ export function ProdukDrawer({
         }
         ubah.push({
           id: v.id,
+          nama: now.nama.trim(),
           barcode: now.barcode.trim() || undefined,
           stokMin: num(now.stokMin),
           ...(canUpdateHarga
@@ -1149,11 +1158,15 @@ export function ProdukDrawer({
             key={v.id}
             className="space-y-3 border-b border-app-border/70 pb-4 text-xs last:border-b-0"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-app-text">
-                  {v.nama}
-                </p>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-1">
+                <label className={labelClass}>Nama varian</label>
+                <Input
+                  variant={INPUT_VARIANT}
+                  value={ed.nama}
+                  onChange={(e) => set({ nama: e.target.value })}
+                  placeholder="Nama varian"
+                />
                 <p className="truncate text-app-muted">
                   {v.sku} · Stok {v.stok} {v.satuan}
                 </p>

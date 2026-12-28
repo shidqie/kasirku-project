@@ -784,11 +784,14 @@ export function ProdukPage() {
     if (row) openDetail(row);
   }
 
+  const formatSaveError = (message: string) =>
+    /silakan.*kembali/i.test(message) ? message : `${message} Silakan klik simpan kembali.`;
+
   const handleDrawerSubmit = async (payload: ProdukSubmitPayload) => {
     setDrawerError("");
     const res = await simpanProduk(payload, { mode: drawerMode, selected: selectedProduk });
     if (!res.ok) {
-      const msg = `${res.message} Silakan klik simpan kembali.`;
+      const msg = formatSaveError(res.message);
       setDrawerError(msg);
       toast.error(msg);
       return;
@@ -802,7 +805,7 @@ export function ProdukPage() {
     setDrawerError("");
     const res = await simpanVarian(indukId, payload);
     if (!res.ok) {
-      const msg = `${res.message} Silakan klik simpan kembali.`;
+      const msg = formatSaveError(res.message);
       setDrawerError(msg);
       toast.error(msg);
       return;

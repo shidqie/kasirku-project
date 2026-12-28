@@ -1,10 +1,18 @@
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { CheckCircle2, Smartphone, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, RefreshCw, Smartphone, XCircle } from "lucide-react";
 import { BarcodeScanner } from "@/components/shared/BarcodeScanner";
-import { Alert } from "@/components/ui";
+import { Alert, IconButton } from "@/components/ui";
+import { formatRupiah } from "@/lib/format";
 import { normalisasiBarcode } from "@/lib/barcode";
+import { useToast } from "@/hooks/useToast";
 import { playPosSound } from "@/stores/sound.store";
+
+interface ScannedProductInfo {
+  nama: string;
+  satuan: string;
+  hargaJual: number;
+}
 
 const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -15,9 +23,14 @@ const API_BASE = import.meta.env.VITE_API_URL || "/api";
 export function RemoteScannerPage() {
   const [searchParams] = useSearchParams();
   const code = searchParams.get("s")?.trim() ?? "";
+  const mode = searchParams.get("mode") === "produk" ? "produk" : "kasir";
+  const isProduk = mode === "produk";
+  const scannerTitle = isProduk ? "Scanner Input Barang" : "Scanner Kasir";
+  const toast = useToast();
 
   const [sentCount, setSentCount] = useState(0);
   const [lastCode, setLastCode] = useState("");
+  const [lastProduct, setLastProduct] = useState<ScannedProductInfo | null>(null);
   const [status, setStatus] = useState<"idle" | "sending" | "ok" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
   const lastPushRef = useRef<{ code: string; time: number }>({ code: "", time: 0 });
@@ -37,6 +50,7 @@ export function RemoteScannerPage() {
 
     setStatus("sending");
     setLastCode(barcode);
+    setLastProduct(null);
     setErrorMsg("");
 
     try {
@@ -50,18 +64,27 @@ export function RemoteScannerPage() {
       );
       const body = (await res.json().catch(() => null)) as {
         message?: string;
+        data?: { produk?: ScannedProductInfo | null };
       } | null;
       if (!res.ok) {
         throw new Error(body?.message ?? "Gagal mengirim barcode ke monitor kasir.");
+      }
+      const found = body?.data?.produk ?? null;
+      setLastProduct(found);
+      if (!found) {
+        playPosSound("warning");
+      } else if (isProduk) {
+        toast.info(`Barang sudah ada: ${found.nama}`);
       }
       setStatus("ok");
       setSentCount((n) => n + 1);
     } catch (err) {
       playPosSound("warning");
+      const msg = err instanceof Error ? err.message : "Koneksi bermasalah.";
+      const fullMsg = `${msg} Silakan pindai kembali.`;
       setStatus("error");
-      setErrorMsg(
-        err instanceof Error ? err.message : "Koneksi bermasalah. Coba lagi."
-      );
+      setErrorMsg(fullMsg);
+      toast.error(fullMsg);
     }
   };
 
@@ -85,23 +108,61 @@ export function RemoteScannerPage() {
     <div className="flex min-h-dvh flex-col bg-app-bg px-4 py-5 text-app-text">
       <header className="mx-auto mb-4 flex w-full max-w-md items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="truncate text-base font-semibold">Kamera Scanner</h1>
+          <h1 className="truncate text-base font-semibold">{scannerTitle}</h1>
           <p className="text-xs text-app-muted">
-            Terhubung ke monitor kasir · {sentCount} scan terkirim
+            Terhubung ke {isProduk ? "layar input barang" : "monitor kasir"} · {sentCount} scan terkirim
           </p>
         </div>
-        <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-success" />
+        <div className="flex shrink-0 items-center gap-2">
+          <IconButton
+            size="sm"
+            label="Muat ulang scanner"
+            icon={<RefreshCw className="h-4 w-4" />}
+            onClick={() => window.location.reload()}
+            className="text-app-muted"
+          />
+          <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-success" />
+        </div>
       </header>
 
       <main className="mx-auto w-full max-w-md flex-1 space-y-4">
         <BarcodeScanner onScan={(raw) => void handleScan(raw)} />
 
-        {status === "ok" && lastCode && (
-          <div className="flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-2.5 text-sm text-success">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 truncate">
-              Terkirim: <strong className="font-mono-label">{lastCode}</strong>
-            </span>
+        {status === "ok" && lastProduct && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-success/30 bg-success/10 px-3 py-2.5 text-sm text-success">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-semibold text-app-text">
+                {lastProduct.nama}
+              </p>
+              <p className="text-xs text-success">
+                {isProduk ? "Barang sudah ada" : "Terkirim"} ·{" "}
+                <span className="font-mono-label">{lastCode}</span>
+                {" · "}
+                <span className="tabular-nums">
+                  {formatRupiah(lastProduct.hargaJual)}
+                </span>
+                {lastProduct.satuan ? ` / ${lastProduct.satuan}` : ""}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {status === "ok" && !lastProduct && lastCode && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="font-semibold text-app-text">
+                Produk belum ada di daftar harga, silakan masukkan produk.
+              </p>
+              <p className="text-xs text-app-muted">
+                Barcode:{" "}
+                <strong className="font-mono-label text-app-text">
+                  {lastCode}
+                </strong>
+                {" · "}Lanjutkan di layar utama.
+              </p>
+            </div>
           </div>
         )}
 
@@ -115,7 +176,7 @@ export function RemoteScannerPage() {
         )}
 
         <p className="text-center text-xs text-app-muted">
-          Arahkan kamera ke barcode produk. Hasil otomatis masuk ke layar kasir.
+          Arahkan kamera ke barcode produk. Hasil otomatis masuk ke layar utama.
         </p>
       </main>
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { NavIcon } from "@/components/ui/NavIcon";
 import {
@@ -40,6 +40,7 @@ const QUICK_ACTION_POSITIONS = [
 
 export function BottomNav() {
   const [open, setOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const safeBottom = useSafeBottom();
@@ -60,6 +61,27 @@ export function BottomNav() {
     }
     return canAccessMenuItem(getMenuItem(ref.path), user);
   };
+
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const updateHeight = () => {
+      document.documentElement.style.setProperty(
+        "--bottom-nav-h",
+        `${Math.ceil(el.getBoundingClientRect().height)}px`
+      );
+    };
+    updateHeight();
+    const ro = new ResizeObserver(updateHeight);
+    ro.observe(el);
+    window.addEventListener("resize", updateHeight);
+    window.addEventListener("orientationchange", updateHeight);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", updateHeight);
+      window.removeEventListener("orientationchange", updateHeight);
+    };
+  }, [safeBottom]);
 
   useEffect(() => {
     setOpen(false);
@@ -141,7 +163,7 @@ export function BottomNav() {
         }`}
       />
 
-      <nav className="fixed inset-x-0 bottom-0 z-50 lg:hidden">
+      <nav ref={navRef} className="fixed inset-x-0 bottom-0 z-50 lg:hidden">
         <div
           className="relative mx-auto max-w-3xl pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
           style={{ paddingBottom: safeBottom }}

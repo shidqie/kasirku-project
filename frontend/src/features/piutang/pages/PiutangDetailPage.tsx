@@ -834,38 +834,90 @@ function PiutangDetailContent({
             );
             let buktiTerpakai = false;
             for (const bagian of alokasi) {
-              const berhasil = await pay(pelangganId, {
-                mode: "PER_NOTA",
-                piutangId: bagian.id,
-                jumlah: bagian.jumlah,
-                metode,
-                ...(!buktiTerpakai && buktiPayload ? { bukti: buktiPayload } : {}),
-              });
+              const berhasil = await pay(
+                pelangganId,
+                {
+                  mode: "PER_NOTA",
+                  piutangId: bagian.id,
+                  jumlah: bagian.jumlah,
+                  metode,
+                  ...(!buktiTerpakai && buktiPayload ? { bukti: buktiPayload } : {}),
+                },
+                { silent: true },
+              );
               // Kalau gagal, drawer tetap terbuka supaya bisa dicoba lagi
               if (!berhasil) return;
               if (buktiPayload) buktiTerpakai = true;
             }
+            const lunasSemua = selection.jumlah >= totalSisa && totalSisa > 0;
+            toast.success(
+              lunasSemua
+                ? "Utang pelanggan berhasil dilunaskan"
+                : "Pembayaran piutang berhasil dicatat",
+            );
+            silentReload();
+            tutupBayar();
+            return;
+          }
+
+          // Cek apakah seluruh item belum lunas di daftar ini dipilih ("Pilih semua").
+          const semuaItemBelumLunasIds = daftarKasbonAktif.flatMap((b) =>
+            rawItems(b.raw as PiutangKasbon)
+              .filter((x) => !penandaLunas(x))
+              .map((x) => String(x.id)),
+          );
+          const pilihSemua =
+            semuaItemBelumLunasIds.length > 0 &&
+            semuaItemBelumLunasIds.every((id) => selection.itemIds.includes(id));
+
+          // Kalau "Pilih semua" mencakup seluruh sisa utang pelanggan,
+          // kirim 1 request mode SEMUA agar jauh lebih cepat.
+          const sisaGrup = daftarKasbonAktif.reduce((acc, b) => acc + b.sisa, 0);
+          if (pilihSemua && sisaGrup >= totalSisa && totalSisa > 0) {
+            const berhasil = await pay(
+              pelangganId,
+              {
+                mode: "SEMUA",
+                metode,
+                ...(buktiPayload ? { bukti: buktiPayload } : {}),
+              },
+              { successMessage: "Utang pelanggan berhasil dilunaskan" },
+            );
+            if (!berhasil) return;
             tutupBayar();
             return;
           }
 
           // Backend PER_ITEM hanya menerima barang dari satu kasbon,
           // jadi barang yang dipilih dipisah per kasbon asalnya.
-          for (const [i, b] of daftarKasbonAktif.entries()) {
+          let buktiTerpakai = false;
+          for (const b of daftarKasbonAktif) {
             const raw = b.raw as PiutangKasbon;
-            const ids = selection.itemIds.filter((id) => rawItems(raw).some((x) => x.id === id));
+            const ids = selection.itemIds.filter((id) =>
+              rawItems(raw).some((x) => String(x.id) === id),
+            );
             if (ids.length === 0) continue;
-            const berhasil = await pay(pelangganId, {
-              mode: "PER_ITEM",
-              piutangId: raw.id,
-              itemIds: ids,
-              metode,
-              // Bukti dilampirkan sekali pada pembayaran pertama.
-              ...(i === 0 && buktiPayload ? { bukti: buktiPayload } : {}),
-            });
+            const berhasil = await pay(
+              pelangganId,
+              {
+                mode: "PER_ITEM",
+                piutangId: raw.id,
+                itemIds: ids,
+                metode,
+                ...(!buktiTerpakai && buktiPayload ? { bukti: buktiPayload } : {}),
+              },
+              { silent: true },
+            );
             // Kalau gagal, drawer tetap terbuka supaya bisa dicoba lagi
             if (!berhasil) return;
+            if (buktiPayload) buktiTerpakai = true;
           }
+          toast.success(
+            pilihSemua
+              ? "Utang pelanggan berhasil dilunaskan"
+              : "Pembayaran piutang berhasil dicatat",
+          );
+          silentReload();
           tutupBayar();
         }}
       />

@@ -110,6 +110,8 @@ interface ProdukDrawerProps {
   varian?: ProdukItem[];
   saving?: boolean;
   serverError?: string;
+  /** Barcode awal ketika membuka form create dari hasil scan. */
+  initialBarcode?: string;
   onClose: () => void;
   onSwitchMode: (mode: ProdukDrawerMode) => void;
   onSubmit: (payload: ProdukSubmitPayload) => Promise<void>;
@@ -300,9 +302,10 @@ function validasiDraft(drafts: VarianDraft[], varianAda: ProdukItem[]): string {
     atribut.add(a);
     if (num(d.hargaJual) <= 0) return `Harga jual varian "${d.atribut.trim()}" harus lebih dari Rp 0.`;
     const b = d.barcode.trim();
-    if (!b) return `Barcode varian "${d.atribut.trim()}" wajib diisi.`;
-    if (barcode.has(b)) return `Barcode ${b} sudah dipakai varian lain.`;
-    barcode.add(b);
+    if (b) {
+      if (barcode.has(b)) return `Barcode ${b} sudah dipakai varian lain.`;
+      barcode.add(b);
+    }
   }
   return "";
 }
@@ -626,16 +629,21 @@ function VarianBaruCard({
         )}
       </div>
       <div>
-        <label className={labelClass}>Barcode *</label>
+        <label className={labelClass}>Barcode (opsional)</label>
         <div className="flex items-center gap-1">
           <Input
             variant={INPUT_VARIANT}
             value={draft.barcode}
             onChange={(e) => onChange({ barcode: e.target.value })}
-            placeholder="899..."
+            placeholder="Kosongkan untuk Tanpa Barcode"
           />
           <ScanButton onClick={onScan} />
         </div>
+        {!draft.barcode.trim() && (
+          <p className="mt-1 text-[11px] text-app-muted">
+            Dicatat sebagai Tanpa Barcode
+          </p>
+        )}
       </div>
       <div className="grid grid-cols-2 gap-2">
         {tampilBeli && (
@@ -711,6 +719,7 @@ export function ProdukDrawer({
   varian = [],
   saving = false,
   serverError = "",
+  initialBarcode = "",
   onClose,
   onSwitchMode,
   onSubmit,
@@ -796,12 +805,16 @@ export function ProdukDrawer({
     setDrafts(baseDrafts);
     setEdits(currentEditsAwal);
 
-    let filled: FormState = EMPTY_FORM;
+    let filled: FormState =
+      mode === "create" && initialBarcode
+        ? { ...EMPTY_FORM, barcode: initialBarcode }
+        : EMPTY_FORM;
     let units: MultiUnitRow[] = [
       barisSatuanBaru({
         satuan: INITIAL_SATUAN[0]?.singkatan ?? "Pcs",
         isi: 1,
         hargaJual: 0,
+        barcode: mode === "create" && initialBarcode ? initialBarcode : "",
         isDasar: true,
         aktif: true,
       }),
@@ -827,7 +840,7 @@ export function ProdukDrawer({
     setInitialSnapshot(
       JSON.stringify({ filled, units, baseDrafts: baseDrafts.filter(adaIsi), editsAwal: currentEditsAwal })
     );
-  }, [open, mode, produkId]);
+  }, [open, mode, produkId, initialBarcode]);
 
   const isDirty = useMemo(
     () =>
@@ -967,10 +980,6 @@ export function ProdukDrawer({
           setTabVarian("ADA");
           return setValidationError(`Harga jual "${v.nama}" harus lebih dari Rp 0.`);
         }
-        if (!now.barcode.trim()) {
-          setTabVarian("ADA");
-          return setValidationError(`Barcode "${v.nama}" wajib diisi.`);
-        }
         const uErr = validasiSatuan(now.satuanJual);
         if (uErr) {
           setTabVarian("ADA");
@@ -1024,7 +1033,6 @@ export function ProdukDrawer({
     }
 
     if (!buatInduk && !editInduk) {
-      if (!form.barcode.trim()) return setValidationError("Barcode wajib diisi.");
       const uErr = validasiSatuan(multiUnits);
       if (uErr) return setValidationError(uErr);
     }
@@ -1153,7 +1161,7 @@ export function ProdukDrawer({
               {!v.aktif && <Badge tone="neutral">Nonaktif</Badge>}
             </div>
             <div>
-              <label className={labelClass}>Barcode *</label>
+              <label className={labelClass}>Barcode (opsional)</label>
               <div className="flex items-center gap-1">
                 <Input
                   variant={INPUT_VARIANT}
@@ -1166,10 +1174,15 @@ export function ProdukDrawer({
                       }),
                     })
                   }
-                  placeholder="899..."
+                  placeholder="Kosongkan untuk Tanpa Barcode"
                 />
                 <ScanButton onClick={() => setScanTarget(`edit:${v.id}`)} />
               </div>
+              {!ed.barcode.trim() && (
+                <p className="mt-1 text-[11px] text-app-muted">
+                  Dicatat sebagai Tanpa Barcode
+                </p>
+              )}
             </div>
             <div className={cn("grid gap-2", tampilBeli ? "grid-cols-3" : "grid-cols-2")}>
               {tampilBeli && (
@@ -1318,16 +1331,21 @@ export function ProdukDrawer({
 
         {!buatInduk && !editInduk && (
           <div>
-            <label className={labelClass}>Barcode *</label>
+            <label className={labelClass}>Barcode (opsional)</label>
             <div className="flex items-center gap-1">
               <Input
                 variant={INPUT_VARIANT}
                 value={form.barcode}
                 onChange={(e) => ubahFormDasar({ barcode: e.target.value })}
-                placeholder="899..."
+                placeholder="Kosongkan untuk Tanpa Barcode"
               />
               <ScanButton onClick={() => setScanTarget("form")} />
             </div>
+            {!form.barcode.trim() && (
+              <p className="mt-1 text-[11px] text-app-muted">
+                Dicatat sebagai Tanpa Barcode
+              </p>
+            )}
           </div>
         )}
 
@@ -1590,7 +1608,7 @@ export function ProdukDrawer({
                     <div>
                       <dt className="text-xs text-app-muted">Barcode</dt>
                       <dd className="font-mono-label font-medium text-app-text">
-                        {produk.barcode || "-"}
+                        {produk.barcode || "Tanpa Barcode"}
                       </dd>
                     </div>
                   )}

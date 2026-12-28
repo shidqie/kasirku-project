@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/useToast";
 interface RemoteScannerModalProps {
   open: boolean;
   onClose: () => void;
+  mode?: "kasir" | "produk";
   sessionCode: string | null;
   expiresAt: string | null;
   receivedCount: number;
@@ -18,6 +19,7 @@ interface RemoteScannerModalProps {
 export function RemoteScannerModal({
   open,
   onClose,
+  mode = "kasir",
   sessionCode,
   expiresAt,
   receivedCount,
@@ -29,8 +31,9 @@ export function RemoteScannerModal({
   const toast = useToast();
   const [qrDataUrl, setQrDataUrl] = useState("");
 
+  const isProduk = mode === "produk";
   const pairUrl = sessionCode
-    ? `${window.location.origin}/scanner?s=${encodeURIComponent(sessionCode)}`
+    ? `${window.location.origin}/scanner?s=${encodeURIComponent(sessionCode)}&mode=${mode}`
     : "";
 
   useEffect(() => {
@@ -88,8 +91,12 @@ export function RemoteScannerModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Hubungkan HP Scanner"
-      description="Scan QR Code ini dengan kamera HP untuk menjadikan HP sebagai scanner nirkabel."
+      title={isProduk ? "Scanner Input Barang" : "Scanner Kasir"}
+      description={
+        isProduk
+          ? "Scan QR Code ini dengan kamera HP untuk mengirim barcode ke layar Produk & Harga."
+          : "Scan QR Code ini dengan kamera HP untuk mengirim barcode ke layar Kasir."
+      }
       size="sm"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -130,7 +137,9 @@ export function RemoteScannerModal({
           <div className="flex flex-col items-center gap-3 py-4 text-center">
             <Smartphone className="h-10 w-10 text-app-muted" />
             <p className="text-sm text-app-muted">
-              Buat sesi pairing agar HP bisa mengirim hasil scan langsung ke layar kasir ini tanpa perlu login.
+              {isProduk
+                ? "Buat sesi pairing agar HP bisa mengirim hasil scan langsung ke layar Produk & Harga ini tanpa perlu login."
+                : "Buat sesi pairing agar HP bisa mengirim hasil scan langsung ke layar kasir ini tanpa perlu login."}
             </p>
             <Button
               type="button"

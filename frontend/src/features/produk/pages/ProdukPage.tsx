@@ -1439,6 +1439,8 @@ export function ProdukPage() {
             fixedLayout={isMobile}
             scrollInside
             paginated={!isMobile}
+            defaultPageSize={100}
+            desktopPageSize={100}
             data={rows}
             getRowId={getProdukId}
             getRowGroupId={getKelompokId}

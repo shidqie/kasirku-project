@@ -1762,6 +1762,44 @@ export function ProdukDrawer({
                         </>
                       )}
                     </dl>
+                    {(() => {
+                      const units = (produk.satuanJual ?? []).filter(
+                        (u) => u.aktif !== false && !u.isDasar
+                      );
+                      if (units.length === 0) return null;
+                      return (
+                        <div className="space-y-2 pt-2">
+                          <p className="text-xs font-medium text-app-muted">
+                            Harga Satuan Lainnya ({units.length})
+                          </p>
+                          <div className="divide-y divide-app-border rounded-lg border border-app-border text-sm">
+                            {units.map((u) => (
+                              <div
+                                key={u.id ?? `${u.nama}-${u.faktorKonversi}`}
+                                className="flex items-center justify-between gap-3 px-3 py-2"
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate font-medium text-app-text">
+                                    {u.nama}
+                                    {u.faktorKonversi > 1 && (
+                                      <span className="ml-1.5 text-xs font-normal text-app-muted">
+                                        (Isi {u.faktorKonversi} {produk.satuan})
+                                      </span>
+                                    )}
+                                  </p>
+                                  <p className="truncate font-mono-label text-xs text-app-muted">
+                                    {u.barcode || "Tanpa Barcode"}
+                                  </p>
+                                </div>
+                                <span className="shrink-0 font-semibold tabular-nums text-app-text">
+                                  {formatRupiah(u.hargaJual)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </section>
 
                   <section className="space-y-2">

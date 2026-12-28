@@ -53,6 +53,7 @@ function loadSatuanList(): SatuanItem[] {
 function saveSatuanList(list: SatuanItem[]) {
   try {
     localStorage.setItem(SATUAN_STORAGE_KEY, JSON.stringify(list));
+    window.dispatchEvent(new Event("kasirku:satuan-berubah"));
   } catch {
     // Abaikan bila localStorage penuh atau tidak tersedia
   }

@@ -123,13 +123,22 @@ interface ProdukDrawerProps {
 }
 
 const SATUAN_STORAGE_KEY = "kasirku_satuan_list";
+const SATUAN_BERUBAH_EVENT = "kasirku:satuan-berubah";
 
 function readSatuanList() {
   try {
     const raw = localStorage.getItem(SATUAN_STORAGE_KEY);
     if (!raw) return INITIAL_SATUAN;
     const parsed = JSON.parse(raw) as typeof INITIAL_SATUAN;
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_SATUAN;
+    if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_SATUAN;
+    const seen = new Set<string>();
+    const valid = parsed.filter((x) => {
+      const key = String(x?.singkatan ?? "").trim();
+      if (!key || seen.has(key.toLowerCase())) return false;
+      seen.add(key.toLowerCase());
+      return true;
+    });
+    return valid.length > 0 ? valid : INITIAL_SATUAN;
   } catch {
     return INITIAL_SATUAN;
   }
@@ -753,7 +762,24 @@ export function ProdukDrawer({
     }
   }, [open]);
 
-  const satuanOptions = useMemo(() => readSatuanList(), [open]);
+  const [satuanVer, setSatuanVer] = useState(0);
+  useEffect(() => {
+    const bump = () => setSatuanVer((v) => v + 1);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SATUAN_STORAGE_KEY || e.key === null) bump();
+    };
+    window.addEventListener(SATUAN_BERUBAH_EVENT, bump);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(SATUAN_BERUBAH_EVENT, bump);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const satuanOptions = useMemo(() => {
+    void satuanVer;
+    return readSatuanList();
+  }, [open, satuanVer]);
 
   // Kolom harga yang disembunyikan di Preferensi Sistem juga disembunyikan dari form.
   const cols = useMemo(() => readProdukCols(), [open]);
@@ -1403,6 +1429,8 @@ export function ProdukDrawer({
                   value: x.singkatan,
                   label: `${x.nama} (${x.singkatan})`,
                 }))}
+                searchable={satuanOptions.length > 8}
+                searchPlaceholder="Cari satuan..."
               />
             </div>
           )}

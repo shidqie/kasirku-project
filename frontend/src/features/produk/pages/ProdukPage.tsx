@@ -13,6 +13,7 @@ import {
   PackageSearch,
   Plus,
   ScanLine,
+  Smartphone,
   Tag,
   ToggleRight,
 } from "lucide-react";
@@ -28,6 +29,8 @@ import {
 } from "@/components/table/DataTable";
 import type { FilterConfig, FilterValues } from "@/components/table/DataTableToolbar";
 import { ScannerDrawer } from "@/features/transaksi/components/scanner/ScannerDrawer";
+import { RemoteScannerModal } from "@/features/transaksi/components/scanner/RemoteScannerModal";
+import { apiFetch } from "@/lib/api-client";
 import { PiutangHeaderMenu } from "@/features/piutang/components/PiutangHeaderMenu";
 import {
   ProdukDrawer,
@@ -494,6 +497,16 @@ export function ProdukPage() {
   const [deleting, setDeleting] = useState<ProdukRow | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [drawerInitialBarcode, setDrawerInitialBarcode] = useState("");
+  const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
+  const [assignMode, setAssignMode] = useState(false);
+  const [assignSearch, setAssignSearch] = useState("");
+  const [assignBusyId, setAssignBusyId] = useState<string | null>(null);
+  const [remoteModalOpen, setRemoteModalOpen] = useState(false);
+  const [remoteSessionCode, setRemoteSessionCode] = useState<string | null>(null);
+  const [remoteExpiresAt, setRemoteExpiresAt] = useState<string | null>(null);
+  const [remoteCreating, setRemoteCreating] = useState(false);
+  const [remoteScanCount, setRemoteScanCount] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(
@@ -671,9 +684,43 @@ export function ProdukPage() {
   function openCreate() {
     if (!canCreate) return;
     setSelectedProduk(null);
+    setDrawerInitialBarcode("");
     setDrawerMode("create");
     setDrawerError("");
     setDrawerOpen(true);
+  }
+
+  function openCreateWithBarcode(barcode: string) {
+    if (!canCreate) return;
+    setUnknownBarcode(null);
+    setAssignMode(false);
+    setSelectedProduk(null);
+    setDrawerInitialBarcode(barcode);
+    setDrawerMode("create");
+    setDrawerError("");
+    setDrawerOpen(true);
+  }
+
+  async function handleAssignBarcodeToProduk(target: ProdukItem, barcode: string) {
+    if (assignBusyId) return;
+    setAssignBusyId(target.id);
+    try {
+      await apiFetch(`/produk/${encodeURIComponent(target.id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ barcode }),
+      });
+      toast.success(`Barcode ${barcode} berhasil dipasang ke "${target.nama}".`);
+      setUnknownBarcode(null);
+      setAssignMode(false);
+      setAssignSearch("");
+      setQuery(barcode);
+      void reload(true);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal mengganti barcode produk.";
+      toast.error(`${msg} Silakan klik kembali produk untuk mencoba lagi.`);
+    } finally {
+      setAssignBusyId(null);
+    }
   }
 
   function openDetail(p: ProdukRow) {
@@ -730,7 +777,9 @@ export function ProdukPage() {
     setDrawerError("");
     const res = await simpanProduk(payload, { mode: drawerMode, selected: selectedProduk });
     if (!res.ok) {
-      setDrawerError(res.message);
+      const msg = `${res.message} Silakan klik simpan kembali.`;
+      setDrawerError(msg);
+      toast.error(msg);
       return;
     }
     const { expandId } = res;
@@ -742,7 +791,9 @@ export function ProdukPage() {
     setDrawerError("");
     const res = await simpanVarian(indukId, payload);
     if (!res.ok) {
-      setDrawerError(res.message);
+      const msg = `${res.message} Silakan klik simpan kembali.`;
+      setDrawerError(msg);
+      toast.error(msg);
       return;
     }
     const { expandId } = res;
@@ -958,7 +1009,7 @@ export function ProdukPage() {
                 <span className="text-app-muted">{p.varianCount} varian</span>
               ) : (
                 <p className="truncate font-mono-label text-app-muted">
-                  {p.barcode || <Dash />}
+                  {p.barcode || <span className="italic opacity-75">Tanpa Barcode</span>}
                 </p>
               ),
             mobileCell: () => null,
@@ -1110,6 +1161,11 @@ export function ProdukPage() {
         ]
       : []),
     {
+      label: "Hubungkan HP Scanner",
+      icon: <Smartphone className="h-4 w-4" />,
+      onClick: () => setRemoteModalOpen(true),
+    },
+    {
       label: "Export Excel (.xlsx)",
       icon: <FileDown className="h-4 w-4" />,
       onClick: () => void handleExport(),
@@ -1121,15 +1177,126 @@ export function ProdukPage() {
     },
   ];
 
+  const createRemoteSession = async () => {
+    if (remoteCreating) return;
+    setRemoteCreating(true);
+    try {
+      const res = await apiFetch<{ code: string; expiresAt: string }>("/scan-session", {
+        method: "POST",
+      });
+      setRemoteSessionCode(res.code);
+      setRemoteExpiresAt(res.expiresAt);
+      setRemoteScanCount(0);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal membuat sesi HP scanner.");
+    } finally {
+      setRemoteCreating(false);
+    }
+  };
+
+  const switchRemoteDevice = async () => {
+    if (remoteCreating) return;
+    const oldCode = remoteSessionCode;
+    setRemoteCreating(true);
+    try {
+      if (oldCode) {
+        await apiFetch(`/scan-session/${encodeURIComponent(oldCode)}`, {
+          method: "DELETE",
+        }).catch(() => {});
+      }
+      const res = await apiFetch<{ code: string; expiresAt: string }>("/scan-session", {
+        method: "POST",
+      });
+      setRemoteSessionCode(res.code);
+      setRemoteExpiresAt(res.expiresAt);
+      setRemoteScanCount(0);
+      toast.success("QR baru siap. Scan dari perangkat scanner pengganti.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal mengganti perangkat scanner.");
+    } finally {
+      setRemoteCreating(false);
+    }
+  };
+
+  const disconnectRemoteSession = async () => {
+    const code = remoteSessionCode;
+    setRemoteSessionCode(null);
+    setRemoteExpiresAt(null);
+    setRemoteScanCount(0);
+    if (!code) return;
+    try {
+      await apiFetch(`/scan-session/${encodeURIComponent(code)}`, { method: "DELETE" });
+      toast.info("HP scanner diputuskan.");
+    } catch {
+      // Sesi akan tetap kedaluwarsa otomatis di server.
+    }
+  };
+
+  useEffect(() => {
+    if (!remoteSessionCode) return;
+    let active = true;
+    const poll = async () => {
+      if (!active || document.visibilityState !== "visible" || !navigator.onLine) return;
+      try {
+        const res = await apiFetch<{
+          active: boolean;
+          events: Array<{ id: string; barcode: string }>;
+        }>(`/scan-session/${encodeURIComponent(remoteSessionCode)}/events`);
+        if (!active) return;
+        if (!res.active) {
+          setRemoteSessionCode(null);
+          setRemoteExpiresAt(null);
+          toast.info("Sesi HP scanner telah berakhir.");
+          return;
+        }
+        if (res.events.length > 0) {
+          setRemoteScanCount((n) => n + res.events.length);
+          const last = res.events[res.events.length - 1];
+          const code = last.barcode.trim();
+          const codeNoZero = code.replace(/^0+/, "");
+          const cocok = produkTerjual.find((p) => {
+            const pb = (p.barcode ?? "").trim();
+            return pb && (pb === code || pb.replace(/^0+/, "") === codeNoZero);
+          });
+          setQuery(code);
+          if (cocok) {
+            toast.success(`Ditemukan: ${cocok.nama}`);
+            void reload(true);
+          } else {
+            setAssignMode(false);
+            setAssignSearch("");
+            setUnknownBarcode(code);
+          }
+        }
+      } catch {
+        // Abaikan gangguan jaringan sesaat; akan dicoba lagi pada siklus berikutnya.
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 1200);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [remoteSessionCode, reload, toast, produkTerjual]);
+
   // Tombol scan di ujung kolom pencarian (di toolbar tabel).
   const scanButton = (
-    <IconButton
-      size="sm"
-      label="Scan barcode"
-      icon={<ScanLine className="h-4 w-4" />}
-      onClick={() => setScannerOpen(true)}
-      className="-mr-2 text-app-muted"
-    />
+    <div className="-mr-2 flex items-center gap-0.5">
+      <IconButton
+        size="sm"
+        label="Hubungkan HP Scanner"
+        icon={<Smartphone className="h-4 w-4" />}
+        onClick={() => setRemoteModalOpen(true)}
+        className={remoteSessionCode ? "text-success" : "text-app-muted"}
+      />
+      <IconButton
+        size="sm"
+        label="Scan barcode"
+        icon={<ScanLine className="h-4 w-4" />}
+        onClick={() => setScannerOpen(true)}
+        className="text-app-muted"
+      />
+    </div>
   );
 
   return (
@@ -1217,6 +1384,7 @@ export function ProdukPage() {
         varian={selectedVarian}
         saving={saving}
         serverError={drawerError}
+        initialBarcode={drawerInitialBarcode}
         onClose={() => !saving && setDrawerOpen(false)}
         onSwitchMode={(nextMode) => {
           setDrawerError("");
@@ -1294,6 +1462,144 @@ export function ProdukPage() {
         onClose={() => setPdfOpen(false)}
         allRows={groups.flatMap((g) => (g.varian.length > 0 ? g.varian : [g.induk]))}
         kategoriOptions={kategoriNama}
+      />
+
+      <Modal
+        open={Boolean(unknownBarcode)}
+        onClose={() => {
+          if (assignBusyId) return;
+          setUnknownBarcode(null);
+          setAssignMode(false);
+          setAssignSearch("");
+        }}
+        title={
+          assignMode
+            ? "Pilih Produk untuk Diganti Barcode"
+            : "Produk belum ada di daftar harga"
+        }
+        size="md"
+      >
+        {unknownBarcode && !assignMode && (
+          <div className="space-y-4">
+            <div className="space-y-1 text-sm text-app-text">
+              <p>
+                Produk belum ada di daftar harga, silakan masukkan produk.
+              </p>
+              <p className="text-xs text-app-muted">
+                Barcode:{" "}
+                <strong className="font-mono-label text-app-text">
+                  {unknownBarcode}
+                </strong>
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              {canUpdate && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full justify-start"
+                  onClick={() => {
+                    setAssignSearch("");
+                    setAssignMode(true);
+                  }}
+                >
+                  Tambahkan ke daftar produk yang sudah ada
+                </Button>
+              )}
+              {canCreate && (
+                <Button
+                  type="button"
+                  className="w-full justify-start"
+                  leftIcon={<Plus className="h-4 w-4" />}
+                  onClick={() => openCreateWithBarcode(unknownBarcode)}
+                >
+                  Tambahkan Produk Baru
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {unknownBarcode && assignMode && (
+          <div className="space-y-3">
+            <p className="text-xs text-app-muted">
+              Barcode baru:{" "}
+              <strong className="font-mono-label text-app-text">
+                {unknownBarcode}
+              </strong>
+            </p>
+            <input
+              type="text"
+              value={assignSearch}
+              onChange={(e) => setAssignSearch(e.target.value)}
+              placeholder="Cari nama produk..."
+              className="w-full rounded-lg border border-app-border bg-app-surface px-3 py-2 text-sm text-app-text outline-none focus:border-app-primary"
+              autoFocus
+            />
+            <div className="max-h-72 divide-y divide-app-border overflow-y-auto rounded-lg border border-app-border">
+              {produkTerjual
+                .filter((p) => {
+                  const q = assignSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return [p.nama, p.barcode ?? "", p.kategori]
+                    .some((s) => s.toLowerCase().includes(q));
+                })
+                .slice(0, 30)
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={Boolean(assignBusyId)}
+                    onClick={() =>
+                      void handleAssignBarcodeToProduk(p, unknownBarcode)
+                    }
+                    className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors hover:bg-app-hover disabled:opacity-60"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-app-text">
+                        {p.nama}
+                      </p>
+                      <p className="truncate text-xs text-app-muted">
+                        {p.barcode ? (
+                          <span className="font-mono-label">{p.barcode}</span>
+                        ) : (
+                          <span className="italic">Tanpa Barcode</span>
+                        )}
+                        {" · "}
+                        {p.kategori}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs font-medium text-app-muted">
+                      {assignBusyId === p.id ? "Menyimpan..." : p.satuan}
+                    </span>
+                  </button>
+                ))}
+            </div>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAssignMode(false)}
+                disabled={Boolean(assignBusyId)}
+              >
+                Kembali
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <RemoteScannerModal
+        open={remoteModalOpen}
+        mode="produk"
+        sessionCode={remoteSessionCode}
+        expiresAt={remoteExpiresAt}
+        receivedCount={remoteScanCount}
+        creating={remoteCreating}
+        onClose={() => setRemoteModalOpen(false)}
+        onCreateSession={createRemoteSession}
+        onSwitchDevice={switchRemoteDevice}
+        onDisconnect={disconnectRemoteSession}
       />
 
       <ScannerDrawer

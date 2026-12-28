@@ -1,6 +1,9 @@
 import { FastifyError, FastifyReply, FastifyRequest } from "fastify";
+import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
 import { AppError } from "../shared/errors.js";
+
+const PRISMA_CONNECTION_CODES = new Set(["P1001", "P1002", "P1008", "P1017"]);
 
 export function errorHandler(
   error: FastifyError | Error,
@@ -39,6 +42,32 @@ export function errorHandler(
       message: "Data input tidak valid",
       details: error.flatten().fieldErrors,
     });
+  }
+
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2028") {
+      console.error("Prisma transaction timeout (P2028):", error.message);
+      return reply.status(503).send({
+        ok: false,
+        code: "DB_TIMEOUT",
+        message: "Server sedang sibuk memproses transaksi. Silakan klik simpan kembali.",
+      });
+    }
+    if (error.code === "P2002") {
+      return reply.status(409).send({
+        ok: false,
+        code: "DUPLICATE_DATA",
+        message: "Nomor transaksi atau data bentrok. Silakan klik simpan kembali.",
+      });
+    }
+    if (PRISMA_CONNECTION_CODES.has(error.code)) {
+      console.error(`Prisma connection error (${error.code}):`, error.message);
+      return reply.status(503).send({
+        ok: false,
+        code: "DB_CONNECTION_ERROR",
+        message: "Koneksi database terputus sementara. Silakan klik simpan kembali.",
+      });
+    }
   }
 
   const statusCode = (error as FastifyError).statusCode ?? 500;

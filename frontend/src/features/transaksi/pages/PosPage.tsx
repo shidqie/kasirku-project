@@ -1724,7 +1724,7 @@ export function PosPage() {
         ...(rootHeight ? { height: rootHeight } : null),
         ["--pos-sticky-top" as string]: `${stickyTop}px`,
       }}
-      className="flex w-full flex-col gap-4 pb-20 lg:flex-row lg:items-stretch lg:gap-6 lg:pb-0"
+      className="flex w-full flex-col gap-4 pb-[calc(var(--bottom-nav-h,5.25rem)+6.5rem)] lg:flex-row lg:items-stretch lg:gap-6 lg:pb-0"
     >
       {/* Indikator status online/offline */}
       <div
@@ -1871,14 +1871,14 @@ export function PosPage() {
         <div className="shrink-0">{cartAksi}</div>
       </aside>
 
-      {/* Penutup area bottom nav: menahan katalog agar tidak tembus di kiri-kanan tombol Quick Action */}
+      {/* Penutup area bottom nav + FAB Quick Action: menahan katalog agar tidak tembus di belakang bar dan tombol */}
       <div
         aria-hidden
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[var(--bottom-nav-h,5.25rem)] bg-app-surface lg:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[calc(var(--bottom-nav-h,5.25rem)+2.25rem)] bg-app-surface lg:hidden"
       />
 
-      {/* Bar bawah mobile (background solid, tanpa transparansi/blur) */}
-      <div className="fixed inset-x-0 bottom-[var(--bottom-nav-h,5.25rem)] z-30 border-t border-app-border bg-app-surface px-4 py-2.5 lg:hidden">
+      {/* Bar bawah mobile di atas FAB Quick Action (background solid, tanpa transparansi/blur) */}
+      <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav-h,5.25rem)+2.25rem)] z-30 border-t border-app-border bg-app-surface px-4 py-2.5 lg:hidden">
         <Stack direction="row" align="center" justify="between">
           <div>
             <p className="text-xs text-app-muted">{totalQty} barang</p>

@@ -9,13 +9,16 @@ export function usePayKasbon(onSuccess?: () => void) {
   /** true kalau pembayaran tercatat, false kalau gagal (pesan sudah ditampilkan). */
   const pay = async (
     pelangganId: string,
-    payload: Parameters<typeof piutangApi.pay>[1]
+    payload: Parameters<typeof piutangApi.pay>[1],
+    opts?: { silent?: boolean; successMessage?: string }
   ): Promise<boolean> => {
     setLoading(true);
     try {
       await piutangApi.pay(pelangganId, payload);
-      toast.success("Pembayaran piutang berhasil dicatat");
-      onSuccess?.();
+      if (!opts?.silent) {
+        toast.success(opts?.successMessage ?? "Pembayaran piutang berhasil dicatat");
+        onSuccess?.();
+      }
       return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal membayar piutang");

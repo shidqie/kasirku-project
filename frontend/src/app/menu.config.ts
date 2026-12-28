@@ -426,7 +426,7 @@ export interface NavRef {
 /** Empat item tetap di kiri/kanan tombol Quick Action. */
 export const BOTTOM_NAV_ITEMS: NavRef[] = [
   { id: "beranda", path: "/", label: "Beranda" },
-  { id: "riwayat", path: "/riwayat", label: "Riwayat" },
+  { id: "piutang", path: "/piutang", label: "Daftar Piutang" },
   { id: "produk", path: "/produk", label: "Produk & Harga" },
   { id: "menu-lainnya", path: "/menu-lainnya", label: "Menu Lainnya" },
 ];

@@ -19,6 +19,8 @@ import type { BuktiPembayaranInput } from "./piutang.schema.js";
 import { kurangiStok, kembalikanStok } from "../transaksi/stok.js";
 
 const MANUAL_KASBON_REF_PREFIX = "kasbon-manual:";
+/** Transaksi Neon/Vercel dapat melewati default 5s saat menyimpan bon banyak item. */
+const PIUTANG_TX_OPTS = { maxWait: 10_000, timeout: 25_000 };
 
 /** Bon manual yang dibuat dari halaman Piutang punya transaksi riwayat bertanda khusus. */
 export function isManualKasbonRef(clientRef: string | null | undefined): boolean {
@@ -414,7 +416,7 @@ export async function createKasbon(input: CreateKasbonInput, userId: string) {
     const now = input.tanggal ? new Date(input.tanggal) : new Date();
     const transaksi = await tx.transaksi.create({
       data: {
-        kode: `TRX-${Date.now()}`,
+        kode: `TRX-${Date.now()}-${randomUUID().slice(0, 4).toUpperCase()}`,
         userId,
         pelangganId: pelanggan.id,
         metodeBayar: "KASBON",
@@ -503,7 +505,7 @@ export async function createKasbon(input: CreateKasbonInput, userId: string) {
     });
 
     return created;
-  });
+  }, PIUTANG_TX_OPTS);
 }
 
 /** Uang diterima & kembalian hanya dicatat untuk pembayaran tunai. */
@@ -647,12 +649,12 @@ export async function payPiutang(pelangganId: string, input: PayPiutangInput, us
       }
 
       const jumlahBayar = targetItems.reduce((acc, i) => acc + (i.subtotal - i.terbayar), 0);
-      for (const item of targetItems) {
-        await tx.piutangItem.update({
-          where: { id: item.id },
-          data: { terbayar: item.subtotal, lunas: true },
-        });
-      }
+      const itemIds = targetItems.map((i) => i.id);
+      await tx.$executeRaw`
+        UPDATE "PiutangItem"
+        SET "terbayar" = "subtotal", "lunas" = true
+        WHERE "id" = ANY(${itemIds}::text[])
+      `;
 
       const newTerbayar = Math.min(targetBon.total, targetBon.terbayar + jumlahBayar);
       const newSisa = Math.max(0, targetBon.total - newTerbayar);
@@ -706,7 +708,7 @@ export async function payPiutang(pelangganId: string, input: PayPiutangInput, us
     });
 
     return { mode: "PER_NOTA", totalDibayar: nominal, bon: updated, duplikat: false };
-  });
+  }, PIUTANG_TX_OPTS);
 }
 /** Unggah atau ganti bukti pada satu pembayaran piutang yang sudah tercatat. */
 export async function uploadBuktiPembayaranPiutang(
@@ -806,7 +808,7 @@ export async function batalKasbon(piutangId: string, userId: string, alasan?: st
       detail: { kodeBon: existing.kodeBon, alasan: alasan ?? null },
     });
     return tx.piutang.findUniqueOrThrow({ where: { id: piutangId } });
-  });
+  }, PIUTANG_TX_OPTS);
 }
 
 /** Koreksi bon manual yang belum dibayar, dengan snapshot satuan dan mutasi stok atomik. */
@@ -978,5 +980,5 @@ export async function editKasbon(id: string, input: import("./piutang.schema.js"
         dihapus,
       } });
     return updated;
-  });
+  }, PIUTANG_TX_OPTS);
 }

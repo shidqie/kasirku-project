@@ -8,7 +8,7 @@ import { formatRupiah } from "@/lib/format";
 import { useToast } from "@/hooks/useToast";
 import {
   analyzeImportRows,
-  downloadProdukXlsx,
+  downloadTemplateProdukXlsx,
   normalizeText,
   parseProdukFile,
   type ImportAnalysis,
@@ -327,7 +327,7 @@ export function ImportProdukModal({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => void downloadProdukXlsx([], kategoriValid, "template-daftar-harga.xlsx")}
+            onClick={() => void downloadTemplateProdukXlsx(kategoriValid)}
           >
             Unduh Template .xlsx
           </Button>

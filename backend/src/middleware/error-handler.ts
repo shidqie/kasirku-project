@@ -50,14 +50,14 @@ export function errorHandler(
       return reply.status(503).send({
         ok: false,
         code: "DB_TIMEOUT",
-        message: "Server sedang sibuk memproses transaksi. Silakan klik simpan kembali.",
+        message: "Server sedang sibuk memproses data. Silakan klik simpan kembali.",
       });
     }
     if (error.code === "P2002") {
       return reply.status(409).send({
         ok: false,
         code: "DUPLICATE_DATA",
-        message: "Nomor transaksi atau data bentrok. Silakan klik simpan kembali.",
+        message: "Data atau kode sudah digunakan. Silakan periksa kembali.",
       });
     }
     if (PRISMA_CONNECTION_CODES.has(error.code)) {

@@ -61,6 +61,7 @@ const createProdukSchema = z.object({
 
 const updateProdukSchema = createProdukSchema.partial().extend({
   aktif: z.boolean().optional(),
+  atribut: z.string().trim().optional().nullable(),
 });
 
 const satuanCreateSchema = satuanJualSchema.omit({ id: true });
@@ -904,6 +905,19 @@ export async function produkRoutes(app: FastifyInstance) {
       if (typeof rest.merek === "string" || rest.merek === null) {
         data.merek = rest.merek;
       }
+      if (existing.indukId && body.nama !== undefined && body.atribut === undefined) {
+        const induk = await tx.produk.findUnique({
+          where: { id: existing.indukId },
+          select: { nama: true },
+        });
+        const namaBaru = body.nama.trim();
+        if (induk && namaBaru.toLowerCase().startsWith(induk.nama.toLowerCase())) {
+          const sisa = namaBaru.slice(induk.nama.length).trim();
+          if (sisa) data.atribut = sisa;
+        } else if (namaBaru) {
+          data.atribut = namaBaru;
+        }
+      }
 
       let units: NormalizedSatuan[] | null = null;
       if (inputSatuan) {
@@ -1032,7 +1046,7 @@ export async function produkRoutes(app: FastifyInstance) {
         },
       });
       return result;
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
 
     emitProdukUpdated({ id: updated.id });
     return reply.send({ ok: true, data: updated });

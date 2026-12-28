@@ -171,6 +171,8 @@ export function useProdukCrud(statusFilter: StatusFilter) {
         // Ubah varian yang ada (PATCH /produk/:id), lalu tambah varian baru
         for (const v of payload.ubah) {
           await produkApi.update(v.id, {
+            ...(v.nama ? { nama: v.nama } : {}),
+            ...(v.atribut ? { atribut: v.atribut } : {}),
             barcode: v.barcode,
             hargaBeli: v.hargaBeli,
             hargaJual: v.hargaJual,

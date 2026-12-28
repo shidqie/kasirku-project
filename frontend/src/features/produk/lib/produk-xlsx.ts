@@ -248,7 +248,8 @@ function triggerDownload(blob: Blob, filename: string) {
 
 export async function buildProdukXlsxBuffer(
   groups: ProdukGroup[],
-  kategoriList: string[]
+  kategoriList: string[],
+  customRows?: Array<(string | number)[]>
 ): Promise<ArrayBuffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "Kasirku";
@@ -280,7 +281,7 @@ export async function buildProdukXlsxBuffer(
     };
   });
 
-  const dataRows = flattenGroupsToRows(groups);
+  const dataRows = customRows ?? flattenGroupsToRows(groups);
   for (const r of dataRows) {
     const row = wsProduk.addRow(r);
     row.getCell(1).numFmt = "@"; // SKU teks
@@ -380,6 +381,27 @@ export async function downloadProdukXlsx(
   filename = `daftar-harga-${formatTanggalFile()}.xlsx`
 ) {
   const buf = await buildProdukXlsxBuffer(groups, kategoriList);
+  const blob = new Blob([buf], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  triggerDownload(blob, filename);
+}
+
+/** Unduh template Excel lengkap dengan contoh produk tunggal, multi-satuan, varian, dan tanpa barcode. */
+export async function downloadTemplateProdukXlsx(
+  kategoriList: string[],
+  filename = "template-daftar-harga.xlsx"
+) {
+  const sampleRows: Array<(string | number)[]> = [
+    ["PRD-0001", "Aqua Botol 600ml", "", "", "Minuman", "8886008101053", "Pcs", 1, 3000, 4000, 24, 6],
+    ["PRD-0002", "Indomie Goreng", "", "", "Sembako", "089686010947", "Pcs", 1, 2800, 3500, 80, 10],
+    ["PRD-0002", "Indomie Goreng", "", "", "Sembako", "089686010954", "Dus", 40, 2800, 128000, 80, 10],
+    ["PRD-0003", "Kopi ABC Gula Aren", "Kopi ABC", "Gula Aren", "Minuman", "8991002101012", "Renceng", 1, 15000, 18000, 12, 3],
+    ["PRD-0004", "Kopi ABC Kopi Susu", "Kopi ABC", "Kopi Susu", "Minuman", "8991002101029", "Renceng", 1, 15000, 18000, 10, 3],
+    ["", "Beras Curah", "", "", "Sembako", "", "Kg", 1, 12000, 14000, 50, 10],
+  ];
+  const mergedKat = Array.from(new Set([...kategoriList, "Minuman", "Sembako"]));
+  const buf = await buildProdukXlsxBuffer([], mergedKat, sampleRows);
   const blob = new Blob([buf], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });

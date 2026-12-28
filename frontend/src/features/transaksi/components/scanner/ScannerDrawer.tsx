@@ -396,7 +396,17 @@ export function ScannerDrawer({
                 variant={INPUT_VARIANT}
                 value={satuan}
                 onChange={setSatuan}
-                options={INITIAL_SATUAN.map((s) => ({ value: s.singkatan, label: s.singkatan }))}
+                options={(() => {
+                  try {
+                    const raw = localStorage.getItem("kasirku_satuan_list");
+                    const list = raw ? (JSON.parse(raw) as typeof INITIAL_SATUAN) : INITIAL_SATUAN;
+                    return (Array.isArray(list) && list.length > 0 ? list : INITIAL_SATUAN).map(
+                      (s) => ({ value: s.singkatan, label: s.singkatan })
+                    );
+                  } catch {
+                    return INITIAL_SATUAN.map((s) => ({ value: s.singkatan, label: s.singkatan }));
+                  }
+                })()}
               />
             </Field>
           </div>

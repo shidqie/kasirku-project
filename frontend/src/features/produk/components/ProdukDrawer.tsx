@@ -122,6 +122,19 @@ interface ProdukDrawerProps {
   canUpdateHarga?: boolean;
 }
 
+const SATUAN_STORAGE_KEY = "kasirku_satuan_list";
+
+function readSatuanList() {
+  try {
+    const raw = localStorage.getItem(SATUAN_STORAGE_KEY);
+    if (!raw) return INITIAL_SATUAN;
+    const parsed = JSON.parse(raw) as typeof INITIAL_SATUAN;
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_SATUAN;
+  } catch {
+    return INITIAL_SATUAN;
+  }
+}
+
 interface FormState {
   nama: string;
   merek: string;
@@ -407,7 +420,7 @@ function SatuanJualEditor({
   };
 
   const opsiSatuan = (nilai: string) => {
-    const opsi = INITIAL_SATUAN.map((x) => ({
+    const opsi = readSatuanList().map((x) => ({
       value: x.singkatan,
       label: `${x.nama} (${x.singkatan})`,
     }));
@@ -739,6 +752,8 @@ export function ProdukDrawer({
       return INITIAL_KATEGORI;
     }
   }, [open]);
+
+  const satuanOptions = useMemo(() => readSatuanList(), [open]);
 
   // Kolom harga yang disembunyikan di Preferensi Sistem juga disembunyikan dari form.
   const cols = useMemo(() => readProdukCols(), [open]);
@@ -1384,7 +1399,7 @@ export function ProdukDrawer({
                 variant={INPUT_VARIANT}
                 value={form.satuan}
                 onChange={(v) => ubahFormDasar({ satuan: v })}
-                options={INITIAL_SATUAN.map((x) => ({
+                options={satuanOptions.map((x) => ({
                   value: x.singkatan,
                   label: `${x.nama} (${x.singkatan})`,
                 }))}

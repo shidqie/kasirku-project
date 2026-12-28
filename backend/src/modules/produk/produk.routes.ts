@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { FastifyInstance } from "fastify";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -147,8 +148,408 @@ async function skuVarianUnik(tx: Prisma.TransactionClient, indukSku: string, mul
   }
 }
 
+const PRODUK_BULK_LOCK_KEY = "kasirku-produk-bulk-op";
+
+async function tryAcquireBulkLock(tx: Prisma.TransactionClient) {
+  const rows = await tx.$queryRaw<Array<{ locked: boolean }>>`
+    SELECT pg_try_advisory_xact_lock(hashtext(${PRODUK_BULK_LOCK_KEY})) AS locked
+  `;
+  if (!rows[0]?.locked) {
+    throw new AppError("Sedang ada proses, coba lagi", 409, "BULK_PROCESS_BUSY");
+  }
+}
+
+async function computeSnapshotHash(tx: Prisma.TransactionClient | typeof prisma) {
+  const rows = await tx.produk.findMany({
+    select: { id: true, updatedAt: true, dihapus: true, aktif: true },
+    orderBy: { id: "asc" },
+  });
+  const payload = rows
+    .map((r) => `${r.id}:${r.updatedAt.getTime()}:${r.dihapus ? 1 : 0}:${r.aktif ? 1 : 0}`)
+    .join("|");
+  return crypto.createHash("sha256").update(payload).digest("hex");
+}
+
+const importBatchOpSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("create"),
+    sku: z.string().trim().optional().nullable(),
+    nama: z.string().trim().min(1),
+    groupName: z.string().trim().optional().nullable(),
+    variantName: z.string().trim().optional().nullable(),
+    kategori: z.string().trim().min(1),
+    satuanDasar: z.string().trim().min(1),
+    barcode: z.string().trim().optional().nullable(),
+    hargaBeli: z.number().int().nonnegative().default(0),
+    hargaJual: z.number().int().positive(),
+    stok: z.number().int().nonnegative().default(0),
+    stokMin: z.number().int().nonnegative().default(5),
+    satuanJual: z.array(satuanJualSchema).min(1),
+  }),
+  z.object({
+    action: z.literal("update"),
+    produkId: z.string().trim().min(1),
+    nama: z.string().trim().min(1),
+    kategori: z.string().trim().min(1),
+    barcode: z.string().trim().optional().nullable(),
+    hargaBeli: z.number().int().nonnegative(),
+    hargaJual: z.number().int().positive(),
+    stok: z.number().int().nonnegative().optional(),
+    stokMin: z.number().int().nonnegative(),
+    satuanId: z.string().trim().optional().nullable(),
+    satuanNama: z.string().trim().min(1),
+    isi: z.number().int().positive().default(1),
+    updateStok: z.boolean().default(false),
+  }),
+  z.object({
+    action: z.literal("add_satuan"),
+    produkId: z.string().trim().min(1),
+    satuanNama: z.string().trim().min(1),
+    isi: z.number().int().positive(),
+    hargaJual: z.number().int().positive(),
+    barcode: z.string().trim().optional().nullable(),
+  }),
+  z.object({
+    action: z.literal("reactivate"),
+    produkId: z.string().trim().min(1),
+    nama: z.string().trim().min(1).optional(),
+    kategori: z.string().trim().min(1).optional(),
+    barcode: z.string().trim().optional().nullable(),
+    hargaBeli: z.number().int().nonnegative().optional(),
+    hargaJual: z.number().int().positive().optional(),
+    stok: z.number().int().nonnegative().optional(),
+    stokMin: z.number().int().nonnegative().optional(),
+    updateStok: z.boolean().default(false),
+  }),
+]);
+
+const importBatchSchema = z.object({
+  snapshotHash: z.string().trim().min(1).optional(),
+  operations: z.array(importBatchOpSchema).min(1).max(2000),
+});
+
 export async function produkRoutes(app: FastifyInstance) {
   app.addHook("preHandler", authenticate);
+
+  // Metadata lengkap untuk pratinjau import (termasuk produk nonaktif/direset + snapshotHash).
+  app.get("/import-meta", { preHandler: [authenticate] }, async (request, reply) => {
+    assertPermission(request, PERMISSIONS.produkRead);
+    const items = await prisma.produk.findMany({
+      orderBy: [{ nama: "asc" }],
+      include: {
+        induk: { select: { id: true, nama: true } },
+        satuanJual: { orderBy: [{ urutan: "asc" }, { createdAt: "asc" }] },
+        _count: { select: { varian: true } },
+      },
+    });
+    const snapshotHash = await computeSnapshotHash(prisma);
+    const kategoriSet = new Set<string>();
+    for (const p of items) {
+      if (p.kategori?.trim()) kategoriSet.add(p.kategori.trim());
+    }
+    return reply.send({
+      ok: true,
+      data: {
+        snapshotHash,
+        kategoriList: Array.from(kategoriSet).sort((a, b) => a.localeCompare(b, "id")),
+        items: items.map((p) => ({
+          id: p.id,
+          sku: p.sku,
+          nama: p.nama,
+          atribut: p.atribut,
+          indukId: p.indukId,
+          indukNama: p.induk?.nama ?? null,
+          kategori: p.kategori,
+          barcode: p.barcode,
+          satuan: p.satuan,
+          hargaBeli: p.hargaBeli,
+          hargaJual: p.hargaJual,
+          stok: p.stok,
+          stokMin: p.stokMin,
+          aktif: p.aktif,
+          dihapus: p.dihapus,
+          isInduk: p._count.varian > 0,
+          satuanJual: p.satuanJual.map((s) => ({
+            id: s.id,
+            nama: s.nama,
+            faktorKonversi: s.faktorKonversi,
+            hargaJual: s.hargaJual,
+            barcode: s.barcode,
+            isDasar: s.isDasar,
+            aktif: s.aktif,
+          })),
+        })),
+      },
+    });
+  });
+
+  // Reset semua data produk (soft delete saja). Hanya OWNER atau ADMIN.
+  app.post("/reset-all", { preHandler: [authenticate] }, async (request, reply) => {
+    if (request.user.role !== "OWNER" && request.user.role !== "ADMIN") {
+      throw new AppError(
+        "Hanya Admin atau Pemilik yang dapat mereset data produk.",
+        403,
+        "FORBIDDEN_RESET"
+      );
+    }
+
+    const result = await prisma.$transaction(
+      async (tx) => {
+        await tryAcquireBulkLock(tx);
+        const count = await tx.produk.count({ where: { dihapus: false } });
+        if (count > 0) {
+          await tx.produk.updateMany({
+            where: { dihapus: false },
+            data: { dihapus: true, aktif: false },
+          });
+        }
+        await catatAudit(tx, {
+          userId: request.user.id,
+          aksi: "PRODUK_RESET_ALL",
+          entitas: "Produk",
+          entitasId: "ALL",
+          detail: {
+            jumlahProduk: count,
+            dilakukanOleh: request.user.nama,
+            waktu: new Date().toISOString(),
+          },
+        });
+        return { jumlahProduk: count };
+      },
+      { maxWait: 10_000, timeout: 60_000 }
+    );
+
+    emitProdukUpdated({ id: "RESET_ALL" });
+    return reply.send({ ok: true, data: result });
+  });
+
+  // Import massal atomik: semua berhasil atau semua batal.
+  app.post("/import-batch", { preHandler: [authenticate] }, async (request, reply) => {
+    assertPermission(request, PERMISSIONS.produkCreate);
+    const body = importBatchSchema.parse(request.body);
+
+    const hasil = await prisma.$transaction(
+      async (tx) => {
+        await tryAcquireBulkLock(tx);
+
+        if (body.snapshotHash) {
+          const currentHash = await computeSnapshotHash(tx);
+          if (currentHash !== body.snapshotHash) {
+            throw new AppError(
+              "Data produk berubah setelah pratinjau. Silakan lakukan pratinjau ulang.",
+              409,
+              "STALE_PREVIEW"
+            );
+          }
+        }
+
+        const counts = { created: 0, updated: 0, addedSatuan: 0, reactivated: 0 };
+        const indukByGroup = new Map<string, string>();
+
+        for (const op of body.operations) {
+          if (op.action === "create") {
+            let indukId: string | null = null;
+            if (op.groupName?.trim()) {
+              const gKey = `${op.groupName.trim().toLowerCase()}::${op.kategori.trim().toLowerCase()}`;
+              indukId = indukByGroup.get(gKey) ?? null;
+              if (!indukId) {
+                const existingInduk = await tx.produk.findFirst({
+                  where: {
+                    nama: { equals: op.groupName.trim(), mode: "insensitive" },
+                    kategori: { equals: op.kategori.trim(), mode: "insensitive" },
+                    indukId: null,
+                    dihapus: false,
+                  },
+                  select: { id: true },
+                });
+                if (existingInduk) {
+                  indukId = existingInduk.id;
+                } else {
+                  const indukSku = await skuUnik(tx);
+                  const createdInduk = await tx.produk.create({
+                    data: {
+                      sku: indukSku,
+                      nama: op.groupName.trim(),
+                      kategori: op.kategori.trim(),
+                      satuan: op.satuanDasar,
+                      hargaBeli: 0,
+                      hargaJual: 0,
+                      stok: 0,
+                      stokMin: 0,
+                      aktif: true,
+                    },
+                    select: { id: true },
+                  });
+                  indukId = createdInduk.id;
+                }
+                indukByGroup.set(gKey, indukId);
+              }
+            }
+
+            const skuCandidate = op.sku?.trim() || undefined;
+            const skuFinal = skuCandidate
+              ? (await tx.produk.findUnique({ where: { sku: skuCandidate }, select: { id: true } }))
+                ? await skuUnik(tx)
+                : skuCandidate
+              : await skuUnik(tx);
+
+            const satuan = normalisasiSatuanJual(
+              op.satuanJual.length
+                ? op.satuanJual
+                : [
+                    isDasarFallback({
+                      satuan: op.satuanDasar,
+                      hargaJual: op.hargaJual,
+                      barcode: op.barcode ?? null,
+                    }),
+                  ]
+            );
+            await pastikanBarcodeUnik(tx, satuan.map((s) => s.barcode));
+            const base = satuan.find((s) => s.isDasar) ?? satuan[0];
+            const created = await tx.produk.create({
+              data: {
+                sku: skuFinal,
+                barcode: base.barcode,
+                nama: op.nama,
+                atribut: op.variantName?.trim() || null,
+                indukId,
+                kategori: op.kategori.trim(),
+                satuan: base.nama,
+                hargaBeli: op.hargaBeli,
+                hargaJual: base.hargaJual,
+                stok: op.stok,
+                stokMin: op.stokMin,
+                aktif: true,
+                dihapus: false,
+              },
+              select: { id: true },
+            });
+            await simpanSatuanJual(tx, created.id, satuan);
+            counts.created += 1;
+          } else if (op.action === "update") {
+            const existing = await tx.produk.findUnique({
+              where: { id: op.produkId },
+              include: { satuanJual: true },
+            });
+            if (!existing) throw new NotFoundError(`Produk ${op.nama} tidak ditemukan.`);
+
+            if (op.isi <= 1) {
+              if (op.barcode !== undefined) {
+                await pastikanBarcodeUnik(tx, [op.barcode], { produkId: existing.id });
+              }
+              await tx.produk.update({
+                where: { id: existing.id },
+                data: {
+                  nama: op.nama,
+                  kategori: op.kategori.trim(),
+                  barcode: op.barcode !== undefined ? op.barcode?.trim() || null : existing.barcode,
+                  hargaBeli: op.hargaBeli,
+                  hargaJual: op.hargaJual,
+                  stokMin: op.stokMin,
+                  ...(op.updateStok && op.stok !== undefined ? { stok: op.stok } : {}),
+                },
+              });
+              const baseUnit = existing.satuanJual.find((u) => u.isDasar);
+              if (baseUnit) {
+                await tx.produkSatuan.update({
+                  where: { id: baseUnit.id },
+                  data: {
+                    nama: op.satuanNama,
+                    hargaJual: op.hargaJual,
+                    barcode: op.barcode !== undefined ? op.barcode?.trim() || null : baseUnit.barcode,
+                  },
+                });
+              }
+            } else {
+              if (op.barcode !== undefined) {
+                await pastikanBarcodeUnik(tx, [op.barcode], { produkId: existing.id });
+              }
+              if (op.satuanId) {
+                await tx.produkSatuan.update({
+                  where: { id: op.satuanId },
+                  data: {
+                    nama: op.satuanNama,
+                    faktorKonversi: op.isi,
+                    hargaJual: op.hargaJual,
+                    barcode: op.barcode?.trim() || null,
+                  },
+                });
+              }
+              await tx.produk.update({
+                where: { id: existing.id },
+                data: {
+                  kategori: op.kategori.trim(),
+                  stokMin: op.stokMin,
+                  ...(op.updateStok && op.stok !== undefined ? { stok: op.stok } : {}),
+                },
+              });
+            }
+            counts.updated += 1;
+          } else if (op.action === "add_satuan") {
+            const existing = await tx.produk.findUnique({
+              where: { id: op.produkId },
+              include: { satuanJual: true },
+            });
+            if (!existing) throw new NotFoundError("Produk tidak ditemukan.");
+            const cleanBarcode = op.barcode?.trim() || null;
+            if (cleanBarcode) {
+              await pastikanBarcodeUnik(tx, [cleanBarcode], { produkId: existing.id });
+            }
+            await tx.produkSatuan.create({
+              data: {
+                produkId: existing.id,
+                nama: op.satuanNama,
+                faktorKonversi: op.isi,
+                hargaJual: op.hargaJual,
+                barcode: cleanBarcode,
+                isDasar: op.isi === 1 && !existing.satuanJual.some((u) => u.isDasar),
+                aktif: true,
+                urutan: existing.satuanJual.length,
+              },
+            });
+            counts.addedSatuan += 1;
+          } else if (op.action === "reactivate") {
+            const existing = await tx.produk.findUnique({ where: { id: op.produkId } });
+            if (!existing) throw new NotFoundError("Produk tidak ditemukan.");
+            const cleanBarcode =
+              op.barcode !== undefined ? op.barcode?.trim() || null : existing.barcode;
+            if (cleanBarcode) {
+              await pastikanBarcodeUnik(tx, [cleanBarcode], { produkId: existing.id });
+            }
+            await tx.produk.update({
+              where: { id: existing.id },
+              data: {
+                aktif: true,
+                dihapus: false,
+                ...(op.nama ? { nama: op.nama } : {}),
+                ...(op.kategori ? { kategori: op.kategori.trim() } : {}),
+                barcode: cleanBarcode,
+                ...(op.hargaBeli !== undefined ? { hargaBeli: op.hargaBeli } : {}),
+                ...(op.hargaJual !== undefined ? { hargaJual: op.hargaJual } : {}),
+                ...(op.stokMin !== undefined ? { stokMin: op.stokMin } : {}),
+                ...(op.updateStok && op.stok !== undefined ? { stok: op.stok } : {}),
+              },
+            });
+            counts.reactivated += 1;
+          }
+        }
+
+        await catatAudit(tx, {
+          userId: request.user.id,
+          aksi: "PRODUK_IMPORT_BATCH",
+          entitas: "Produk",
+          entitasId: "BATCH",
+          detail: counts,
+        });
+
+        return counts;
+      },
+      { maxWait: 10_000, timeout: 60_000 }
+    );
+
+    emitProdukUpdated({ id: "IMPORT_BATCH" });
+    return reply.send({ ok: true, data: hasil });
+  });
 
   app.get("/", { preHandler: [requirePermissions(PERMISSIONS.produkRead)] }, async (request, reply) => {
     const { search, kategori, status } = request.query as {

@@ -12,6 +12,7 @@ import {
   MoreHorizontal,
   PackageSearch,
   Plus,
+  RotateCcw,
   ScanLine,
   Smartphone,
   Tag,
@@ -21,7 +22,7 @@ import { CancelButton } from "@/components/ui/AppButtons";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { IconButton } from "@/components/ui";
+import { Alert, Checkbox, IconButton, Input } from "@/components/ui";
 import {
   DataTable,
   currencyColumn,
@@ -38,7 +39,7 @@ import {
   type ProdukSubmitPayload,
   type VarianSubmitPayload,
 } from "@/features/produk/components/ProdukDrawer";
-import { ImportProdukModal, type HasilImport } from "@/features/produk/components/ImportProdukModal";
+import { ImportProdukModal } from "@/features/produk/components/ImportProdukModal";
 import { EksporPdfProdukModal } from "@/features/produk/components/EksporPdfProdukModal";
 import {
   INITIAL_KATEGORI,
@@ -50,12 +51,9 @@ import { readProdukCols } from "@/features/preferensi/storage";
 import { cekKondisi } from "@/features/produk/lib/produk-mapper";
 import { MODE_CONTOH_VARIAN, SEED_CONTOH, sedangContoh } from "@/features/produk/lib/produk-contoh";
 import {
-  namaFileProdukXlsx,
-  payloadInduk,
-  payloadTunggal,
-  unduhXlsxProduk,
-  type KelompokImport,
-} from "@/features/produk/lib/produk-csv";
+  downloadProdukCsv,
+  downloadProdukXlsx,
+} from "@/features/produk/lib/produk-xlsx";
 import type {
   AksiLanjutan,
   ProdukGroup,
@@ -508,7 +506,20 @@ export function ProdukPage() {
   const [remoteCreating, setRemoteCreating] = useState(false);
   const [remoteScanCount, setRemoteScanCount] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportScope, setExportScope] = useState<"all" | "filtered">("all");
+  const [exportFormat, setExportFormat] = useState<"xlsx" | "csv">("xlsx");
+  const [exportBusy, setExportBusy] = useState(false);
+  const [addKategoriOpen, setAddKategoriOpen] = useState(false);
+  const [newKategoriName, setNewKategoriName] = useState("");
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetBackupDone, setResetBackupDone] = useState(false);
+  const [resetBackupBusy, setResetBackupBusy] = useState(false);
+  const [resetChecked, setResetChecked] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
+  const canResetAll = user?.role === "OWNER" || user?.role === "ADMIN";
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(
     MODE_CONTOH_VARIAN ? Object.fromEntries(SEED_CONTOH.map((p) => [p.id, true])) : {}
   );
@@ -817,40 +828,20 @@ export function ProdukPage() {
     if (ok) setDeleting(null);
   }
 
-  /* ----- ekspor / impor CSV ----- */
+  /* ----- ekspor / impor / kategori / reset ----- */
 
-  // Mengekspor hasil pencarian + filter yang sedang aktif, semua halaman (bukan hanya yang tampil).
-  async function handleExport() {
-    if (loading) return;
-    if (filteredGroups.length === 0) {
-      toast.error("Tidak ada produk untuk diekspor.");
-      return;
-    }
-    try {
-      await unduhXlsxProduk(namaFileProdukXlsx(), filteredGroups);
-      toast.success("File Excel (.xlsx) berhasil diunduh.");
-    } catch {
-      toast.error("Gagal mengekspor file Excel.");
-    }
-  }
-
-  // Impor hanya menambah produk baru. Satu pemanggilan simpanProduk per produk tunggal
-  // atau per induk (varian ikut di dalam body induk).
-  async function handleImport(k: KelompokImport): Promise<HasilImport> {
-    // Daftarkan kategori baru dari file impor ke daftar kategori lokal agar langsung muncul di filter.
+  function registerLocalCategories(names: string[]): number {
     try {
       const raw = localStorage.getItem("kasirku_kategori_list");
       const existing = raw ? (JSON.parse(raw) as typeof INITIAL_KATEGORI) : [...INITIAL_KATEGORI];
-      const known = new Set(existing.map((item) => item.nama.toLowerCase()));
+      const known = new Set(existing.map((item) => item.nama.trim().replace(/\s+/g, " ").toLowerCase()));
       let urutan = existing.reduce((max, item) => Math.max(max, item.urutan), 0);
-      let changed = false;
-      for (const namaKat of [
-        ...k.tunggal.map((t) => t.kategori),
-        ...k.induk.map((g) => g.kategori),
-      ]) {
-        const clean = namaKat.trim();
-        if (!clean || known.has(clean.toLowerCase())) continue;
-        known.add(clean.toLowerCase());
+      let added = 0;
+      for (const rawName of names) {
+        const clean = rawName.trim().replace(/\s+/g, " ");
+        const norm = clean.toLowerCase();
+        if (!clean || known.has(norm)) continue;
+        known.add(norm);
         urutan += 1;
         existing.push({
           id: `kat-${Date.now()}-${urutan}`,
@@ -862,36 +853,106 @@ export function ProdukPage() {
           aktif: true,
           parentId: null,
         });
-        changed = true;
+        added += 1;
       }
-      if (changed) {
+      if (added > 0) {
         localStorage.setItem("kasirku_kategori_list", JSON.stringify(existing));
         setKategoriVer((v) => v + 1);
       }
+      return added;
     } catch {
-      // Abaikan bila localStorage tidak tersedia.
+      return 0;
     }
+  }
 
-    const hasil: HasilImport = { berhasil: 0, gagal: [] };
-    const kirim = async (label: string, payload: Record<string, unknown>) => {
-      try {
-        const res = await simpanProduk(payload as unknown as ProdukSubmitPayload, {
-          mode: "create",
-          selected: null,
-        });
-        if (res.ok) hasil.berhasil++;
-        else hasil.gagal.push({ label, pesan: res.message });
-      } catch (err) {
-        hasil.gagal.push({
-          label,
-          pesan: err instanceof Error ? err.message : "Gagal menyimpan.",
-        });
+  function handleAddKategori(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = newKategoriName.trim().replace(/\s+/g, " ");
+    if (!clean) {
+      toast.error("Nama kategori wajib diisi.");
+      return;
+    }
+    const added = registerLocalCategories([clean]);
+    if (added === 0) {
+      toast.info(`Kategori "${clean}" sudah ada.`);
+    } else {
+      toast.success(`Kategori "${clean}" berhasil ditambahkan.`);
+    }
+    setNewKategoriName("");
+    setAddKategoriOpen(false);
+  }
+
+  async function handleExportConfirm() {
+    const targetGroups = exportScope === "all" ? groups : filteredGroups;
+    if (targetGroups.length === 0) {
+      toast.error("Tidak ada produk untuk diekspor.");
+      return;
+    }
+    setExportBusy(true);
+    try {
+      const mergedKategori = Array.from(
+        new Set([...kategoriNama, ...groups.map((g) => g.induk.kategori).filter(Boolean)])
+      );
+      if (exportFormat === "xlsx") {
+        await downloadProdukXlsx(targetGroups, mergedKategori);
+        toast.success("File Excel (.xlsx) berhasil diunduh.");
+      } else {
+        downloadProdukCsv(targetGroups);
+        toast.success("File CSV berhasil diunduh.");
       }
-    };
-    for (const t of k.tunggal) await kirim(t.nama, payloadTunggal(t));
-    for (const g of k.induk) await kirim(g.nama, payloadInduk(g));
+      setExportOpen(false);
+    } catch {
+      toast.error("Gagal mengekspor data produk.");
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  async function handleImported(newKategoriNames: string[]) {
+    registerLocalCategories(newKategoriNames);
     await reload(true);
-    return hasil;
+  }
+
+  async function handleResetBackupDownload() {
+    if (resetBackupBusy) return;
+    setResetBackupBusy(true);
+    try {
+      const mergedKategori = Array.from(
+        new Set([...kategoriNama, ...groups.map((g) => g.induk.kategori).filter(Boolean)])
+      );
+      await downloadProdukXlsx(groups, mergedKategori);
+      setResetBackupDone(true);
+      toast.success("Backup .xlsx berhasil diunduh.");
+    } catch {
+      setResetBackupDone(false);
+      toast.error("Gagal membuat backup .xlsx. Reset dibatalkan.");
+    } finally {
+      setResetBackupBusy(false);
+    }
+  }
+
+  async function handleResetAllConfirm() {
+    if (resetBusy || !resetBackupDone || !resetChecked || resetConfirmText !== "Reset Data Produk") return;
+    if (!navigator.onLine) {
+      toast.error("Reset data produk wajib dilakukan saat online.");
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const res = await apiFetch<{ jumlahProduk: number }>("/produk/reset-all", {
+        method: "POST",
+      });
+      toast.success(`${res.jumlahProduk} produk berhasil direset (soft delete). Riwayat transaksi tetap aman.`);
+      setResetOpen(false);
+      setResetBackupDone(false);
+      setResetChecked(false);
+      setResetConfirmText("");
+      await reload(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal mereset data produk.");
+    } finally {
+      setResetBusy(false);
+    }
   }
 
   const ringkasan = useMemo(
@@ -1154,7 +1215,15 @@ export function ProdukPage() {
             onClick: openCreate,
           },
           {
-            label: "Import produk",
+            label: "Tambah kategori",
+            icon: <Tag className="h-4 w-4" />,
+            onClick: () => {
+              setNewKategoriName("");
+              setAddKategoriOpen(true);
+            },
+          },
+          {
+            label: "Import produk (.xlsx / .csv)",
             icon: <FileUp className="h-4 w-4" />,
             onClick: () => setImportOpen(true),
           },
@@ -1166,15 +1235,33 @@ export function ProdukPage() {
       onClick: () => setRemoteModalOpen(true),
     },
     {
-      label: "Export Excel (.xlsx)",
+      label: "Export Excel / CSV",
       icon: <FileDown className="h-4 w-4" />,
-      onClick: () => void handleExport(),
+      onClick: () => {
+        setExportScope("all");
+        setExportFormat("xlsx");
+        setExportOpen(true);
+      },
     },
     {
       label: "Ekspor PDF Daftar Harga",
       icon: <FileDown className="h-4 w-4" />,
       onClick: () => setPdfOpen(true),
     },
+    ...(canResetAll
+      ? [
+          {
+            label: "Reset Semua Data Produk",
+            icon: <RotateCcw className="h-4 w-4 text-danger" />,
+            onClick: () => {
+              setResetBackupDone(false);
+              setResetChecked(false);
+              setResetConfirmText("");
+              setResetOpen(true);
+            },
+          },
+        ]
+      : []),
   ];
 
   const createRemoteSession = async () => {
@@ -1453,9 +1540,151 @@ export function ProdukPage() {
         open={importOpen}
         onClose={() => setImportOpen(false)}
         kategoriValid={kategoriNama}
-        barcodeTerpakai={barcodeTerpakai}
-        onImport={handleImport}
+        onImported={handleImported}
       />
+
+      {/* Modal Tambah Kategori Manual */}
+      <Modal
+        open={addKategoriOpen}
+        onClose={() => setAddKategoriOpen(false)}
+        title="Tambah Kategori"
+        size="sm"
+      >
+        <form onSubmit={handleAddKategori} className="space-y-4">
+          <Input
+            value={newKategoriName}
+            onChange={(e) => setNewKategoriName(e.target.value)}
+            placeholder="Contoh: Minuman Dingin"
+            autoFocus
+          />
+          <div className="flex justify-end gap-2">
+            <CancelButton onClick={() => setAddKategoriOpen(false)} />
+            <Button type="submit">Simpan Kategori</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal Export Excel / CSV */}
+      <Modal
+        open={exportOpen}
+        onClose={() => {
+          if (!exportBusy) setExportOpen(false);
+        }}
+        title="Export Data Produk"
+        size="sm"
+      >
+        <div className="space-y-4 text-sm">
+          <div className="space-y-2">
+            <p className="font-medium text-app-text">Cakupan Data</p>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                checked={exportScope === "all"}
+                onChange={() => setExportScope("all")}
+              />
+              <span>Semua produk ({groups.length} grup)</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                checked={exportScope === "filtered"}
+                onChange={() => setExportScope("filtered")}
+              />
+              <span>Sesuai filter yang aktif ({filteredGroups.length} grup)</span>
+            </label>
+          </div>
+          <div className="space-y-2">
+            <p className="font-medium text-app-text">Format File</p>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                checked={exportFormat === "xlsx"}
+                onChange={() => setExportFormat("xlsx")}
+              />
+              <span>Excel (.xlsx) — direkomendasikan</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                checked={exportFormat === "csv"}
+                onChange={() => setExportFormat("csv")}
+              />
+              <span>CSV (UTF-8, titik koma)</span>
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <CancelButton onClick={() => setExportOpen(false)} disabled={exportBusy} />
+            <Button onClick={() => void handleExportConfirm()} loading={exportBusy}>
+              Unduh File
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal Reset Semua Data Produk (Admin/Owner Only) */}
+      <Modal
+        open={resetOpen}
+        onClose={() => {
+          if (!resetBusy) setResetOpen(false);
+        }}
+        title="Reset Semua Data Produk"
+        size="md"
+      >
+        <div className="space-y-4 text-sm">
+          <Alert tone="danger">
+            Tindakan ini akan menonaktifkan dan menyembunyikan <strong>{produkTerjual.length} produk</strong> dari daftar operasional (soft delete). Riwayat transaksi, kasbon, dan piutang <strong>TIDAK</strong> terhapus.
+          </Alert>
+
+          <div className="space-y-2 rounded-xl border border-app-border p-3">
+            <p className="font-medium text-app-text">1. Unduh Backup (.xlsx) Wajib</p>
+            <p className="text-xs text-app-muted">
+              Backup ini dapat di-import kembali untuk memulihkan produk.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              loading={resetBackupBusy}
+              onClick={() => void handleResetBackupDownload()}
+              leftIcon={<FileDown className="h-4 w-4" />}
+            >
+              {resetBackupDone ? "Backup .xlsx Sudah Diunduh" : "Unduh Backup .xlsx"}
+            </Button>
+          </div>
+
+          <Checkbox
+            label="File backup sudah tersimpan"
+            checked={resetChecked}
+            disabled={!resetBackupDone || resetBusy}
+            onChange={(e) => setResetChecked(e.target.checked)}
+          />
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-app-text">
+              3. Ketik persis: <strong className="font-mono-label">Reset Data Produk</strong>
+            </label>
+            <Input
+              value={resetConfirmText}
+              onChange={(e) => setResetConfirmText(e.target.value)}
+              placeholder="Reset Data Produk"
+              disabled={!resetBackupDone || !resetChecked || resetBusy}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <CancelButton onClick={() => setResetOpen(false)} disabled={resetBusy} />
+            <Button
+              type="button"
+              variant="danger"
+              loading={resetBusy}
+              disabled={!resetBackupDone || !resetChecked || resetConfirmText !== "Reset Data Produk"}
+              onClick={() => void handleResetAllConfirm()}
+            >
+              Reset Data Produk
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <EksporPdfProdukModal
         open={pdfOpen}

@@ -535,6 +535,8 @@ export async function produkRoutes(app: FastifyInstance) {
           }
         }
 
+        const nextSnapshotHash = await computeSnapshotHash(tx);
+
         await catatAudit(tx, {
           userId: request.user.id,
           aksi: "PRODUK_IMPORT_BATCH",
@@ -543,7 +545,7 @@ export async function produkRoutes(app: FastifyInstance) {
           detail: counts,
         });
 
-        return counts;
+        return { ...counts, snapshotHash: nextSnapshotHash };
       },
       { maxWait: 10_000, timeout: 60_000 }
     );

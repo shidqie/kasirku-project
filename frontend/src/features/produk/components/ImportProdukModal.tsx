@@ -32,7 +32,10 @@ type ImportBatchResult = {
   updated: number;
   addedSatuan: number;
   reactivated: number;
+  snapshotHash?: string;
 };
+
+const IMPORT_CHUNK_SIZE = 15;
 
 type Props = {
   open: boolean;
@@ -53,6 +56,7 @@ export function ImportProdukModal({
   const [files, setFiles] = useState<File[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitProgress, setSubmitProgress] = useState("");
   const [updateStok, setUpdateStok] = useState(false);
   const [snapshotHash, setSnapshotHash] = useState("");
   const [analysis, setAnalysis] = useState<ImportAnalysis | null>(null);
@@ -279,19 +283,33 @@ export function ImportProdukModal({
         return;
       }
 
-      const res = await apiFetch<ImportBatchResult>("/produk/import-batch", {
-        method: "POST",
-        body: JSON.stringify({
-          snapshotHash,
-          operations,
-        }),
-      });
+      // Kirim dalam batch kecil agar tidak timeout (P2028) di Vercel + Neon.
+      const totalOps = operations.length;
+      const totalHasil = { created: 0, updated: 0, addedSatuan: 0, reactivated: 0 };
+      let currentHash = snapshotHash;
+
+      for (let i = 0; i < totalOps; i += IMPORT_CHUNK_SIZE) {
+        const chunk = operations.slice(i, i + IMPORT_CHUNK_SIZE);
+        setSubmitProgress(`Menyimpan ${Math.min(i + chunk.length, totalOps)} / ${totalOps}...`);
+        const res = await apiFetch<ImportBatchResult>("/produk/import-batch", {
+          method: "POST",
+          body: JSON.stringify({
+            snapshotHash: currentHash || undefined,
+            operations: chunk,
+          }),
+        });
+        totalHasil.created += res.created;
+        totalHasil.updated += res.updated;
+        totalHasil.addedSatuan += res.addedSatuan;
+        totalHasil.reactivated += res.reactivated;
+        if (res.snapshotHash) currentHash = res.snapshotHash;
+      }
 
       const parts = [
-        res.created ? `${res.created} ditambah` : "",
-        res.updated ? `${res.updated} diperbarui` : "",
-        res.addedSatuan ? `${res.addedSatuan} satuan baru` : "",
-        res.reactivated ? `${res.reactivated} diaktifkan kembali` : "",
+        totalHasil.created ? `${totalHasil.created} ditambah` : "",
+        totalHasil.updated ? `${totalHasil.updated} diperbarui` : "",
+        totalHasil.addedSatuan ? `${totalHasil.addedSatuan} satuan baru` : "",
+        totalHasil.reactivated ? `${totalHasil.reactivated} diaktifkan kembali` : "",
       ].filter(Boolean);
 
       toast.success(`Import selesai: ${parts.join(", ")}.`);
@@ -303,6 +321,7 @@ export function ImportProdukModal({
       toast.error(msg);
     } finally {
       setSubmitting(false);
+      setSubmitProgress("");
     }
   };
 
@@ -337,6 +356,7 @@ export function ImportProdukModal({
               type="button"
               onClick={() => void handleConfirmImport()}
               loading={submitting}
+              loadingLabel={submitProgress || "Menyimpan..."}
               disabled={!canConfirm}
             >
               Konfirmasi Import

@@ -399,7 +399,7 @@ export async function transaksiRoutes(app: FastifyInstance) {
       }
 
       return { ...transaksi, payment, peringatanStok };
-    });
+    }, { maxWait: 10_000, timeout: 25_000 });
 
     emitProdukUpdated();
     return reply.status(201).send({ ok: true, data: result });

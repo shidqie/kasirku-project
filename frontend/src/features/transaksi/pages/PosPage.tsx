@@ -64,7 +64,7 @@ import { useAuthStore } from "@/stores/auth.store";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { qrisApi, type PaymentSettingsConfig } from "@/features/qris";
 import { formatAngka, formatRupiah } from "@/lib/format";
-import { validasiQrisStatisAsli, decodeQrisFromImage } from "@/lib/qris";
+import { validasiQrisStatisAsli, decodeQrisFromImage, qrisDenganNominal } from "@/lib/qris";
 import { subscribeProduk, subscribeTransaksi } from "@/lib/realtime";
 import { playPosSound } from "@/stores/sound.store";
 import { normalisasiBarcode } from "@/lib/barcode";
@@ -320,7 +320,8 @@ function QrisPosPopup({
         }
         const payload = await decodeQrisFromImage(staticQrisUrl);
         const original = validasiQrisStatisAsli(payload);
-        if (!cancelled) setQr(buildQrMatrix(original));
+        const dynamic = qrisDenganNominal(original, nominal);
+        if (!cancelled) setQr(buildQrMatrix(dynamic));
       } catch (e) {
         if (!cancelled) setQrError(e instanceof Error ? e.message : "Gagal membuat QRIS");
       }

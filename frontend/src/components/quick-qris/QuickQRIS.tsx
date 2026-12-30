@@ -4,7 +4,7 @@ import { ImagePlus, Maximize2, Trash2, X } from "lucide-react";
 import QRCode from "qrcode";
 import { Drawer } from "@/components/ui/Drawer";
 import { formatAngka } from "@/lib/format";
-import { validasiQrisStatisAsli, decodeQrisFromImage } from "@/lib/qris";
+import { validasiQrisStatisAsli, decodeQrisFromImage, qrisDenganNominal } from "@/lib/qris";
 import { playPosSound } from "@/stores/sound.store";
 
 interface QrMatrix {
@@ -111,7 +111,8 @@ export function QuickQRIS({
         }
         const staticPayload = await decodeQrisFromImage(staticQrisUrl);
         const original = validasiQrisStatisAsli(staticPayload);
-        if (!cancelled) setQr(buildQrMatrix(original));
+        const dynamic = qrisDenganNominal(original, nominal);
+        if (!cancelled) setQr(buildQrMatrix(dynamic));
       } catch (e) {
         if (!cancelled) setQrError(e instanceof Error ? e.message : "Gagal membuat QRIS");
       }

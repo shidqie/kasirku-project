@@ -147,6 +147,15 @@ export function buildDynamicQris(
   return body + crc16(body);
 }
 
+/** Fungsi bersama: ubah QRIS statis toko menjadi QRIS dinamis sesuai nominal. */
+export function qrisDenganNominal(
+  qrisStatis: string,
+  nominal: number,
+  merchantName?: string
+): string {
+  return buildDynamicQris(qrisStatis, nominal, merchantName);
+}
+
 /* ---------- Baca QR dari gambar (browser) ---------- */
 
 const decodeCache = new Map<string, string>();

@@ -8,7 +8,7 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/hooks/useToast";
 import { subscribeTransaksi } from "@/lib/realtime";
 import { formatAngka } from "@/lib/format";
-import { validasiQrisStatisAsli, decodeQrisFromImage } from "@/lib/qris";
+import { validasiQrisStatisAsli, decodeQrisFromImage, qrisDenganNominal } from "@/lib/qris";
 import { cn } from "@/lib/cn";
 import { qrisApi } from "@/features/qris";
 import { transaksiApi } from "../api";
@@ -142,7 +142,8 @@ export function QrisDinamisDrawer({
         }
         const payload = await decodeQrisFromImage(staticQrisUrl);
         const original = validasiQrisStatisAsli(payload);
-        if (!cancelled) setQr(buildQrMatrix(original));
+        const dynamic = qrisDenganNominal(original, nominal);
+        if (!cancelled) setQr(buildQrMatrix(dynamic));
       } catch (e) {
         if (!cancelled) setQrError(e instanceof Error ? e.message : "Gagal membuat QRIS");
       }

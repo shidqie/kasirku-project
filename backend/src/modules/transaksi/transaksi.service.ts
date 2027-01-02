@@ -323,52 +323,101 @@ export async function refundTransaksi(
   userId: string,
   input: { alasan: string; idempotencyKey?: string }
 ) {
-  const result = await prisma.$transaction(async (tx) => {
-    const transaksi = await tx.transaksi.findUnique({
-      where: { id },
-      include: { items: true },
-    });
-    if (!transaksi) throw new NotFoundError("Transaksi tidak ditemukan.");
+  const result = await prisma.$transaction(
+    async (tx) => {
+      const transaksi = await tx.transaksi.findUnique({
+        where: { id },
+        include: {
+          items: true,
+          piutang: {
+            include: {
+              pembayaran: { select: { id: true } },
+            },
+          },
+          payments: { select: { id: true } },
+        },
+      });
+      if (!transaksi) throw new NotFoundError("Transaksi tidak ditemukan.");
 
-    if (transaksi.paymentStatus === "REFUND") return transaksi; // idempoten
-    if (transaksi.paymentStatus !== "PAID") {
-      throw new AppError(
-        "Hanya transaksi berhasil yang dapat di-refund.",
-        400,
-        "INVALID_STATUS"
-      );
-    }
+      if (transaksi.paymentStatus === "REFUND") return transaksi; // idempoten
+      if (transaksi.paymentStatus !== "PAID") {
+        throw new AppError(
+          "Hanya transaksi berhasil yang dapat di-refund.",
+          400,
+          "INVALID_STATUS"
+        );
+      }
 
-    // Kembalikan stok persis sekali (transisi PAID -> REFUND atomik via updateMany).
-    const claimed = await tx.transaksi.updateMany({
-      where: { id, paymentStatus: "PAID" },
-      data: { paymentStatus: "REFUND", alasanBatal: input.alasan },
-    });
-    if (claimed.count === 0) {
-      throw new AppError("Transaksi sudah berubah status.", 409, "CONFLICT");
-    }
+      // Kembalikan stok persis sekali (transisi PAID -> REFUND atomik via updateMany).
+      const claimed = await tx.transaksi.updateMany({
+        where: { id, paymentStatus: "PAID" },
+        data: { paymentStatus: "REFUND", alasanBatal: input.alasan },
+      });
+      if (claimed.count === 0) {
+        throw new AppError("Transaksi sudah berubah status.", 409, "CONFLICT");
+      }
 
-    await kembalikanStok(tx, transaksi.items, {
-      referensiId: transaksi.id,
-      keterangan: `Retur ${transaksi.kode}: ${input.alasan}`,
-    });
+      await kembalikanStok(tx, transaksi.items, {
+        referensiId: transaksi.id,
+        keterangan: `Retur ${transaksi.kode}: ${input.alasan}`,
+      });
 
-    await tx.payment.updateMany({
-      where: { transactionId: id, status: "SUCCESS" },
-      data: { status: "REFUNDED" },
-    });
+      // Bersihkan pembayaran QRIS (berhasil -> REFUNDED, menunggu -> CANCELLED).
+      await tx.payment.updateMany({
+        where: { transactionId: id, status: "SUCCESS" },
+        data: { status: "REFUNDED" },
+      });
+      await tx.payment.updateMany({
+        where: { transactionId: id, status: QRIS_ACTIVE },
+        data: { status: "CANCELLED" },
+      });
 
-    await catatAudit(tx, {
-      userId,
-      aksi: "TRANSAKSI_REFUND",
-      entitas: "Transaksi",
-      entitasId: id,
-      detail: { alasan: input.alasan, idempotencyKey: input.idempotencyKey, total: transaksi.total },
-    });
+      // Hapus mutasi kas penjualan langsung (Tunai/QRIS).
+      const kasRefs = [
+        transaksi.id,
+        ...transaksi.payments.map((p) => p.id),
+      ];
+      await tx.mutasiKas.deleteMany({
+        where: { referensiId: { in: kasRefs } },
+      });
 
-    const updated = await tx.transaksi.findUnique({ where: { id } });
-    return updated ?? transaksi;
-  });
+      // Jika transaksi adalah KASBON, hapus bon piutang terkait beserta item & pembayaran.
+      let kodeBonDihapus: string | null = null;
+      if (transaksi.piutang) {
+        kodeBonDihapus = transaksi.piutang.kodeBon;
+        const pembayaranIds = transaksi.piutang.pembayaran.map((p) => p.id);
+        if (pembayaranIds.length > 0) {
+          await tx.mutasiKas.deleteMany({
+            where: {
+              sumber: "PEMBAYARAN_PIUTANG",
+              referensiId: { in: pembayaranIds },
+            },
+          });
+        }
+        await tx.piutang.delete({
+          where: { id: transaksi.piutang.id },
+        });
+      }
+
+      await catatAudit(tx, {
+        userId,
+        aksi: "TRANSAKSI_REFUND",
+        entitas: "Transaksi",
+        entitasId: id,
+        detail: {
+          alasan: input.alasan,
+          idempotencyKey: input.idempotencyKey,
+          total: transaksi.total,
+          metodeBayar: transaksi.metodeBayar,
+          kodeBonDihapus,
+        },
+      });
+
+      const updated = await tx.transaksi.findUnique({ where: { id } });
+      return updated ?? transaksi;
+    },
+    { maxWait: 10_000, timeout: 25_000 }
+  );
 
   emitProdukUpdated();
 emitTransaksiUpdated({

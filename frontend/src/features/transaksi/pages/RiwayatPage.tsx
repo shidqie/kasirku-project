@@ -587,7 +587,13 @@ export function RiwayatPage() {
         toast.success("Transaksi dibatalkan.");
       } else {
         await transaksiApi.refund(aksi.transaksi.id, alasan.trim());
-        toast.success("Transaksi di-refund dan stok dikembalikan.");
+        const detailPesan =
+          aksi.transaksi.metodeBayar === "KASBON"
+            ? "Transaksi di-refund, stok dikembalikan, dan kasbon dihapus dari Daftar Piutang."
+            : aksi.transaksi.metodeBayar === "QRIS"
+              ? "Transaksi di-refund, stok dikembalikan, dan pembayaran QRIS dibersihkan."
+              : "Transaksi di-refund dan stok dikembalikan.";
+        toast.success(detailPesan);
       }
       setAksi(null);
       setAlasan("");
@@ -661,16 +667,16 @@ export function RiwayatPage() {
     {
       id: "kode",
       header: "Transaksi",
+      width: "9.5rem",
       nowrap: true,
       className: "pr-3",
       cell: (t) => (
         <div className="flex min-w-0 flex-col gap-1">
           <span
             title={t.kode}
-            className="font-mono-label whitespace-nowrap text-xs font-semibold sm:text-sm"
+            className="font-mono-label truncate whitespace-nowrap text-xs font-semibold sm:text-sm"
           >
-            <span className="md:hidden">{singkatKode(t.kode)}</span>
-            <span className="hidden md:inline">{t.kode}</span>
+            {singkatKode(t.kode)}
           </span>
 
           {/* < xl: tanggal & pelanggan ikut di bawah kode */}
@@ -689,7 +695,7 @@ export function RiwayatPage() {
     {
       id: "tanggal",
       header: "Tanggal & Waktu",
-      width: "11rem",
+      width: "10rem",
       nowrap: true,
       className: `text-sm text-app-muted ${HIDE_BELOW_XL}`,
       headerClassName: HIDE_BELOW_XL,
@@ -698,21 +704,21 @@ export function RiwayatPage() {
     {
       id: "pelanggan",
       header: "Pelanggan",
-      width: "10rem",
+      width: "8.5rem",
       className: `text-sm ${HIDE_BELOW_XL}`,
       headerClassName: HIDE_BELOW_XL,
       cell: (t) => (
-        <span className="block max-w-[10rem] truncate">{t.pelanggan?.nama ?? "Umum"}</span>
+        <span className="block max-w-[8.5rem] truncate">{t.pelanggan?.nama ?? "Umum"}</span>
       ),
     },
     {
       id: "kasir",
       header: "Kasir",
-      width: "9rem",
+      width: "8.5rem",
       className: `text-sm ${HIDE_BELOW_XL}`,
       headerClassName: HIDE_BELOW_XL,
       cell: (t) => (
-        <span className="block max-w-[9rem] truncate" title={t.user?.nama ?? undefined}>
+        <span className="block max-w-[8.5rem] truncate" title={t.user?.nama ?? undefined}>
           {t.user?.nama ?? "-"}
         </span>
       ),
@@ -720,7 +726,7 @@ export function RiwayatPage() {
     {
       id: "total",
       header: "Total",
-      width: "8rem",
+      width: "7.5rem",
       align: "right",
       nowrap: true,
       className:
@@ -730,7 +736,7 @@ export function RiwayatPage() {
     {
       id: "metode",
       header: "Metode",
-      width: "8rem",
+      width: "6.5rem",
       nowrap: true,
       className: HIDE_BELOW_MD,
       headerClassName: HIDE_BELOW_MD,
@@ -739,7 +745,7 @@ export function RiwayatPage() {
     {
       id: "status",
       header: "Status",
-      width: "10rem",
+      width: "7rem",
       className: HIDE_BELOW_MD,
       headerClassName: HIDE_BELOW_MD,
       cell: (t) => <StatusBadges t={t} />,
@@ -747,8 +753,9 @@ export function RiwayatPage() {
     {
       id: "aksi",
       header: "Aksi",
-      width: "5rem",
+      width: "9.5rem",
       align: "center",
+      nowrap: true,
       headerClassName: "text-center",
       cell: (t) => (
         <RowActions
@@ -946,7 +953,7 @@ export function RiwayatPage() {
         <div className="space-y-2">
           <p className="text-sm text-app-muted">
             {aksi?.mode === "refund"
-              ? "Refund mengembalikan stok dan menandai transaksi sebagai refund. Tindakan ini tercatat di audit log."
+              ? "Refund mengembalikan stok barang, menghapus kasbon terkait (jika ada), membersihkan catatan pembayaran QRIS/kas, dan menandai transaksi sebagai refund."
               : "Pembatalan menghentikan pembayaran QRIS yang masih menunggu dan tercatat di audit log."}
           </p>
           <Textarea

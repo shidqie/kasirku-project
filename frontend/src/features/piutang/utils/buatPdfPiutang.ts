@@ -63,10 +63,10 @@ export async function buatPdfPiutang(
     .join(" · ");
   const logo = (profil.logo ? await muatLogo(profil.logo) : null) ?? (await muatLogo("/logo.png"));
 
-  // Hanya hari yang masih punya sisa, terbaru di atas.
+  // Hanya hari yang masih punya sisa, terlama di atas.
   const hariList = input.hariList
     .filter((h) => h.view.sisa > 0)
-    .sort((a, b) => waktu(b.view.tanggal) - waktu(a.view.tanggal));
+    .sort((a, b) => waktu(a.view.tanggal) - waktu(b.view.tanggal));
 
   const kodeHari = (h: PdfHariKasbon) =>
     (h.daftarKasbon.length ? h.daftarKasbon.map((b) => b.kode) : [h.view.kode]).map((k) =>

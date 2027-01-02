@@ -130,11 +130,23 @@ export function buatHeaderFooter(o: HeaderFooterOpsi) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8.5);
     warnaTeks(NEUTRAL);
-    doc.text(txt(namaToko), MARGIN_X, 11);
+    doc.text(txt(namaToko), MARGIN_X, 9.5);
     doc.setFont("helvetica", "normal");
     warnaTeks(MUTED);
-    doc.text(txt(judul), RIGHT_X, 11, { align: "right" });
-    garis(13, 0.4, NEUTRAL);
+    doc.text(txt(judul), RIGHT_X, 9.5, { align: "right" });
+    if (kontakToko?.trim()) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.2);
+      warnaTeks(MUTED);
+      const alamatSingkat = doc.splitTextToSize(
+        txt(kontakToko.trim()),
+        RIGHT_X - MARGIN_X
+      )[0] as string;
+      doc.text(alamatSingkat, MARGIN_X, 13);
+      garis(14.8, 0.4, NEUTRAL);
+    } else {
+      garis(12, 0.4, NEUTRAL);
+    }
   };
 
   /** Panggil sekali di akhir, setelah semua konten selesai. */
@@ -142,20 +154,28 @@ export function buatHeaderFooter(o: HeaderFooterOpsi) {
     const total = doc.getNumberOfPages();
     for (let i = 1; i <= total; i += 1) {
       doc.setPage(i);
-      const fy = PAGE_HEIGHT - 15;
-      garis(fy, 0.2, GARIS_TIPIS);
+      const fy = PAGE_HEIGHT - 16;
+      garis(fy, 0.25, GARIS_TIPIS);
 
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(8);
+      doc.setFontSize(7.8);
       warnaTeks(NEUTRAL);
       const nama = txt(namaToko);
-      doc.text(nama, MARGIN_X, fy + 5);
+      doc.text(nama, MARGIN_X, fy + 4.5);
       const lebarNama = doc.getTextWidth(nama);
 
       doc.setFont("helvetica", "normal");
       warnaTeks(MUTED);
-      doc.text(txt(`  |  ${judul}`), MARGIN_X + lebarNama, fy + 5);
-      doc.text(txt(`Halaman ${i} dari ${total}`), RIGHT_X, fy + 5, { align: "right" });
+      doc.text(txt(`  |  ${judul}`), MARGIN_X + lebarNama, fy + 4.5);
+      doc.text(txt(`Halaman ${i} dari ${total}`), RIGHT_X, fy + 4.5, { align: "right" });
+
+      doc.setFontSize(6.8);
+      warnaTeks(MUTED);
+      doc.text(
+        txt("Harap simpan dokumen ini sebagai bukti pencatatan resmi. Bila ada ketidaksesuaian, silakan hubungi toko."),
+        MARGIN_X,
+        fy + 8.5,
+      );
     }
   };
 

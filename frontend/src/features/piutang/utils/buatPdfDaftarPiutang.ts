@@ -370,7 +370,7 @@ export async function buatPdfDaftarPiutang(
     hairline(MARGIN_X, detailY, RIGHT_X, detailY, 0.25, GARIS);
     detailY += 6;
 
-    /* ── Kelompokkan kasbon berdasarkan tanggal (terbaru di atas) ── */
+    /* ── Kelompokkan kasbon berdasarkan tanggal (terlama di atas) ── */
     const mapHari = new Map<
       string,
       { tanggal: string | null; kasbonList: KasbonView[]; totalSisaHari: number }
@@ -392,7 +392,7 @@ export async function buatPdfDaftarPiutang(
     });
 
     const hariList = Array.from(mapHari.values()).sort(
-      (a, b) => waktu(b.tanggal) - waktu(a.tanggal),
+      (a, b) => waktu(a.tanggal) - waktu(b.tanggal),
     );
 
     const body: RowInput[] = [];

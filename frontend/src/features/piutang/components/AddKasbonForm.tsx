@@ -195,6 +195,8 @@ function ProdukSaranList({
   activeIndex,
   onPick,
   onHover,
+  manualText,
+  onUseManual,
   className,
 }: {
   id: string;
@@ -203,19 +205,41 @@ function ProdukSaranList({
   activeIndex: number;
   onPick: (p: Produk) => void;
   onHover: (index: number) => void;
+  manualText?: string;
+  onUseManual?: () => void;
   className?: string;
 }) {
-  const aktifIndex = Math.min(activeIndex, Math.max(results.length - 1, 0));
+  const aktifIndex = activeIndex >= 0 ? Math.min(activeIndex, Math.max(results.length - 1, 0)) : -1;
   return (
     <ul
       id={id}
       role="listbox"
       aria-label={label}
       className={cn(
-        "max-h-64 overflow-y-auto rounded-xl border border-app-border bg-app-surface shadow-sm",
+        "max-h-48 overflow-y-auto rounded-xl border border-app-border bg-app-surface shadow-sm",
         className
       )}
     >
+      {manualText && onUseManual && (
+        <li className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-app-border bg-app-surface px-3 py-2 text-xs">
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onUseManual}
+            className="min-w-0 flex-1 truncate text-left font-medium text-app-primary"
+          >
+            Pakai manual: &ldquo;{manualText}&rdquo;
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onUseManual}
+            className="shrink-0 text-app-muted hover:text-app-text"
+          >
+            Tutup
+          </button>
+        </li>
+      )}
       {results.map((p, index) => {
         const aktif = index === aktifIndex;
         const habis = p.stok <= 0;
@@ -335,7 +359,7 @@ export function AddKasbonForm({
     setResultDismissed(false);
     setNotFoundCode(null);
     setRowSuggestKey(null);
-    setRowActiveIndex(0);
+    setRowActiveIndex(-1);
     setRowSuggestDismissed(false);
     setScannerOpen(false);
     setRows([newRow()]);
@@ -643,7 +667,7 @@ export function AddKasbonForm({
       updateRow(row.key, { namaItem: value });
     }
     setRowSuggestKey(row.key);
-    setRowActiveIndex(0);
+    setRowActiveIndex(-1);
     setRowSuggestDismissed(false);
   };
 
@@ -697,7 +721,7 @@ export function AddKasbonForm({
       );
     });
     setRowSuggestKey(null);
-    setRowActiveIndex(0);
+    setRowActiveIndex(-1);
     setRowSuggestDismissed(false);
   };
 
@@ -734,15 +758,16 @@ export function AddKasbonForm({
     const raw = row.namaItem.trim();
     if (!raw) return;
     const exact = cariProdukPersis(produkMaster, raw);
-    if (exact) {
+    if (exact && rowActiveIndex < 0) {
       pilihProdukKeBaris(row.key, exact);
       return;
     }
-    const pick =
-      saran.length > 0
-        ? saran[Math.min(rowActiveIndex, saran.length - 1)] ?? saran[0]
-        : undefined;
-    if (pick) pilihProdukKeBaris(row.key, pick);
+    if (rowActiveIndex >= 0 && saran[rowActiveIndex]) {
+      pilihProdukKeBaris(row.key, saran[rowActiveIndex]);
+      return;
+    }
+    // Tidak memilih saran otomatis agar ketikan manual tidak tertimpa.
+    setRowSuggestDismissed(true);
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -1228,6 +1253,8 @@ export function AddKasbonForm({
                             activeIndex={rowActiveIndex}
                             onPick={(p) => pilihProdukKeBaris(r.key, p)}
                             onHover={setRowActiveIndex}
+                            manualText={r.namaItem.trim()}
+                            onUseManual={() => setRowSuggestDismissed(true)}
                             className="absolute left-0 top-full z-30 mt-1 w-full"
                           />
                         )}

@@ -667,9 +667,9 @@ export function RiwayatPage() {
     {
       id: "kode",
       header: "Transaksi",
-      width: "9.5rem",
       nowrap: true,
-      className: "pr-3",
+      headerClassName: "md:w-[9.5rem]",
+      className: "min-w-0 pr-2 md:pr-3",
       cell: (t) => (
         <div className="flex min-w-0 flex-col gap-1">
           <span
@@ -680,7 +680,7 @@ export function RiwayatPage() {
           </span>
 
           {/* < xl: tanggal & pelanggan ikut di bawah kode */}
-          <span className="block max-w-[14rem] truncate text-[11px] text-app-muted xl:hidden sm:text-xs">
+          <span className="block max-w-full truncate text-[11px] text-app-muted sm:text-xs xl:hidden">
             {formatTanggalWaktu(t.createdAt)} · {t.pelanggan?.nama ?? "Umum"}
           </span>
 
@@ -726,11 +726,11 @@ export function RiwayatPage() {
     {
       id: "total",
       header: "Total",
-      width: "7.5rem",
       align: "right",
       nowrap: true,
+      headerClassName: "w-24 px-2 sm:w-28 sm:px-3 md:w-[7.5rem] md:px-4",
       className:
-        "font-mono-label whitespace-nowrap text-xs font-semibold tabular-nums sm:text-sm",
+        "font-mono-label whitespace-nowrap px-2 text-xs font-semibold tabular-nums sm:px-3 sm:text-sm md:px-4",
       cell: (t) => formatRupiah(t.total),
     },
     {
@@ -753,10 +753,10 @@ export function RiwayatPage() {
     {
       id: "aksi",
       header: "Aksi",
-      width: "9.5rem",
       align: "center",
       nowrap: true,
-      headerClassName: "text-center",
+      headerClassName: "w-11 px-1 text-center sm:w-12 md:w-[9.5rem] md:px-4",
+      className: "px-1 sm:px-2 md:px-4",
       cell: (t) => (
         <RowActions
           t={t}
@@ -863,7 +863,7 @@ export function RiwayatPage() {
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="min-h-0 min-w-0 flex-1">
+          <div className="min-h-0 min-w-0 flex-1 [&_table]:table-fixed md:[&_table]:table-auto [&_.overflow-auto]:[scrollbar-width:none] [&_.overflow-auto::-webkit-scrollbar]:hidden">
             <DataTable
               columns={columns}
               scrollInside

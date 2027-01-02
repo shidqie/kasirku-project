@@ -9,6 +9,7 @@ import {
   FileDown,
   FileUp,
   Image as ImageIcon,
+  Layers,
   MoreHorizontal,
   PackageSearch,
   Plus,
@@ -478,7 +479,7 @@ export function ProdukPage() {
 
   const [query, setQuery] = useState("");
   const [filterValues, setFilterValues] = useState<FilterValues>({ status: "aktif" });
-  const [perVarian, setPerVarian] = useState(false);
+  const perVarian = filterValues.tampilan === "per_varian";
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState<ProdukDrawerMode>("create");
@@ -559,6 +560,15 @@ export function ProdukPage() {
         options: [
           { value: "aktif", label: "Aktif" },
           { value: "nonaktif", label: "Nonaktif" },
+        ],
+      },
+      {
+        key: "tampilan",
+        label: "Tampilan",
+        icon: <Layers />,
+        options: [
+          { value: "induk", label: "Dikelompokkan" },
+          { value: "per_varian", label: "Per Varian" },
         ],
       },
     ],
@@ -978,18 +988,22 @@ export function ProdukPage() {
     {
       id: "produk",
       header: "Produk",
-      className: "min-w-0 max-w-[320px] py-3 text-sm sm:py-4",
+      className: "relative min-w-0 max-w-[320px] py-3 text-sm sm:py-4",
       cell: (p) => {
         const stok = colPrefs.stok ? stokMobile(p, ringkasan.get(p.id)) : null;
         if (p.varianOf) {
           return (
             <div
               className={cn(
-                "relative min-w-0 before:absolute before:-top-2 before:-bottom-2 before:left-2.5 before:w-px before:bg-app-border sm:before:-top-4 sm:before:-bottom-4",
+                "min-w-0",
                 colPrefs.foto ? "pl-20" : "pl-7"
               )}
               data-produk-id={p.id}
             >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-y-px left-[22px] w-px bg-app-border sm:left-[26px]"
+              />
               <div className="flex items-center gap-3">
                 <p className="truncate text-sm text-app-text" title={p.nama}>
                   {p.nama}
@@ -1410,15 +1424,6 @@ export function ProdukPage() {
             Produk &amp; Harga
           </h1>
           <div className="flex shrink-0 items-center gap-2 justify-self-end">
-            <Button
-              type="button"
-              size="sm"
-              variant={perVarian ? "primary" : "outline"}
-              onClick={() => setPerVarian((v) => !v)}
-              className="whitespace-nowrap"
-            >
-              Per Varian
-            </Button>
             <PiutangHeaderMenu items={headerMenuItems} />
           </div>
         </header>

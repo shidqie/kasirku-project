@@ -16,11 +16,10 @@ import { useDashboardSummary } from "../hooks/useDashboard";
 const namaDepan = (nama: string) => nama.trim().split(/\s+/)[0] ?? "";
 
 /**
- * Sel yang tingginya dibagi dari sisa layar. Isi yang melebihi tinggi sel
- * dipotong dengan efek memudar di bawah, tanpa scroll.
+ * Sel yang tingginya dibagi dari sisa layar. Header tetap di atas,
+ * sedangkan isi daftar menggulir di dalamnya.
  */
-const SEL_LIST =
-  "min-h-0 min-w-0 overflow-hidden [mask-image:linear-gradient(to_bottom,black_calc(100%_-_1.5rem),transparent)]";
+const SEL_LIST = "flex min-h-0 min-w-0 flex-col overflow-hidden";
 
 export function DashboardPage() {
   const pageRef = useRef<HTMLDivElement>(null);

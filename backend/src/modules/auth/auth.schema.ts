@@ -5,6 +5,7 @@ export const loginSchema = z
     email: z.string().trim().min(1).optional(),
     identifier: z.string().trim().min(1).optional(),
     password: z.string().min(4, "Password atau PIN minimal 4 karakter"),
+    rememberMe: z.boolean().optional(),
   })
   .refine((data) => Boolean(data.email || data.identifier), {
     message: "Email atau username wajib diisi",
@@ -26,6 +27,7 @@ export const registerSchema = z.object({
 
 export const googleLoginSchema = z.object({
   idToken: z.string().min(1, "idToken wajib diisi"),
+  rememberMe: z.boolean().optional(),
 });
 
 export const verifyEmailSchema = z.object({

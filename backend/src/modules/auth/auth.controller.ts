@@ -26,7 +26,8 @@ import { permissionsForRole } from "../../shared/permissions.js";
 export async function loginController(request: FastifyRequest, reply: FastifyReply) {
   const parsed = loginSchema.parse(request.body);
   const user = await validateUserCredentials(parsed);
-  const token = await reply.jwtSign(user, { expiresIn: "7d" });
+  const expiresIn = parsed.rememberMe ? "30d" : "7d";
+  const token = await reply.jwtSign(user, { expiresIn });
 
   await prisma.auditLog
     .create({
@@ -101,10 +102,11 @@ export async function googleLoginController(
   request: FastifyRequest,
   reply: FastifyReply
 ) {
-  const { idToken } = googleLoginSchema.parse(request.body);
+  const { idToken, rememberMe } = googleLoginSchema.parse(request.body);
   // loginWithGoogle mengembalikan { user, isNew }; isNew true jika akun baru dibuat
   const { user, isNew } = await loginWithGoogle(idToken);
-  const token = await reply.jwtSign(user, { expiresIn: "7d" });
+  const expiresIn = rememberMe ? "30d" : "7d";
+  const token = await reply.jwtSign(user, { expiresIn });
 
   await prisma.auditLog.create({
     data: {

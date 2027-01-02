@@ -14,7 +14,7 @@ export function RevenueSummary({
 }: Props) {
   return (
     <div className="pb-1">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <p className="text-sm leading-5 text-app-muted">Pendapatan hari ini</p>
           <p className="mt-1 text-[32px] font-extrabold leading-none tracking-tight tabular-nums text-app-text sm:text-5xl">
@@ -25,7 +25,7 @@ export function RevenueSummary({
           </p>
         </div>
 
-        <dl className="shrink-0 space-y-2 text-left">
+        <dl className="flex shrink-0 items-start gap-5 text-left sm:gap-8">
           <Stat label="Tunai" value={formatRupiah(tunai)} />
           <Stat label="QRIS" value={formatRupiah(qris)} />
         </dl>

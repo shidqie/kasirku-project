@@ -10,14 +10,14 @@ export interface AuthResponse {
 export type DaftarRole = "kasir" | "owner";
 
 export const authApi = {
-  login(payload: { identifier: string; password: string }) {
+  login(payload: { identifier: string; password: string; rememberMe?: boolean }) {
     return apiFetch<AuthResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
-  google(payload: { idToken: string; role?: DaftarRole }) {
+  google(payload: { idToken: string; role?: DaftarRole; rememberMe?: boolean }) {
     return apiFetch<Partial<AuthResponse>>("/auth/google", {
       method: "POST",
       body: JSON.stringify(payload),

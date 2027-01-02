@@ -4,7 +4,7 @@ import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { Eye, EyeOff, Moon, Store, Sun } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
 import { useProfilToko } from "@/lib/profileToko";
-import { Alert, Button, Field, IconButton, Input } from "@/components/ui";
+import { Alert, Button, Checkbox, Field, IconButton, Input } from "@/components/ui";
 import { authApi, type AuthResponse } from "@/features/auth/api";
 import { ApiError } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/auth.store";
@@ -71,6 +71,7 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [loginError, setLoginError] = useState<LoginError | null>(null);
 
@@ -122,6 +123,7 @@ export function LoginPage() {
       const res = await authApi.login({
         identifier: email.trim(),
         password,
+        rememberMe,
       });
 
       onAuthSuccess(res, `Selamat datang, ${namaDepan(res.user.nama)}`);
@@ -143,7 +145,7 @@ export function LoginPage() {
 
     try {
       // Backend memverifikasi idToken lalu mencocokkan email dengan user terdaftar
-      const res = (await authApi.google({ idToken })) as AuthResponse;
+      const res = (await authApi.google({ idToken, rememberMe })) as AuthResponse;
       onAuthSuccess(
         res,
         res.isNew
@@ -304,6 +306,13 @@ export function LoginPage() {
                   }
                 />
               </Field>
+
+              <Checkbox
+                label="Ingat saya selama 1 bulan (30 hari)"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                disabled={loading}
+              />
 
               <Button
                 type="submit"
